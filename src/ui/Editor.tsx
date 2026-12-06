@@ -1,0 +1,123 @@
+import { useMemo, useRef, useState } from 'react';
+import type { Circuit, Part, Wire } from '../core/circuit';
+import { LIB, fmt, pinPos } from '../core/library';
+import { simulate } from '../sim';
+import { buildNetlist, toSpice } from '../sim/netlist';
+import { solveTransient } from '../sim/solver';
+import type { Dict } from '../i18n';
+
+type Sel = { k: 'part' | 'wire'; id: number } | null;
+const snap = (n: number) => Math.round(n / 100) * 100;
+const COLORS = ['Red', 'Green', 'Yellow', 'Orange', 'Blue', 'White'];
+
+function Symbol({ p, glow, iec }: { p: Part; glow: number; iec: boolean }) {
+  const s = { fill: 'none', stroke: 'var(--text)', strokeWidth: 14, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+  switch (p.type) {
+    case 'resistor': return iec ? <g {...s}><path d="M-200 0H-120M120 0H200" /><rect x={-120} y={-45} width={240} height={90} /></g> : <g {...s}><path d="M-200 0H-120L-90-50-30 50 30-50 90 50 120 0H200" /></g>;
+    case 'capacitor': return <g {...s}><path d="M-200 0H-30M30 0H200M-30-70V70M30-70V70" /></g>;
+    case 'led': case 'diode': return <g {...s}><path d="M-200 0H-60M60 0H200M60-70V70" /><path d="M-60-70V70L60 0Z" fill="var(--surface)" />
+      {p.type === 'led' && <><circle r={150} cx={0} cy={0} fill={String(p.props.color ?? 'red').toLowerCase()} stroke="none" opacity={glow * 0.6} /><path d="M-10-100L40-170M30-80L80-150" strokeWidth={9} /></>}</g>;
+    case 'battery': return <g {...s}><path d="M0-200V-40M0 40V200M-90-40H90M-50 40H50" /><text x={110} y={-60} fill="var(--text)" stroke="none" fontSize={70}>+</text></g>;
+    case 'ground': return <g {...s}><path d="M0 0V40M-80 40H80M-50 90H50M-20 140H20" /></g>;
+    default: return <rect x={-150} y={-80} width={300} height={160} rx={20} {...s} />;
+  }
+}
+
+export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circuit: Circuit; setCircuit: (c: Circuit) => void; iec: boolean }) {
+  const [sel, setSel] = useState<Sel>(null); const [pending, setPending] = useState<{ part: number; pin: string } | null>(null);
+  const [on, setOn] = useState(false); const undo = useRef<Circuit[]>([]); const svg = useRef<SVGSVGElement>(null);
+  const drag = useRef<{ id: number; dx: number; dy: number } | null>(null); const frozen = useRef<string | null>(null);
+  const [probe, setProbe] = useState(''); const [ms, setMs] = useState('5'); const [plot, setPlot] = useState<{ t: number[]; v: number[] } | null>(null); const [err, setErr] = useState('');
+
+  const commit = (c: Circuit) => { undo.current = [...undo.current.slice(-49), circuit]; setCircuit(c); };
+  const pos = (p: Part, pin: string) => pinPos(p, pin);
+  const wirePts = (w: Wire): [number, number][] => {
+    const a = w.from && circuit.parts.find(p => p.id === w.from!.part), b = w.to && circuit.parts.find(p => p.id === w.to!.part);
+    const A = a && pos(a, w.from!.pin), B = b && pos(b, w.to!.pin); if (!A || !B) return w.points;
+    return A[1] === B[1] || A[0] === B[0] ? [A, B] : [A, [B[0], A[1]], B];
+  };
+  const vb = useMemo(() => {
+    const xs: number[] = [0, 1500], ys: number[] = [0, 800];
+    circuit.parts.forEach(p => { const v = p.views.schematic; if (v) { xs.push(v.at[0] - 300, v.at[0] + 300); ys.push(v.at[1] - 300, v.at[1] + 300); } });
+    const x = Math.min(...xs) - 200, y = Math.min(...ys) - 200; return `${x} ${y} ${Math.max(...xs) - x + 200} ${Math.max(...ys) - y + 200}`;
+  }, [circuit.parts.length, drag.current === null && circuit]);
+  const view = frozen.current ?? vb;
+
+  const res = useMemo(() => { if (!on) return null; try { return { r: simulate(circuit) }; } catch (e) { return { e: (e as Error).message }; } }, [on, circuit]);
+  const toLocal = (e: React.PointerEvent) => { const s = svg.current!; const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM()!.inverse()); return [q.x, q.y]; };
+
+  const add = (type: string) => {
+    const d = LIB[type]; const n = circuit.parts.length; const count = circuit.parts.filter(p => p.type === type).length + 1;
+    const label = d.prefix + count; const at: [number, number] = [(n % 4) * 500, 1000 + Math.floor(n / 4) * 400];
+    const part: Part = { id: circuit.nextId, type, label, props: d.prop ? { [d.prop]: d.def } : {}, views: { schematic: { at, rot: 0 } } };
+    commit({ ...circuit, nextId: circuit.nextId + 1, parts: [...circuit.parts, part] }); setSel({ k: 'part', id: part.id });
+  };
+  const patchPart = (id: number, f: (p: Part) => Part) => commit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? f(p) : p) });
+  const del = () => { if (!sel) return; commit(sel.k === 'part' ? { ...circuit, parts: circuit.parts.filter(p => p.id !== sel.id), wires: circuit.wires.filter(w => w.from?.part !== sel.id && w.to?.part !== sel.id) } : { ...circuit, wires: circuit.wires.filter(w => w.id !== sel.id) }); setSel(null); };
+  const clickPin = (part: number, pin: string) => {
+    if (!pending) return setPending({ part, pin });
+    if (pending.part === part && pending.pin === pin) return setPending(null);
+    const A = circuit.parts.find(p => p.id === pending.part)!, B = circuit.parts.find(p => p.id === part)!;
+    const w: Wire = { id: circuit.nextId, view: 'schematic', points: [pos(A, pending.pin)!, pos(B, pin)!], from: pending, to: { part, pin } };
+    commit({ ...circuit, nextId: circuit.nextId + 1, wires: [...circuit.wires, w] }); setPending(null);
+  };
+  const down = (e: React.PointerEvent, p: Part) => {
+    e.stopPropagation(); setSel({ k: 'part', id: p.id }); const [x, y] = toLocal(e); const at = p.views.schematic!.at;
+    undo.current = [...undo.current.slice(-49), circuit]; frozen.current = vb; drag.current = { id: p.id, dx: x - at[0], dy: y - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId);
+  };
+  const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [x, y] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, schematic: { ...p.views.schematic!, at: [snap(x - d.dx), snap(y - d.dy)] } } } : p) }); };
+  const up = () => { drag.current = null; frozen.current = null; };
+
+  const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined; const sd = selPart && LIB[selPart.type];
+  const pins = useMemo(() => circuit.parts.flatMap(p => Object.keys(LIB[p.type]?.pins ?? {}).map(k => `${p.id}.${k}`)), [circuit.parts]);
+  const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toSpice(circuit)], { type: 'text/plain' })); a.download = (circuit.title || 'circuit') + '.cir'; a.click(); URL.revokeObjectURL(a.href); };
+  const runTr = () => { try { const nl = buildNetlist(circuit); const n = nl.pinNode.get(probe || pins[0]); if (n === undefined) throw new Error('sonde'); const r = solveTransient(nl, parseFloat(ms) / 1000); setPlot({ t: r.t, v: r.v.map(x => x[n]) }); setErr(''); } catch (e) { setErr((e as Error).message); } };
+  const r = res && 'r' in res ? res.r : null;
+
+  return <>
+    <div className="row">{Object.values(LIB).map(d => <button key={d.type} onClick={() => add(d.type)} title={d.name}>+ {d.name}</button>)}</div>
+    <div className="row">
+      <button className={on ? 'p' : ''} aria-pressed={on} onClick={() => setOn(!on)}>{on ? '■' : '▶'} {t.ed_run}</button>
+      <button disabled={!undo.current.length} onClick={() => { const c = undo.current.pop(); if (c) setCircuit(c); }}>↶ {t.ed_undo}</button>
+      <button onClick={download}>{t.ed_spice}</button>
+      {pending && <span className="warn">{t.ed_wire_hint}</span>}
+    </div>
+    <svg ref={svg} className="canvas" viewBox={view} onPointerMove={move} onPointerUp={up} onPointerDown={() => { setSel(null); setPending(null); }} role="img" aria-label={circuit.title}>
+      <defs><pattern id="g" width={100} height={100} patternUnits="userSpaceOnUse"><circle cx={0} cy={0} r={5} fill="var(--line)" /></pattern></defs>
+      <rect x={-5000} y={-5000} width={10000} height={10000} fill="url(#g)" />
+      {circuit.wires.filter(w => w.view === 'schematic').map(w => { const pts = wirePts(w).map(p => p.join(',')).join(' '); const s = sel?.k === 'wire' && sel.id === w.id; return <g key={w.id} onPointerDown={e => { e.stopPropagation(); setSel({ k: 'wire', id: w.id }); }}>
+        <polyline points={pts} fill="none" stroke="transparent" strokeWidth={90} /><polyline points={pts} fill="none" stroke={s ? 'var(--primary)' : 'var(--accent)'} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" /></g>; })}
+      {circuit.parts.map(p => { const v = p.views.schematic; if (!v) return null; const d = LIB[p.type]; const cur = r?.sol.iElem[p.label] ?? 0; const s = sel?.k === 'part' && sel.id === p.id;
+        return <g key={p.id}>
+          <g transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0})`} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>
+            <rect x={-230} y={-230} width={460} height={460} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} />
+            <Symbol p={p} glow={Math.min(1, cur / 0.015)} iec={iec} />
+          </g>
+          <text x={v.at[0] + (p.type === 'battery' ? -130 : 0)} y={v.at[1] - (p.type === 'battery' ? 0 : 150)} textAnchor={p.type === 'battery' ? 'end' : 'middle'} fontSize={64} fontWeight={700} fill="var(--text)" pointerEvents="none">{p.label}</text>
+          {d?.prop && <text x={v.at[0]} y={v.at[1] + 230} textAnchor="middle" fontSize={52} fill="var(--muted)" pointerEvents="none">{p.props[d.prop]}</text>}
+          {d && Object.keys(d.pins).map(k => { const q = pos(p, k)!; const act = pending?.part === p.id && pending.pin === k; const volt = r?.pinV[`${p.id}.${k}`];
+            return <g key={k} onPointerDown={e => { e.stopPropagation(); clickPin(p.id, k); }} style={{ cursor: 'crosshair' }}>
+              <circle cx={q[0]} cy={q[1]} r={75} fill="transparent" /><circle cx={q[0]} cy={q[1]} r={act ? 45 : 28} fill={act ? 'var(--primary)' : 'var(--accent)'} />
+              {volt !== undefined && p.type !== 'ground' && <text x={q[0]} y={q[1] - 60} textAnchor="middle" fontSize={46} fill="var(--spark)" pointerEvents="none">{fmt(volt, 'V')}</text>}</g>; })}
+        </g>; })}
+    </svg>
+    {selPart && sd && <div className="card"><div className="row">
+      <div><label>{t.ed_label}</label><input value={selPart.label} onChange={e => patchPart(selPart.id, p => ({ ...p, label: e.target.value }))} /></div>
+      {sd.prop && <div><label>{t.ed_value}</label>{selPart.type === 'led' ? <select value={selPart.props.color} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, color: e.target.value } }))}>{COLORS.map(c => <option key={c}>{c}</option>)}</select>
+        : <input value={selPart.props[sd.prop] ?? ''} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, [sd.prop]: e.target.value } }))} />}</div>}
+      <button onClick={() => patchPart(selPart.id, p => ({ ...p, views: { ...p.views, schematic: { ...p.views.schematic!, rot: ((p.views.schematic!.rot ?? 0) + 90) % 360 } } }))}>⟳ {t.ed_rotate}</button>
+      <button onClick={del}>🗑 {t.ed_delete}</button></div></div>}
+    {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
+    {on && <div className="card" role="status">
+      {res && 'e' in res && <p className="err">{res.e}</p>}
+      {r && <>{r.warnings.map((w, i) => <p key={i} className="warn">⚠ {w}</p>)}
+        <p style={{ margin: 0 }}>{Object.entries(r.sol.iElem).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></>}
+      {circuit.parts.some(p => p.type === 'capacitor') && <div className="row" style={{ marginTop: 8 }}>
+        <select aria-label={t.tr_probe} value={probe} onChange={e => setProbe(e.target.value)} style={{ width: 'auto' }}>{pins.map(k => { const [id, pin] = k.split('.'); return <option key={k} value={k}>{circuit.parts.find(p => p.id === +id)?.label}.{pin}</option>; })}</select>
+        <input aria-label={t.tr_time} style={{ width: 90 }} value={ms} onChange={e => setMs(e.target.value)} /> ms <button onClick={runTr}>{t.tr_run}</button>{err && <span className="err">{err}</span>}</div>}
+      {plot && <svg viewBox="0 0 400 140" style={{ width: '100%', maxHeight: 220 }} role="img" aria-label={t.tr_probe}>{(() => { const mx = Math.max(...plot.v, 1e-9), mn = Math.min(...plot.v, 0); const X = (i: number) => 30 + i / (plot.v.length - 1) * 360, Y = (v: number) => 120 - (v - mn) / (mx - mn || 1) * 100;
+        return <><path d={`M30 10V120H390`} stroke="var(--muted)" fill="none" /><polyline fill="none" stroke="var(--accent)" strokeWidth={2} points={plot.v.map((v, i) => `${X(i)},${Y(v)}`).join(' ')} />
+          <text x={2} y={14} fontSize={9} fill="var(--muted)">{fmt(mx, 'V')}</text><text x={2} y={122} fontSize={9} fill="var(--muted)">{fmt(mn, 'V')}</text><text x={390} y={136} fontSize={9} textAnchor="end" fill="var(--muted)">{fmt(plot.t[plot.t.length - 1], 's')}</text></>; })()}</svg>}
+    </div>}
+  </>;
+}

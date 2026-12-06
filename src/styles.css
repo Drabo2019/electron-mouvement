@@ -1,0 +1,20 @@
+:root{--bg:#FFF8EF;--surface:#fff;--text:#1B1B2F;--muted:#5d5a73;--primary:#E8531A;--accent:#00897B;--spark:#B77B00;--line:#eadfce;--err:#C62828}
+[data-theme=dark]{--bg:#0B0F1A;--surface:#141B2D;--text:#EAF0FF;--muted:#9aa5c4;--primary:#FF8A4C;--accent:#19E3D1;--spark:#FFD54A;--line:#24304d;--err:#FF6B6B}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header img{width:32px;height:32px}header h1{font-size:1.1rem;margin:0;margin-inline-end:auto}
+select,button,input,textarea{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+button{cursor:pointer;min-height:40px}button.p{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav{display:flex;gap:4px;overflow-x:auto;padding:6px 10px;border-bottom:1px solid var(--line)}
+nav button{border:0;background:none;color:var(--muted);white-space:nowrap}nav button[aria-selected=true]{color:var(--text);box-shadow:inset 0 -3px var(--primary)}
+main{max-width:980px;margin:auto;padding:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+svg.canvas{width:100%;height:55vh;background:var(--surface);border:1px solid var(--line);border-radius:14px;touch-action:pan-x pan-y pinch-zoom}
+label{display:block;font-size:.85rem;color:var(--muted);margin:8px 0 2px}input,textarea,select{width:100%}
+textarea{min-height:90px}.warn{color:var(--spark);font-size:.9rem}.err{color:var(--err)}
+.chat{white-space:pre-wrap}
+.lite *{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

@@ -1,0 +1,22 @@
+---
+tags: [index, electronmouvement]
+---
+# Électron Mouvement — Atelier d'électronique universel et léger
+
+> Nom de travail. Mission : concevoir, simuler, prototyper et **piloter du vrai matériel**, sur téléphone, hors-ligne, en < 300 Ko au premier chargement.
+
+## Navigation
+- [[01-Licences-et-droits]] — ce qu'on a le droit de réutiliser
+- [[02-Analyse-sources]] — designElectronics, Robotics Lab, vidéo
+- [[03-Propositions]] — A / B / C + recommandation
+- [[04-Architecture]] — noyau, plugins, modules lazy
+- [[05-Materiel-et-protocoles]] — MCU, oscillo, générateur, ampèremètre
+- [[06-Formats-EDA]] — KiCad, EasyEDA, Eagle, Altium, Gerber
+- [[07-Afrique-Lite]] — budget data, hors-ligne, formation
+- [[08-Design-et-Marque]] — icône, couleurs, thèmes, langues
+- [[09-Roadmap]] — jalons
+- [[10-IA-et-Communaute]] — assistant IA, packs publiables
+- [[Guide-Installation]] · [[Guide-Utilisation]] · [[Guide-Formateur]]
+
+## Décision à prendre
+Choisir parmi [[03-Propositions]] (recommandé : **C « Hybride modulaire »**).

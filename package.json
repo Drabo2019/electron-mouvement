@@ -1,0 +1,26 @@
+{
+  "name": "electronmouvement",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/budget.mjs",
+    "preview": "vite preview",
+    "test": "tsx scripts/test.ts && tsx scripts/test-sim.ts && tsx scripts/test-hw.ts"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "5.9",
+    "vite": "^8.4.1",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}

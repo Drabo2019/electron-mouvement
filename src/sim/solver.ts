@@ -1,0 +1,70 @@
+// Solveur MNA (analyse nodale modifiée) : point de fonctionnement DC (Newton pour diodes/LED) et transitoire (Euler arrière).
+import type { Element, Netlist } from './netlist';
+
+const VT = 0.02585, GMIN = 1e-12;
+export interface Solution { v: number[]; iSrc: Record<string, number>; iElem: Record<string, number>; iterations: number }
+
+function gauss(A: number[][], b: number[]): number[] {
+  const n = b.length;
+  for (let i = 0; i < n; i++) {
+    let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
+    if (Math.abs(A[p][i]) < 1e-18) throw new Error('Circuit singulier (nœud flottant ou source en boucle).');
+    [A[i], A[p]] = [A[p], A[i]]; [b[i], b[p]] = [b[p], b[i]];
+    for (let r = i + 1; r < n; r++) { const f = A[r][i] / A[i][i]; if (!f) continue; for (let k = i; k < n; k++) A[r][k] -= f * A[i][k]; b[r] -= f * b[i]; }
+  }
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) { let s = b[i]; for (let k = i + 1; k < n; k++) s -= A[i][k] * x[k]; x[i] = s / A[i][i]; }
+  return x;
+}
+const limit = (vn: number, vo: number, nvt: number, is: number) => {
+  const vc = nvt * Math.log(nvt / (Math.SQRT2 * is));
+  if (vn > vc && Math.abs(vn - vo) > 2 * nvt) vn = vo > 0 ? (vn > vo ? vo + nvt * Math.log(1 + (vn - vo) / nvt) : vo - nvt * Math.log(1 + (vo - vn) / nvt)) : nvt * Math.log(vn / nvt);
+  return vn;
+};
+
+// h = null : DC (condensateurs ouverts). vPrev : tension des nœuds au pas précédent.
+function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: number[]): Solution {
+  const N = nl.nodes - 1; const vs = nl.elements.filter(e => e.kind === 'V'); const M = N + vs.length;
+  let v = vGuess.slice(); const vd = new Map<Element, number>(nl.elements.filter(e => e.kind === 'D').map(e => [e, (v[e.a] ?? 0) - (v[e.b] ?? 0)]));
+  for (let it = 1; it <= 150; it++) {
+    const A = Array.from({ length: M }, () => new Array(M).fill(0)); const z = new Array(M).fill(0);
+    const g = (a: number, b: number, G: number) => { if (a) A[a - 1][a - 1] += G; if (b) A[b - 1][b - 1] += G; if (a && b) { A[a - 1][b - 1] -= G; A[b - 1][a - 1] -= G; } };
+    const inj = (a: number, b: number, I: number) => { if (a) z[a - 1] += I; if (b) z[b - 1] -= I; }; // courant I injecté dans a, extrait de b
+    for (let i = 0; i < N; i++) A[i][i] += GMIN;
+    let k = 0;
+    for (const e of nl.elements) {
+      if (e.kind === 'R') g(e.a, e.b, 1 / e.value);
+      else if (e.kind === 'C') { if (h) { const G = e.value / h; g(e.a, e.b, G); inj(e.a, e.b, G * (vPrev[e.a] - vPrev[e.b])); } }
+      else if (e.kind === 'D') {
+        const { is, n } = e.model!; const nvt = n * VT; const x = vd.get(e)!; const ex = Math.exp(Math.min(x / nvt, 80));
+        const id = is * (ex - 1), gd = is / nvt * ex + GMIN; g(e.a, e.b, gd); inj(e.b, e.a, id - gd * x) ; // i = gd*v + Ieq (a→b)
+      } else { const r = N + k++; if (e.a) { A[e.a - 1][r] += 1; A[r][e.a - 1] += 1; } if (e.b) { A[e.b - 1][r] -= 1; A[r][e.b - 1] -= 1; } z[r] = e.value; }
+    }
+    const x = gauss(A, z); const nv = [0, ...x.slice(0, N)];
+    let dmax = 0; for (let i = 0; i < nv.length; i++) dmax = Math.max(dmax, Math.abs(nv[i] - (v[i] ?? 0)));
+    v = nv;
+    let nonlin = false;
+    for (const e of nl.elements) if (e.kind === 'D') { const { is, n } = e.model!; const nvt = n * VT; const raw = v[e.a] - v[e.b]; const old = vd.get(e)!; const lim = limit(raw, old, nvt, is); if (Math.abs(lim - raw) > 1e-9 || Math.abs(lim - old) > 1e-7) nonlin = true; vd.set(e, lim); }
+    const hasD = nl.elements.some(e => e.kind === 'D');
+    if (!hasD || (!nonlin && dmax < 1e-6)) {
+      const iSrc: Record<string, number> = {}, iElem: Record<string, number> = {}; k = 0;
+      for (const e of nl.elements) {
+        if (e.kind === 'V') iSrc[e.label] = -x[N + k++], iElem[e.label] = iSrc[e.label];
+        else if (e.kind === 'R') iElem[e.label] = (v[e.a] - v[e.b]) / e.value;
+        else if (e.kind === 'C') iElem[e.label] = h ? e.value / h * ((v[e.a] - v[e.b]) - (vPrev[e.a] - vPrev[e.b])) : 0;
+        else { const { is, n } = e.model!; iElem[e.label] = is * (Math.exp(Math.min((v[e.a] - v[e.b]) / (n * VT), 80)) - 1); }
+      }
+      return { v, iSrc, iElem, iterations: it };
+    }
+  }
+  throw new Error('Pas de convergence (circuit non linéaire instable).');
+}
+
+export const solveDC = (nl: Netlist): Solution => solveStep(nl, null, new Array(nl.nodes).fill(0), new Array(nl.nodes).fill(0));
+
+export function solveTransient(nl: Netlist, tstop: number, steps = 400): { t: number[]; v: number[][] } {
+  if (!(tstop > 0)) throw new Error('Durée invalide');
+  const h = tstop / steps; let prev = new Array(nl.nodes).fill(0); const t = [0], v = [prev];
+  for (let s = 1; s <= steps; s++) { prev = solveStep(nl, h, prev, prev).v; t.push(s * h); v.push(prev); }
+  return { t, v };
+}

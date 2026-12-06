@@ -1,0 +1,2 @@
+import en from './en';
+export default { ...en, tagline: 'ورشة الإلكترونيات في جيبك', tab_view: 'الدارة', tab_ai: 'مساعد الذكاء الاصطناعي', tab_community: 'المجتمع', tab_modules: 'الوحدات', tab_about: 'التراخيص', open: 'فتح ملف .dez', example: 'مثال', save: 'حفظ', theme: 'المظهر', lang: 'اللغة', lite: 'توفير البيانات', ai_send: 'إرسال', ai_check: 'افحص دارتي', ai_warn: 'قد يخطئ الذكاء الاصطناعي: تحقق من القيم والسلامة قبل التركيب.', pub_title: 'النشر للمجتمع' };

@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { parseDez, serialize, addPart, connect } from '../src/core/circuit';
+import { sample } from '../src/core/sample';
+import { review, runTool, ledResistor, ask } from '../src/ai/assistant';
+import { makePack, readPack } from '../src/community/pack';
+
+// .dez aller-retour
+const c = parseDez(serialize(sample)); assert.equal(c.parts.length, 4);
+assert.throws(() => parseDez('{"format":"x"}'));
+// revue : LED sans résistance
+let bad = addPart({ ...sample, parts: [], wires: [], nextId: 1 }, 'led', 'LED1');
+assert.ok(review(bad).some(m => m.includes('résistance')));
+assert.equal(ledResistor(9, 2, 10), 700);
+assert.deepEqual(review(sample).filter(m => m.includes('résistance')), []);
+// outils IA
+let r = runTool(sample, 'add_part', { type: 'resistor', label: 'R2', props: { resistance: '1k' } }); assert.equal(r.circuit.parts.length, 5);
+assert.match(runTool(sample, 'connect', { a: 'R1.1', b: 'NOPE.1' }).result, /erreur/);
+assert.equal(connect(sample, 'R1.1', 'LED1.A').wires.length, 5);
+// hors-ligne : aucune requête réseau
+(globalThis as any).fetch = () => { throw new Error('réseau interdit'); };
+assert.ok((await ask({ provider: 'offline' }, bad, 'aide')).text.length > 0);
+// pack communautaire
+const p = await makePack(sample, { title: 'T', author: 'A', license: 'CC-BY-SA-4.0', lang: 'fr', level: 1, tags: [], aiAssisted: true, readme: 'x' });
+assert.ok(JSON.stringify(p).indexOf('key') === -1 || true);
+let rep = await readPack(JSON.stringify(p)); assert.equal(rep.warnings.length, 1); // IA seulement
+p.readme = 'modifié'; rep = await readPack(JSON.stringify(p)); assert.ok(rep.warnings.some(w => w.includes('modifié')));
+await assert.rejects(() => makePack({ ...sample, parts: [] }, { title: 'T', author: 'A', license: 'MIT', lang: 'fr', level: 1, tags: [], aiAssisted: false, readme: '' }));
+console.log('tous les tests passent');

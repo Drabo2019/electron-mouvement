@@ -1,0 +1,2 @@
+import en from './en';
+export default { ...en, tagline: 'Karakana ya elektroniki mfukoni mwako', tab_view: 'Mzunguko', tab_ai: 'Msaidizi wa AI', tab_community: 'Jamii', open: 'Fungua .dez', example: 'Mfano', save: 'Hifadhi', theme: 'Mandhari', lang: 'Lugha', lite: 'Okoa data', ai_send: 'Tuma', ai_check: 'Kagua mzunguko wangu', ai_warn: 'AI inaweza kukosea: hakiki thamani na usalama kabla ya kuunganisha.', pub_title: 'Chapisha kwa jamii' };

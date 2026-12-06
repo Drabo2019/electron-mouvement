@@ -1,0 +1,2 @@
+import en from './en';
+export default { ...en, tagline: 'A oficina de eletrónica que cabe no bolso', tab_view: 'Circuito', tab_ai: 'Assistente IA', tab_community: 'Comunidade', open: 'Abrir .dez', example: 'Exemplo', save: 'Guardar', theme: 'Tema', lang: 'Idioma', lite: 'Poupança de dados', ai_send: 'Enviar', ai_check: 'Verificar o meu circuito', ai_warn: 'A IA pode errar: verifique valores e segurança antes de montar.', pub_title: 'Publicar para a comunidade' };
