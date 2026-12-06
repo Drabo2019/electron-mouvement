@@ -17,3 +17,7 @@ export function makeRot(N: number, cols: number, seed: number): any {
   c.parts.forEach((p: any, i: number) => { p.views.pcb = { at: [400 + 500 * (i % cols), 400 + 500 * Math.floor(i / cols)], rot: [0, 90, 180, 270][Math.floor(rnd() * 4)] }; });
   c.board = { w: 400 + 500 * cols, h: 400 + 500 * rows }; c.title = 'pivote'; return c;
 }
+export function makeFlip(N: number, cols: number, seed: number): any {
+  const c = makeRot(N, cols, seed); let s = seed * 104729; const rnd = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  c.parts.forEach((p: any) => { p.views.pcb.flip = rnd() < 0.5; }); c.title = 'retourne'; return c;
+}

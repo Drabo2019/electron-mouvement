@@ -81,5 +81,6 @@ const de: typeof en = {
   pcb_note: "Durchsteck-Pads 1,5 mm / Bohrung 0,8 mm, Leiterbahn 0,4 mm, Abstand 0,2 mm. Vias 0,8 mm / Bohrung 0,4 mm. Gerber-Dateien vor der Bestellung vom Hersteller prüfen lassen.",
   pcb_via: "Via + Lage wechseln",
   pcb_vias: "Vias",
+  pcb_flip: "Umdrehen (Unterseite)",
 };
 export default de;

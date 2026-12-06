@@ -21,7 +21,7 @@ const rot = ([x, y]: Pt, r: number): Pt => { r = ((r % 360) + 360) % 360; for (l
 export interface Pad { key: string; part: Part; pin: string; x: number; y: number }
 export function pads(c: Circuit): Pad[] {
   const out: Pad[] = [];
-  for (const p of c.parts) { const v = p.views.pcb, f = FOOT[p.type]; if (!v || !f) continue; for (const [pin, o] of Object.entries(f.pads)) { const [dx, dy] = rot(o, v.rot ?? 0); out.push({ key: `${p.id}.${pin}`, part: p, pin, x: v.at[0] + dx, y: v.at[1] + dy }); } }
+  for (const p of c.parts) { const v = p.views.pcb, f = FOOT[p.type]; if (!v || !f) continue; for (const [pin, o] of Object.entries(f.pads)) { const [dx, dy] = rot(v.flip ? [-o[0], o[1]] : o, v.rot ?? 0); out.push({ key: `${p.id}.${pin}`, part: p, pin, x: v.at[0] + dx, y: v.at[1] + dy }); } }
   return out;
 }
 export const tracks = (c: Circuit) => c.wires.filter(w => w.view === 'pcb' && w.points.length >= 2);
