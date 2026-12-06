@@ -70,6 +70,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
 
   const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined; const sd = selPart && LIB[selPart.type];
   const pins = useMemo(() => circuit.parts.flatMap(p => Object.keys(LIB[p.type]?.pins ?? {}).map(k => `${p.id}.${k}`)), [circuit.parts]);
+  const exportKicad = async () => { const { exportKicadSch } = await import('../export/kicad'); const r = exportKicadSch(circuit); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text], { type: 'text/plain' })); a.download = (circuit.title || 'circuit') + '.kicad_sch'; a.click(); URL.revokeObjectURL(a.href); };
   const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toSpice(circuit)], { type: 'text/plain' })); a.download = (circuit.title || 'circuit') + '.cir'; a.click(); URL.revokeObjectURL(a.href); };
   const runTr = () => { try { const nl = buildNetlist(circuit); const n = nl.pinNode.get(probe || pins[0]); if (n === undefined) throw new Error('sonde'); const r = solveTransient(nl, parseFloat(ms) / 1000); setPlot({ t: r.t, v: r.v.map(x => x[n]) }); setErr(''); } catch (e) { setErr((e as Error).message); } };
   const r = res && 'r' in res ? res.r : null;
@@ -80,6 +81,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
       <button className={on ? 'p' : ''} aria-pressed={on} onClick={() => setOn(!on)}>{on ? '■' : '▶'} {t.ed_run}</button>
       <button disabled={!undo.current.length} onClick={() => { const c = undo.current.pop(); if (c) setCircuit(c); }}>↶ {t.ed_undo}</button>
       <button onClick={download}>{t.ed_spice}</button>
+      <button onClick={exportKicad}>{t.ed_kicad}</button>
       {pending && <span className="warn">{t.ed_wire_hint}</span>}
     </div>
     <svg ref={svg} className="canvas" viewBox={view} onPointerMove={move} onPointerUp={up} onPointerDown={() => { setSel(null); setPending(null); }} role="img" aria-label={circuit.title}>

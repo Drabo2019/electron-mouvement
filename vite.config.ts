@@ -15,7 +15,7 @@ export default defineConfig({
         theme_color: '#0B0F1A', background_color: '#0B0F1A', display: 'standalone',
         icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,json}'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,json}'], globIgnores: ['modules/*.js'] },
     })]),
   ],
   build: { target: 'es2020', chunkSizeWarningLimit: 300 },

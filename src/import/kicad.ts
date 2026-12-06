@@ -1,16 +1,16 @@
 // Import d'un schéma KiCad 6/7/8 (.kicad_sch) vers le modèle du noyau. Les formats sont lus d'après leur spécification publique ; aucun code KiCad (GPL) n'est utilisé.
 import type { Circuit, Part, Wire } from '../core/circuit';
+import { DSU, bestRotation, railVoltage, snap, type ImportResult } from './common';
 import { LIB, parseValue, pinPos } from '../core/library';
 import { all, find, num, parseSexpr, str, type Node } from './sexpr';
 
-export interface ImportResult { circuit: Circuit; warnings: string[]; stats: { imported: number; skipped: number; nets: number } }
+export type { ImportResult };
 interface LibPin { unit: number; style: number; x: number; y: number; name: string; number: string }
 interface LibSym { pins: LibPin[]; power: boolean }
 type Cls = 'resistor' | 'capacitor' | 'led' | 'diode' | 'battery' | 'GND' | 'PWR' | null;
 
-const MIL = 1 / 0.0254, snap = (n: number) => Math.round(n / 100) * 100;
+const MIL = 1 / 0.0254;
 const key = (x: number, y: number) => `p:${Math.round(x * 1000)},${Math.round(y * 1000)}`;
-class DSU { p = new Map<string, string>(); find(a: string): string { if (!this.p.has(a)) this.p.set(a, a); let r = a; while (this.p.get(r) !== r) r = this.p.get(r)!; this.p.set(a, r); return r; } union(a: string, b: string) { this.p.set(this.find(a), this.find(b)); } }
 
 function classify(libId: string, power: boolean, value: string): Cls {
   const n = libId.split(':').pop() ?? '';
@@ -22,10 +22,6 @@ function classify(libId: string, power: boolean, value: string): Cls {
   if (/^(Battery|Battery_Cell|Cell|VDC|V_DC)$/.test(n)) return 'battery';
   return null;
 }
-const railVoltage = (name: string): number | null => {
-  const m = /^[+]?(\d+)(?:V(\d+)|\.(\d+)V?|V)?$/i.exec(name.trim()); if (!m) return null;
-  return parseFloat(m[1] + '.' + (m[2] ?? m[3] ?? '0'));
-};
 
 export function importKicadSch(text: string, title = 'Import KiCad'): ImportResult {
   if (text.length > 2_000_000) throw new Error('Fichier trop volumineux (> 2 Mo)');
@@ -86,8 +82,7 @@ export function importKicadSch(text: string, title = 'Import KiCad'): ImportResu
     else { if (Number.isNaN(parseValue(value))) { warnings.push(`${ref} : valeur « ${value} » illisible, ${d.def} utilisée.`); p[d.prop] = d.def; } else p[d.prop] = value; }
     // position / rotation : on choisit la rotation dont les broches collent à celles de KiCad
     const cx = x * MIL, cy = y * MIL; let label = ref; if (!label || label === '?' || used.has(label)) label = d.prefix + (parts.length + 1); used.add(label);
-    let best = 0, bestCost = Infinity;
-    for (const r of [0, 90, 180, 270]) { let cost = 0; for (const [n, kp] of Object.entries(map)) { let [ox, oy] = d.pins[n]; for (let i = 0; i < r / 90; i++) [ox, oy] = [-oy, ox]; cost += Math.hypot(ox - (kp.ax * MIL - cx), oy - (kp.ay * MIL - cy)); } if (cost < bestCost) { bestCost = cost; best = r; } }
+    const best = bestRotation(cls, Object.fromEntries(Object.entries(map).map(([n, kp]) => [n, [kp.ax * MIL - cx, kp.ay * MIL - cy] as [number, number]])));
     const part: Part = { id: nextId++, type: cls, label, props: p, views: { schematic: { at: [snap(cx), snap(cy)], rot: best } } };
     parts.push(part);
     for (const [n, kp] of Object.entries(map)) { touch(kp.ax, kp.ay); pinRefs.push({ k: key(kp.ax, kp.ay), part: part.id, pin: n }); }

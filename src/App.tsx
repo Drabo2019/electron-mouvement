@@ -1,12 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { bounds, parseDez, serialize, type Circuit, type View } from './core/circuit';
 import { sample } from './core/sample';
-import { plugins } from './core/plugins';
 import { detectLang, LANGS, loadDict, RTL, type Dict, type Lang } from './i18n';
 import fr from './i18n/fr';
 
 const Editor = lazy(() => import('./ui/Editor'));
 const HardwarePanel = lazy(() => import('./ui/HardwarePanel'));
+const ModulesPanel = lazy(() => import('./ui/ModulesPanel'));
 const AiPanel = lazy(() => import('./ui/AiPanel'));
 const CommunityPanel = lazy(() => import('./ui/CommunityPanel'));
 type Tab = 'view' | 'hw' | 'ai' | 'community' | 'modules' | 'about';
@@ -35,7 +35,12 @@ export default function App() {
     try {
       const text = await f.text();
       if (/\.kicad_sch$/i.test(f.name) || /^\s*\(\s*kicad_sch/.test(text)) { const { importKicadSch } = await import('./import/kicad'); const r = importKicadSch(text, f.name.replace(/\.kicad_sch$/i, '')); setCircuit(r.circuit); setReport([`KiCad : ${r.stats.imported} ${t.kicad_ok}, ${r.stats.skipped} ${t.kicad_skipped}`, ...r.warnings]); }
-      else setCircuit(parseDez(text));
+      else if (/"schematics"|"shape"\s*:\s*\[/.test(text) && text.includes('LIB~')) {
+        const { loadModule } = await import('./core/modules'); let mod;
+        try { mod = await loadModule('easyeda'); } catch (e) { throw new Error((e as Error).message === 'MODULE_MISSING' ? t.mod_need : (e as Error).message); }
+        const r = mod.importEasyEda(text, f.name.replace(/\.json$/i, '')); setCircuit(r.circuit);
+        setReport([`EasyEDA : ${r.stats.imported} ${t.kicad_ok}, ${r.stats.skipped} ${t.kicad_skipped}`, ...r.warnings]);
+      } else setCircuit(parseDez(text));
       setError('');
     } catch (e) { setError((e as Error).message || t.err_file); }
   };
@@ -74,14 +79,9 @@ export default function App() {
         {tab === 'ai' && <AiPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} />}
         {tab === 'community' && <CommunityPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} />}
       </Suspense>
-      {tab === 'modules' && <ModulesPanel t={t} />}
+      {tab === 'modules' && <Suspense fallback={<p>…</p>}><ModulesPanel t={t} /></Suspense>}
       {tab === 'about' && <div className="card"><p>{t.about_text}</p><p style={{ color: 'var(--muted)' }}>MIT License — Électron Mouvement 0.1.0</p></div>}
     </main>
   </>);
 }
 
-function ModulesPanel({ t }: { t: Dict }) {
-  const [st, setSt] = useState<Record<string, string>>({});
-  return <>{plugins.map(p => <div className="card" key={p.id}><b>{p.name}</b> <span style={{ color: 'var(--muted)' }}>· {t.mod_size}: {p.sizeKB} Ko · {p.license} · {p.provides.join(', ')}</span><div className="row" style={{ marginTop: 8 }}>
-    <button onClick={async () => { try { await p.load(); setSt(s => ({ ...s, [p.id]: t.mod_ok })); } catch { setSt(s => ({ ...s, [p.id]: t.mod_soon })); } }}>{t.mod_load}</button><span>{st[p.id]}</span></div></div>)}</>;
-}
