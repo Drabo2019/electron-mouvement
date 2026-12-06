@@ -28,6 +28,7 @@ export function pinPos(part: Part, pin: string, view: 'schematic' = 'schematic')
 }
 // Valeurs SI : 4k7 non géré ; "470Ω", "1k", "2.2meg", "100nF", "9V".
 export function parseValue(s: string | undefined, fallback = NaN): number {
+  const rkm = /^\s*(\d+)([pnuµmkKMG])(\d+)\s*[A-Za-zΩ]*\s*$/.exec(s ?? ''); if (rkm) return parseValue(rkm[1] + '.' + rkm[3] + rkm[2], fallback); // notation 4k7
   const m = /^\s*([+-]?\d*\.?\d+(?:e[+-]?\d+)?)\s*(meg|[pnuµmkKMG])?/i.exec(s ?? ''); if (!m) return fallback;
   const sf: Record<string, number> = { p: 1e-12, n: 1e-9, u: 1e-6, 'µ': 1e-6, m: 1e-3, k: 1e3, g: 1e9 };
   const x = (m[2] ?? '').toLowerCase(); const mult = x === 'meg' || m[2] === 'M' ? 1e6 : sf[x] ?? 1;

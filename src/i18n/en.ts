@@ -1,7 +1,7 @@
 export default {
   app: 'Électron Mouvement', tagline: 'The electronics workshop that fits in your pocket',
   tab_view: 'Circuit', tab_ai: 'AI assistant', tab_community: 'Community', tab_modules: 'Modules', tab_about: 'Licenses',
-  open: 'Open a .dez', example: 'Example', save: 'Save', view: 'View', parts: 'parts', wires: 'wires',
+  example: 'Example', save: 'Save', view: 'View', parts: 'parts', wires: 'wires',
   theme: 'Theme', lang: 'Language', lite: 'Data saver',
   ai_intro: 'Ask for help or have a circuit built. The AI edits the circuit through tools and checks it.',
   ai_provider: 'Provider', ai_offline: 'Offline (basic checks)', ai_key: 'API key (kept on this device)', ai_model: 'Model', ai_endpoint: 'Endpoint (compatible)',
@@ -46,4 +46,7 @@ export default {
   hw_pin: "Simulated pin",
   hw_measured: "measured",
   hw_simulated: "simulated",
+  kicad_ok: "parts imported",
+  kicad_skipped: "skipped",
+  open: "Open .dez / KiCad",
 };

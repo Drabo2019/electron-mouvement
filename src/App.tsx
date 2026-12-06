@@ -29,7 +29,16 @@ export default function App() {
   useEffect(() => { document.body.classList.toggle('lite', lite); store('electronmouvement.lite', lite ? '1' : '0'); }, [lite]);
 
   const vb = useMemo(() => bounds(circuit, view), [circuit, view]);
-  const openFile = async (f?: File) => { if (!f) return; try { setCircuit(parseDez(await f.text())); setError(''); } catch { setError(t.err_file); } };
+  const [report, setReport] = useState<string[]>([]);
+  const openFile = async (f?: File) => {
+    if (!f) return; setReport([]);
+    try {
+      const text = await f.text();
+      if (/\.kicad_sch$/i.test(f.name) || /^\s*\(\s*kicad_sch/.test(text)) { const { importKicadSch } = await import('./import/kicad'); const r = importKicadSch(text, f.name.replace(/\.kicad_sch$/i, '')); setCircuit(r.circuit); setReport([`KiCad : ${r.stats.imported} ${t.kicad_ok}, ${r.stats.skipped} ${t.kicad_skipped}`, ...r.warnings]); }
+      else setCircuit(parseDez(text));
+      setError('');
+    } catch (e) { setError((e as Error).message || t.err_file); }
+  };
   const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([serialize(circuit)], { type: 'application/json' })); a.download = (circuit.title || 'circuit') + '.dez'; a.click(); URL.revokeObjectURL(a.href); };
   const tabs: [Tab, string][] = [['view', t.tab_view], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['about', t.tab_about]];
 
@@ -46,12 +55,13 @@ export default function App() {
       {tab === 'view' && <>
         <p style={{ margin: '0 0 8px', color: 'var(--muted)' }}>{t.tagline}</p>
         <div className="row">
-          <label className="p" style={{ margin: 0 }}><input type="file" accept=".dez,.json" hidden onChange={e => openFile(e.target.files?.[0])} /><span role="button" tabIndex={0} className="card" style={{ padding: '8px 12px', margin: 0, display: 'inline-block', cursor: 'pointer' }}>{t.open}</span></label>
+          <label className="p" style={{ margin: 0 }}><input type="file" accept=".dez,.json,.kicad_sch" hidden onChange={e => openFile(e.target.files?.[0])} /><span role="button" tabIndex={0} className="card" style={{ padding: '8px 12px', margin: 0, display: 'inline-block', cursor: 'pointer' }}>{t.open}</span></label>
           <button onClick={() => setCircuit(sample)}>{t.example}</button><button onClick={save}>{t.save}</button>
           <select aria-label={t.view} value={view} onChange={e => setView(e.target.value as View)} style={{ width: 'auto' }}>{['breadboard', 'schematic', 'pcb'].map(v => <option key={v}>{v}</option>)}</select>
           <span style={{ color: 'var(--muted)' }}>{circuit.title} · {circuit.parts.length} {t.parts} · {circuit.wires.filter(w => w.view === view).length} {t.wires}</span>
         </div>
         {error && <p className="err" role="alert">{error}</p>}
+        {report.length > 0 && <div className="card" role="status">{report.map((w, i) => <p key={i} className={i ? "warn" : ""} style={{ margin: "2px 0" }}>{i ? "⚠ " : "✓ "}{w}</p>)}</div>}
         {view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor t={t} circuit={circuit} setCircuit={setCircuit} iec={sym === 'iec'} /></Suspense> : <svg className="canvas" viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} role="img" aria-label={circuit.title}>
           {circuit.wires.filter(w => w.view === view).map(w => <polyline key={w.id} points={w.points.map(p => p.join(',')).join(' ')} fill="none" stroke="var(--accent)" strokeWidth={14} strokeLinecap="round" />)}
           {circuit.parts.filter(p => p.views[view] && !p.views[view]!.hidden).map(p => { const [x, y] = p.views[view]!.at; return (

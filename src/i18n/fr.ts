@@ -1,7 +1,7 @@
 export default {
   app: 'Électron Mouvement', tagline: "L'atelier d'électronique qui tient dans la poche",
   tab_view: 'Circuit', tab_ai: 'Assistant IA', tab_community: 'Communauté', tab_modules: 'Modules', tab_about: 'Licences',
-  open: 'Ouvrir un .dez', example: 'Exemple', save: 'Enregistrer', view: 'Vue', parts: 'pièces', wires: 'fils',
+  example: 'Exemple', save: 'Enregistrer', view: 'Vue', parts: 'pièces', wires: 'fils',
   theme: 'Thème', lang: 'Langue', lite: 'Économie de données',
   ai_intro: "Demandez de l'aide ou faites créer un montage. L'IA modifie le circuit via des outils et le vérifie.",
   ai_provider: 'Fournisseur', ai_offline: 'Hors-ligne (vérifications de base)', ai_key: 'Clé API (gardée sur cet appareil)', ai_model: 'Modèle', ai_endpoint: 'Adresse (compatible)',
@@ -46,4 +46,7 @@ export default {
   hw_pin: "Broche simulée",
   hw_measured: "mesuré",
   hw_simulated: "simulé",
+  kicad_ok: "pièces importées",
+  kicad_skipped: "ignorées",
+  open: "Ouvrir .dez / KiCad",
 };
