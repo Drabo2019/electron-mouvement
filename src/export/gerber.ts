@@ -30,6 +30,26 @@ function strokeText(g: G, s: string, cx: number, cy: number, h: number, mirror: 
     g.line(pts, 7); } });
 }
 
+// Emplacement des noms de pièces : au-dessus du corps, sinon dessous, à droite, à gauche ; on garde le premier qui ne touche ni pastille, ni autre texte (même face), ni corps voisin, et reste dans la carte.
+export interface Label { id: number; x: number; y: number; w: number; hits: number }
+export function labelPlacements(c: Circuit, naive = false): Label[] {
+  const B = boardOf(c), P = pads(c), H = 50, u = H / 6; const out: Label[] = []; const placed: { x0: number; y0: number; x1: number; y1: number; flip: boolean }[] = [];
+  const dims = (p: Circuit['parts'][number]) => { const v = p.views.pcb!, f = FOOT[p.type]; const r = (((v.rot ?? 0) % 360) + 360) % 360; return f.body.kind === 'rect' ? (r % 180 ? [f.body.h / 2, f.body.w / 2] : [f.body.w / 2, f.body.h / 2]) : [f.body.r, f.body.r]; };
+  const parts = c.parts.filter(p => p.views.pcb && FOOT[p.type]); const bodies = parts.map(p => { const [hw, hh] = dims(p), [x, y] = p.views.pcb!.at; return { id: p.id, x0: x - hw, y0: y - hh, x1: x + hw, y1: y + hh }; });
+  const hit = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  for (const p of parts) { const v = p.views.pcb!, [x, y] = v.at, [hw, hh] = dims(p); const w = p.label.length * 5 * u - u;
+    const cands: [number, number][] = [[x, y - hh - 45], [x, y + hh + 45], [x + hw + w / 2 + 25, y], [x - hw - w / 2 - 25, y]];
+    const score = ([cx, cy]: [number, number]) => { const r = { x0: cx - w / 2, y0: cy - H / 2, x1: cx + w / 2, y1: cy + H / 2 }; let s = 0, h = 0;
+      if (r.x0 < 0 || r.y0 < 0 || r.x1 > B.w || r.y1 > B.h) s += 1000;
+      for (const q of P) { const nx = Math.max(r.x0, Math.min(q.x, r.x1)), ny = Math.max(r.y0, Math.min(q.y, r.y1)); if (Math.hypot(nx - q.x, ny - q.y) < PAD_D / 2 + 6) { s += 10; h++; } }
+      for (const o of placed) if (!!o.flip === !!v.flip && hit(r, o)) { s += 10; h++; }
+      for (const b of bodies) if (b.id !== p.id && hit(r, b)) s += 3;
+      return { s, h, r }; };
+    let best = { i: 0, ...score(cands[0]) }; if (!naive) for (let i = 1; i < cands.length && best.s > 0; i++) { const q = score(cands[i]); if (q.s < best.s) best = { i, ...q }; }
+    placed.push({ ...best.r, flip: !!v.flip }); out.push({ id: p.id, x: cands[best.i][0], y: cands[best.i][1], w, hits: best.h }); }
+  return out;
+}
+
 export function gerberFiles(c: Circuit): { name: string; text: string }[] {
   const V = viasOf(c); const B = boardOf(c), H = B.h, base = (c.title || 'circuit').replace(/[^\w-]+/g, '_'); const P = pads(c); const T = tracks(c); const MASK_EXP = 8;
   const mk = (suffix: string, fun: string) => ({ g: new G(H, c.title, base + suffix, fun), name: `${base}-${suffix}` });
@@ -45,12 +65,12 @@ export function gerberFiles(c: Circuit): { name: string; text: string }[] {
   for (const v of viasOf(c)) { F.g.flash([v.x, v.y], VIA_D); Bk.g.flash([v.x, v.y], VIA_D); }
   for (const w of T) (w.layer === 'B' ? Bk : F).g.line(w.points, w.width ?? TRACK_W);
   E.g.line([[0, 0], [B.w, 0], [B.w, B.h], [0, B.h], [0, 0]], 4);
+  const LB = new Map(labelPlacements(c).map(l => [l.id, l]));
   for (const p of c.parts) { const v = p.views.pcb, f = FOOT[p.type]; if (!v || !f) continue; const [x, y] = v.at; const r = (((v.rot ?? 0) % 360) + 360) % 360;
     const rotp = ([a, b]: Pt): Pt => { for (let i = 0; i < r / 90; i++) [a, b] = [-b, a]; return [x + a, y + b]; };
     const SG = v.flip ? SB : S;
     if (f.body.kind === 'rect') { const w = f.body.w / 2, h = f.body.h / 2; SG.g.line([[-w, -h], [w, -h], [w, h], [-w, h], [-w, -h]].map(q => rotp(q as Pt)), 8); } else SG.g.line(circle(f.body.r).map(q => rotp(q)), 8);
-    const hh = f.body.kind === 'rect' ? (r % 180 ? f.body.w : f.body.h) / 2 : f.body.r; const ty = y - hh - 45;
-    strokeText(SG.g, p.label, x, ty >= 25 ? ty : y + hh + 45, 50, !!v.flip); }
+    const lb = LB.get(p.id)!; strokeText(SG.g, p.label, lb.x, lb.y, 50, !!v.flip); }
   const files = [F, Bk, MF, MB, E, S, ...(c.parts.some(p => p.views.pcb?.flip && FOOT[p.type]) ? [SB] : [])].map(x => ({ name: x.name, text: x.g.text() }));
   // perçage Excellon (mm)
   const dr = ['M48', '; Electron Mouvement', 'FMAT,2', 'METRIC,TZ', `T1C${mm(DRILL).toFixed(3)}`, ...(V.length ? [`T2C${mm(VIA_DRILL).toFixed(3)}`] : []), '%', 'G90', 'G05', 'T1', ...P.map(p => `X${mm(p.x).toFixed(4)}Y${mm(H - p.y).toFixed(4)}`), ...(V.length ? ['T2', ...V.map(v => `X${mm(v.x).toFixed(4)}Y${mm(H - v.y).toFixed(4)}`)] : []), 'M30', ''];
