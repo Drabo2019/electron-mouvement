@@ -1,11 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { bounds, parseDez, serialize, type Circuit, type View } from './core/circuit';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { parseDez, serialize, type Circuit, type View } from './core/circuit';
 import { sample } from './core/sample';
 import { detectLang, LANGS, loadDict, RTL, type Dict, type Lang } from './i18n';
 import fr from './i18n/fr';
 
 const Editor = lazy(() => import('./ui/Editor'));
 const Home = lazy(() => import('./ui/Home'));
+const Pcb = lazy(() => import('./ui/Pcb'));
 const Breadboard = lazy(() => import('./ui/Breadboard'));
 const HardwarePanel = lazy(() => import('./ui/HardwarePanel'));
 const ModulesPanel = lazy(() => import('./ui/ModulesPanel'));
@@ -30,7 +31,6 @@ export default function App() {
   useEffect(() => { store('electronmouvement.sym', sym); }, [sym]);
   useEffect(() => { document.body.classList.toggle('lite', lite); store('electronmouvement.lite', lite ? '1' : '0'); }, [lite]);
 
-  const vb = useMemo(() => bounds(circuit, view), [circuit, view]);
   const [report, setReport] = useState<string[]>([]);
   const openFile = async (f?: File) => {
     if (!f) return; setReport([]);
@@ -65,17 +65,12 @@ export default function App() {
         <div className="row">
           <label className="p" style={{ margin: 0 }}><input type="file" accept=".dez,.json,.kicad_sch" hidden onChange={e => openFile(e.target.files?.[0])} /><span role="button" tabIndex={0} className="card" style={{ padding: '8px 12px', margin: 0, display: 'inline-block', cursor: 'pointer' }}>{t.open}</span></label>
           <button onClick={() => setCircuit(sample)}>{t.example}</button><button onClick={save}>{t.save}</button>
-          <select aria-label={t.view} value={view} onChange={e => setView(e.target.value as View)} style={{ width: 'auto' }}>{([['schematic', t.view_schematic], ['breadboard', t.view_breadboard], ['pcb', t.view_pcb]] as const).map(([v, l]) => <option key={v} value={v} disabled={v === 'pcb'}>{l}</option>)}</select>
+          <select aria-label={t.view} value={view} onChange={e => setView(e.target.value as View)} style={{ width: 'auto' }}>{([['schematic', t.view_schematic], ['breadboard', t.view_breadboard], ['pcb', t.view_pcb]] as const).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <span style={{ color: 'var(--muted)' }}>{circuit.title} · {circuit.parts.length} {t.parts} · {circuit.wires.filter(w => w.view === view).length} {t.wires}</span>
         </div>
         {error && <p className="err" role="alert">{error}</p>}
         {report.length > 0 && <div className="card" role="status">{report.map((w, i) => <p key={i} className={i ? "warn" : ""} style={{ margin: "2px 0" }}>{i ? "⚠ " : "✓ "}{w}</p>)}</div>}
-        {view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor t={t} circuit={circuit} setCircuit={setCircuit} iec={sym === 'iec'} /></Suspense> : view === 'breadboard' ? <Suspense fallback={<p>…</p>}><Breadboard t={t} circuit={circuit} setCircuit={setCircuit} /></Suspense> : <svg className="canvas" viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} role="img" aria-label={circuit.title}>
-          {circuit.wires.filter(w => w.view === view).map(w => <polyline key={w.id} points={w.points.map(p => p.join(',')).join(' ')} fill="none" stroke="var(--accent)" strokeWidth={14} strokeLinecap="round" />)}
-          {circuit.parts.filter(p => p.views[view] && !p.views[view]!.hidden).map(p => { const [x, y] = p.views[view]!.at; return (
-            <g key={p.id} transform={`translate(${x} ${y})`}><rect x={-140} y={-80} width={280} height={160} rx={24} fill="var(--bg)" stroke="var(--primary)" strokeWidth={10} />
-              <text textAnchor="middle" y={-10} fontSize={56} fill="var(--text)" fontWeight={700}>{p.label}</text><text textAnchor="middle" y={50} fontSize={40} fill="var(--muted)">{Object.values(p.props)[0] ?? p.type}</text></g>); })}
-        </svg>}
+        {view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor t={t} circuit={circuit} setCircuit={setCircuit} iec={sym === 'iec'} /></Suspense> : view === 'breadboard' ? <Suspense fallback={<p>…</p>}><Breadboard t={t} circuit={circuit} setCircuit={setCircuit} /></Suspense> : view === 'pcb' ? <Suspense fallback={<p>…</p>}><Pcb t={t} circuit={circuit} setCircuit={setCircuit} /></Suspense> : null}
       </>}
       <Suspense fallback={<p>…</p>}>
         {tab === 'hw' && <HardwarePanel t={t} circuit={circuit} />}

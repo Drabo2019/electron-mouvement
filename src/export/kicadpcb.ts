@@ -1,0 +1,32 @@
+// Export .kicad_pcb (KiCad 8) : même carte pour ouvrir, vérifier (DRC) et fabriquer dans KiCad.
+import type { Circuit } from '../core/circuit';
+import { DRILL, FOOT, PAD_D, TRACK_W, boardOf, hasFoot, schNet, pads, tracks } from '../core/pcb';
+
+const MM = 0.0254; const n = (v: number) => String(+(v * MM).toFixed(4)); const q = (s: string) => '"' + s.replace(/"/g, '\\"') + '"';
+export function exportKicadPcb(c: Circuit): string {
+  const B = boardOf(c), net = schNet(c); const P = pads(c); const names = new Map<string, number>(); let u = 1; const uu = () => `00000000-0000-4000-8000-${(u++).toString(16).padStart(12, '0')}`;
+  for (const p of P) { const k = net(p.key); if (!names.has(k)) names.set(k, names.size + 1); }
+  const nets = [...names.values()].map(i => ` (net ${i} ${q('Net-' + i)})`).join('\n');
+  const netOf = (key: string) => names.get(net(key)) ?? 0;
+  const fps = c.parts.filter(p => hasFoot(p) && p.views.pcb).map(p => { const v = p.views.pcb!, f = FOOT[p.type]; const r = (((v.rot ?? 0) % 360) + 360) % 360; // KiCad : angle anti-horaire à l'écran, y vers le bas
+    const pd = Object.entries(f.pads).map(([pin, o], i) => `  (pad ${q(String(i + 1))} thru_hole circle (at ${n(o[0])} ${n(o[1])}) (size ${n(PAD_D)} ${n(PAD_D)}) (drill ${n(DRILL)}) (layers "*.Cu" "*.Mask") (net ${netOf(p.id + '.' + pin)} ${q('Net-' + netOf(p.id + '.' + pin))}) (uuid ${q(uu())}))`).join('\n');
+    return ` (footprint ${q('EM:' + p.type)} (layer "F.Cu") (uuid ${q(uu())}) (at ${n(v.at[0])} ${n(v.at[1])} ${(360 - r) % 360})
+  (property "Reference" ${q(p.label)} (at 0 -4 0) (layer "F.SilkS") (uuid ${q(uu())}) (effects (font (size 1 1) (thickness 0.15))))
+  (property "Value" ${q(Object.values(p.props)[0] ?? p.type)} (at 0 4 0) (layer "F.Fab") (uuid ${q(uu())}) (effects (font (size 1 1) (thickness 0.15))))
+${pd}
+ )`; }).join('\n');
+  const segs = tracks(c).flatMap(w => w.points.slice(1).map((p, i) => { const a = w.points[i]; const near = P.find(x => Math.hypot(x.x - a[0], x.y - a[1]) <= PAD_D / 2); return ` (segment (start ${n(a[0])} ${n(a[1])}) (end ${n(p[0])} ${n(p[1])}) (width ${n(w.width ?? TRACK_W)}) (layer ${w.layer === 'B' ? '"B.Cu"' : '"F.Cu"'}) (net ${near ? netOf(near.key) : 0}) (uuid ${q(uu())}))`; })).join('\n');
+  const edge = `(gr_rect (start 0 0) (end ${n(B.w)} ${n(B.h)}) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts") (uuid ${q(uu())}))`;
+  return `(kicad_pcb (version 20240108) (generator "electron_mouvement") (generator_version "0.1")
+ (general (thickness 1.6) (legacy_teardrops no))
+ (paper "A4")
+ (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (32 "B.Adhes" user "B.Adhesive") (33 "F.Adhes" user "F.Adhesive") (36 "B.SilkS" user "B.Silkscreen") (37 "F.SilkS" user "F.Silkscreen") (38 "B.Mask" user) (39 "F.Mask" user) (44 "Edge.Cuts" user) (46 "B.CrtYd" user "B.Courtyard") (47 "F.CrtYd" user "F.Courtyard") (48 "B.Fab" user) (49 "F.Fab" user))
+ (setup (pad_to_mask_clearance 0) (pcbplotparams (layerselection 0x00010fc_ffffffff) (outputdirectory "")))
+ (net 0 "")
+${nets}
+${fps}
+${segs}
+ ${edge}
+)
+`;
+}

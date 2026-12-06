@@ -6,7 +6,7 @@ export interface Part {
   views: Partial<Record<View, { at: [number, number]; rot?: number; flip?: boolean; hidden?: boolean }>>;
 }
 export interface Wire {
-  id: number; view: View; points: [number, number][];
+  id: number; view: View; points: [number, number][]; layer?: 'F' | 'B'; width?: number;
   from?: { part: number; pin: string }; to?: { part: number; pin: string }; color?: string;
 }
 export interface Circuit {

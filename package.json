@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/build-modules.mjs && node scripts/budget.mjs",
     "preview": "vite preview",
-    "test": "tsx scripts/test.ts && tsx scripts/test-sim.ts && tsx scripts/test-hw.ts && tsx scripts/test-kicad.ts && tsx scripts/test-easyeda.ts && tsx scripts/test-kicad-export.ts && tsx scripts/test-breadboard.ts"
+    "test": "tsx scripts/test.ts && tsx scripts/test-sim.ts && tsx scripts/test-hw.ts && tsx scripts/test-kicad.ts && tsx scripts/test-easyeda.ts && tsx scripts/test-kicad-export.ts && tsx scripts/test-breadboard.ts && tsx scripts/test-pcb.ts"
   },
   "dependencies": {
     "react": "^19.3.1",
