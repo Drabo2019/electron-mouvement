@@ -1,0 +1,95 @@
+// Plaque d'essai : géométrie, connectivité, comparaison avec le schéma, placement et câblage automatiques. Unités : mils (pas de 100).
+import type { Circuit, Part, Wire } from './circuit';
+import { LIB, canonPin } from './library';
+
+export const COLS = 30;
+export const ROWS: [string, number][] = [['T+', 0], ['T-', 100], ['a', 300], ['b', 400], ['c', 500], ['d', 600], ['e', 700], ['f', 900], ['g', 1000], ['h', 1100], ['i', 1200], ['j', 1300], ['B+', 1500], ['B-', 1600]];
+const rowY = (k: string) => ROWS.find(r => r[0] === k)![1];
+const isRail = (k: string) => k[0] === 'T' || k[0] === 'B';
+export const holeXY = (h: string): [number, number] => { const [c, r] = h.split(':'); return [+c * 100, rowY(r)]; };
+export function holeAt(x: number, y: number): string | null {
+  const c = Math.round(x / 100); if (c < 0 || c >= COLS || Math.abs(x - c * 100) > 50) return null;
+  const r = ROWS.find(([, ry]) => Math.abs(y - ry) <= 50); return r ? `${c}:${r[0]}` : null;
+}
+export const strip = (h: string) => { const [c, r] = h.split(':'); return isRail(r) ? 'rail:' + r : `${c}:${'abcde'.includes(r) ? 't' : 'b'}`; };
+const stripHoles = (s: string): string[] => s.startsWith('rail:') ? Array.from({ length: COLS }, (_, c) => `${c}:${s.slice(5)}`) : (() => { const [c, h] = s.split(':'); return ('t' === h ? 'abcde' : 'fghij').split('').map(r => `${c}:${r}`); })();
+
+// Jambes d'une pièce sur la plaque : 1re broche à gauche, 2e à droite (rot 90 : verticales).
+export function partPins(p: Part): { pin: string; x: number; y: number; hole: string | null }[] {
+  const v = p.views.breadboard, d = LIB[p.type]; if (!v || !d) return [];
+  const names = Object.keys(d.pins); const r = (((v.rot ?? 0) % 360) + 360) % 360;
+  return names.map((pin, i) => { let [x, y] = names.length === 1 ? [0, 0] : i === 0 ? [-200, 0] : [200, 0]; for (let k = 0; k < r / 90; k++) [x, y] = [-y, x]; const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
+}
+const jumperEnds = (w: Wire) => [holeAt(...w.points[0]), holeAt(...w.points[w.points.length - 1])] as const;
+const bbWires = (c: Circuit) => c.wires.filter(w => w.view === 'breadboard' && w.points.length >= 2);
+
+class U { p = new Map<string, string>(); f(a: string): string { if (!this.p.has(a)) this.p.set(a, a); let r = a; while (this.p.get(r) !== r) r = this.p.get(r)!; this.p.set(a, r); return r; } u(a: string, b: string) { this.p.set(this.f(a), this.f(b)); } }
+const keyOf = (id: number, pin: string) => `${id}.${pin}`;
+
+// Réseaux de la plaque : broche → réseau (absent si hors plaque). Les masses sont réunies, comme dans le simulateur.
+export function bbNets(c: Circuit): Map<string, string> {
+  const u = new U();
+  for (const w of bbWires(c)) { const [a, b] = jumperEnds(w); if (a && b) u.u(strip(a), strip(b)); }
+  const gs: string[] = [];
+  const out = new Map<string, string>();
+  for (const p of c.parts) for (const q of partPins(p)) if (q.hole) { if (p.type === 'ground') gs.push(strip(q.hole)); }
+  for (let i = 1; i < gs.length; i++) u.u(gs[0], gs[i]);
+  for (const p of c.parts) for (const q of partPins(p)) if (q.hole) out.set(keyOf(p.id, q.pin), u.f(strip(q.hole)));
+  return out;
+}
+// Circuit dont les fils du schéma sont remplacés par la connectivité de la plaque (pour simuler ce qui est réellement câblé).
+export function deriveFromBoard(c: Circuit): Circuit {
+  const nets = new Map<string, { part: number; pin: string }[]>();
+  for (const [k, n] of bbNets(c)) { const [id, pin] = [parseInt(k), k.slice(k.indexOf('.') + 1)]; nets.set(n, [...(nets.get(n) ?? []), { part: id, pin }]); }
+  let id = c.nextId; const wires: Wire[] = c.wires.filter(w => w.view !== 'schematic');
+  for (const l of nets.values()) for (let i = 1; i < l.length; i++) wires.push({ id: id++, view: 'schematic', points: [[0, 0], [0, 0]], from: l[i - 1], to: l[i] });
+  return { ...c, wires, nextId: id };
+}
+function schNets(c: Circuit): U {
+  const u = new U(); const type = (id: number) => c.parts.find(p => p.id === id)?.type ?? '';
+  const k = (id: number, pin: string) => keyOf(id, canonPin(type(id), pin));
+  for (const w of c.wires) if (w.view === 'schematic' && w.from && w.to) u.u(k(w.from.part, w.from.pin), k(w.to.part, w.to.pin));
+  const g = c.parts.filter(p => p.type === 'ground').map(p => keyOf(p.id, 'G')); for (let i = 1; i < g.length; i++) u.u(g[0], g[i]);
+  return u;
+}
+export function compare(c: Circuit): string[] {
+  const out: string[] = []; const bb = bbNets(c); const sch = schNets(c); const lab = (k: string) => { const p = c.parts.find(x => x.id === parseInt(k)); return `${p?.label ?? '?'}.${k.slice(k.indexOf('.') + 1)}`; };
+  const placed: string[] = [];
+  for (const p of c.parts) { if (!LIB[p.type]) continue; if (!p.views.breadboard) { out.push(`${p.label} : non placée sur la plaque.`); continue; }
+    for (const q of partPins(p)) if (!q.hole) out.push(`${p.label}.${q.pin} : hors de la plaque.`); else placed.push(keyOf(p.id, q.pin)); }
+  const byS = new Map<string, string[]>(), byB = new Map<string, string[]>();
+  for (const k of placed) { const s = sch.f(k), b = bb.get(k)!; byS.set(s, [...(byS.get(s) ?? []), k]); byB.set(b, [...(byB.get(b) ?? []), k]); }
+  for (const l of byS.values()) for (const k of l.slice(1)) if (bb.get(k) !== bb.get(l[0])) out.push(`${lab(l[0])} ↔ ${lab(k)} : à relier sur la plaque.`);
+  for (const l of byB.values()) for (const k of l.slice(1)) if (sch.f(k) !== sch.f(l[0])) out.push(`${lab(l[0])} ↔ ${lab(k)} : reliées sur la plaque mais pas sur le schéma.`);
+  return out;
+}
+const occupied = (c: Circuit) => { const s = new Set<string>(); for (const p of c.parts) for (const q of partPins(p)) if (q.hole) s.add(q.hole); for (const w of bbWires(c)) for (const h of jumperEnds(w)) if (h) s.add(h); return s; };
+
+export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } {
+  const warnings: string[] = []; let parts = c.parts.slice();
+  const slots: [number, string][] = []; for (const r of ['a', 'f', 'c', 'h']) for (const col of [3, 9, 15, 21, 27]) slots.push([col, r]);
+  const place = (p: Part): Part => {
+    if (!LIB[p.type] || p.views.breadboard) return p;
+    const set = occupied({ ...c, parts });
+    if (p.type === 'ground') { for (let col = COLS - 2; col >= 0; col--) if (!set.has(`${col}:T-`)) return { ...p, views: { ...p.views, breadboard: { at: [col * 100, 100] as [number, number], rot: 0 } } }; return p; }
+    const s = slots.find(([col, r]) => ![col - 2, col + 2].some(cc => set.has(`${cc}:${r}`)) && !set.has(`${col}:${r}`));
+    if (!s) { warnings.push(`${p.label} : plus de place sur la plaque.`); return p; }
+    return { ...p, views: { ...p.views, breadboard: { at: [s[0] * 100, rowY(s[1])] as [number, number], rot: 0 } } };
+  };
+  for (let i = 0; i < parts.length; i++) parts[i] = place(parts[i]);
+  return { circuit: { ...c, parts }, warnings };
+}
+export function autoWire(c: Circuit): { circuit: Circuit; warnings: string[] } {
+  const warnings: string[] = []; const sch = schNets(c); const groups = new Map<string, { k: string; hole: string }[]>();
+  for (const p of c.parts) for (const q of partPins(p)) if (q.hole) { const k = keyOf(p.id, q.pin), s = sch.f(k); groups.set(s, [...(groups.get(s) ?? []), { k, hole: q.hole }]); }
+  const u = new U(); const used = occupied(c); for (const w of bbWires(c)) { const [a, b] = jumperEnds(w); if (a && b) u.u(strip(a), strip(b)); }
+  const wires = [...c.wires]; let id = c.nextId;
+  const free = (s: string, x: number) => stripHoles(s).filter(h => !used.has(h)).sort((a, b) => Math.abs(holeXY(a)[0] - x) - Math.abs(holeXY(b)[0] - x))[0];
+  for (const l of groups.values()) for (let i = 1; i < l.length; i++) {
+    const A = strip(l[i - 1].hole), B = strip(l[i].hole); if (u.f(A) === u.f(B)) continue;
+    const ha = free(A, holeXY(l[i].hole)[0]); used.add(ha ?? ''); const hb = free(B, holeXY(l[i - 1].hole)[0]);
+    if (!ha || !hb) { warnings.push('Plus de trou libre pour relier ' + l[i - 1].k + ' et ' + l[i].k); continue; }
+    used.add(hb); u.u(A, B); wires.push({ id: id++, view: 'breadboard', points: [holeXY(ha), holeXY(hb)] });
+  }
+  return { circuit: { ...c, wires, nextId: id }, warnings };
+}

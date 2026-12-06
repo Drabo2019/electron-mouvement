@@ -5,11 +5,13 @@ import { detectLang, LANGS, loadDict, RTL, type Dict, type Lang } from './i18n';
 import fr from './i18n/fr';
 
 const Editor = lazy(() => import('./ui/Editor'));
+const Home = lazy(() => import('./ui/Home'));
+const Breadboard = lazy(() => import('./ui/Breadboard'));
 const HardwarePanel = lazy(() => import('./ui/HardwarePanel'));
 const ModulesPanel = lazy(() => import('./ui/ModulesPanel'));
 const AiPanel = lazy(() => import('./ui/AiPanel'));
 const CommunityPanel = lazy(() => import('./ui/CommunityPanel'));
-type Tab = 'view' | 'hw' | 'ai' | 'community' | 'modules' | 'about';
+type Tab = 'home' | 'view' | 'hw' | 'ai' | 'community' | 'modules' | 'about';
 const store = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* */ } return null; };
 
 export default function App() {
@@ -18,7 +20,7 @@ export default function App() {
   const [theme, setTheme] = useState(store('electronmouvement.theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
   const [lite, setLite] = useState(store('electronmouvement.lite') === '1');
   const [sym, setSym] = useState(store('electronmouvement.sym') ?? 'iec');
-  const [tab, setTab] = useState<Tab>('view');
+  const [tab, setTab] = useState<Tab>('home');
   const [circuit, setCircuit] = useState<Circuit>(sample);
   const [view, setView] = useState<View>('schematic');
   const [error, setError] = useState('');
@@ -45,7 +47,7 @@ export default function App() {
     } catch (e) { setError((e as Error).message || t.err_file); }
   };
   const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([serialize(circuit)], { type: 'application/json' })); a.download = (circuit.title || 'circuit') + '.dez'; a.click(); URL.revokeObjectURL(a.href); };
-  const tabs: [Tab, string][] = [['view', t.tab_view], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['about', t.tab_about]];
+  const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['about', t.tab_about]];
 
   return (<>
     <header>
@@ -57,17 +59,18 @@ export default function App() {
     </header>
     <nav role="tablist">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</nav>
     <main>
+      {tab === 'home' && <Suspense fallback={<p>…</p>}><Home t={t} lite={lite} go={(k, v) => { setTab(k as Tab); if (v) setView(v as View); else if (k === 'view') setView('schematic'); }} /></Suspense>}
       {tab === 'view' && <>
         <p style={{ margin: '0 0 8px', color: 'var(--muted)' }}>{t.tagline}</p>
         <div className="row">
           <label className="p" style={{ margin: 0 }}><input type="file" accept=".dez,.json,.kicad_sch" hidden onChange={e => openFile(e.target.files?.[0])} /><span role="button" tabIndex={0} className="card" style={{ padding: '8px 12px', margin: 0, display: 'inline-block', cursor: 'pointer' }}>{t.open}</span></label>
           <button onClick={() => setCircuit(sample)}>{t.example}</button><button onClick={save}>{t.save}</button>
-          <select aria-label={t.view} value={view} onChange={e => setView(e.target.value as View)} style={{ width: 'auto' }}>{['breadboard', 'schematic', 'pcb'].map(v => <option key={v}>{v}</option>)}</select>
+          <select aria-label={t.view} value={view} onChange={e => setView(e.target.value as View)} style={{ width: 'auto' }}>{([['schematic', t.view_schematic], ['breadboard', t.view_breadboard], ['pcb', t.view_pcb]] as const).map(([v, l]) => <option key={v} value={v} disabled={v === 'pcb'}>{l}</option>)}</select>
           <span style={{ color: 'var(--muted)' }}>{circuit.title} · {circuit.parts.length} {t.parts} · {circuit.wires.filter(w => w.view === view).length} {t.wires}</span>
         </div>
         {error && <p className="err" role="alert">{error}</p>}
         {report.length > 0 && <div className="card" role="status">{report.map((w, i) => <p key={i} className={i ? "warn" : ""} style={{ margin: "2px 0" }}>{i ? "⚠ " : "✓ "}{w}</p>)}</div>}
-        {view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor t={t} circuit={circuit} setCircuit={setCircuit} iec={sym === 'iec'} /></Suspense> : <svg className="canvas" viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} role="img" aria-label={circuit.title}>
+        {view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor t={t} circuit={circuit} setCircuit={setCircuit} iec={sym === 'iec'} /></Suspense> : view === 'breadboard' ? <Suspense fallback={<p>…</p>}><Breadboard t={t} circuit={circuit} setCircuit={setCircuit} /></Suspense> : <svg className="canvas" viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} role="img" aria-label={circuit.title}>
           {circuit.wires.filter(w => w.view === view).map(w => <polyline key={w.id} points={w.points.map(p => p.join(',')).join(' ')} fill="none" stroke="var(--accent)" strokeWidth={14} strokeLinecap="round" />)}
           {circuit.parts.filter(p => p.views[view] && !p.views[view]!.hidden).map(p => { const [x, y] = p.views[view]!.at; return (
             <g key={p.id} transform={`translate(${x} ${y})`}><rect x={-140} y={-80} width={280} height={160} rx={24} fill="var(--bg)" stroke="var(--primary)" strokeWidth={10} />
