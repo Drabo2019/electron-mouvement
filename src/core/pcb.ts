@@ -123,12 +123,12 @@ export function autoRoute(c0: Circuit): { circuit: Circuit; routed: number; fail
     const fPads = P.filter(p => net(p.key) !== myNet), fT = tracks(c).filter(w => !mine(`t${w.id}`)), fV = viasOf(c).filter(v => !mine(`v${v.id}`));
     const memo = new Map<number, boolean>(); const bound = (x: number, y: number) => x < 1 || y < 1 || x > nx - 1 || y > ny - 1;
     const trackBlocked = (l: number, x: number, y: number) => { const k = K(l, x, y); let v = memo.get(k); if (v === undefined) { const p: Pt = [x * GRID, y * GRID];
-      v = bound(x, y) || fPads.some(q => dist(p, [q.x, q.y]) < PAD_D / 2 + CLEAR + TRACK_W / 2 - 0.01) || fV.some(q => dist(p, [q.x, q.y]) < VIA_D / 2 + CLEAR + TRACK_W / 2 - 0.01)
-        || fT.some(w => { if (layerOf(w) !== LY[l]) return false; for (let i = 1; i < w.points.length; i++) if (segDist(p, w.points[i - 1], w.points[i]) < (w.width ?? TRACK_W) / 2 + CLEAR + TRACK_W / 2 - 0.01) return true; return false; }); memo.set(k, v); } return v; };
+      v = bound(x, y) || fPads.some(q => dist(p, [q.x, q.y]) < PAD_D / 2 + CLEAR + TRACK_W / 2 + 2) || fV.some(q => dist(p, [q.x, q.y]) < VIA_D / 2 + CLEAR + TRACK_W / 2 + 2)
+        || fT.some(w => { if (layerOf(w) !== LY[l]) return false; for (let i = 1; i < w.points.length; i++) if (segDist(p, w.points[i - 1], w.points[i]) < (w.width ?? TRACK_W) / 2 + CLEAR + TRACK_W / 2 + 2) return true; return false; }); memo.set(k, v); } return v; };
     const viaMemo = new Map<number, boolean>();
     const viaBlocked = (x: number, y: number) => { const k = y * 1000 + x; let v = viaMemo.get(k); if (v === undefined) { const p: Pt = [x * GRID, y * GRID];
-      v = bound(x, y) || P.some(q => dist(p, [q.x, q.y]) < PAD_D / 2 + VIA_D / 2 + 4) || fV.some(q => dist(p, [q.x, q.y]) < VIA_D + CLEAR - 0.01)
-        || fT.some(w => { for (let i = 1; i < w.points.length; i++) if (segDist(p, w.points[i - 1], w.points[i]) < (w.width ?? TRACK_W) / 2 + CLEAR + VIA_D / 2 - 0.01) return true; return false; }); viaMemo.set(k, v); } return v; };
+      v = bound(x, y) || P.some(q => dist(p, [q.x, q.y]) < PAD_D / 2 + VIA_D / 2 + (net(q.key) === myNet ? 4 : CLEAR)) || fV.some(q => dist(p, [q.x, q.y]) < VIA_D + CLEAR + 2)
+        || fT.some(w => { for (let i = 1; i < w.points.length; i++) if (segDist(p, w.points[i - 1], w.points[i]) < (w.width ?? TRACK_W) / 2 + CLEAR + VIA_D / 2 + 2) return true; return false; }); viaMemo.set(k, v); } return v; };
     const s: Pt = [Math.round(e.a.x / GRID), Math.round(e.a.y / GRID)], g: Pt = [Math.round(e.b.x / GRID), Math.round(e.b.y / GRID)];
     const best = new Map<number, number>(); const prev = new Map<number, number>(); const open: [number, number, number][] = [];
     for (const l of [0, 1]) { best.set(K(l, ...s), 0); open.push([0, 0, K(l, ...s)]); }
