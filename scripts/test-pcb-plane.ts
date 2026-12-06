@@ -1,6 +1,6 @@
 // Plan de masse, textes de sérigraphie sans chevauchement, textes KiCad en miroir face B : routage sans erreur DRC (îlots de masse compris), plan présent dans le Gerber et la zone dans le .kicad_pcb. FULL=1 : 30 cartes.
 import assert from 'node:assert/strict';
-import { autoRoute, drc, planeIslands, planeNet, ratsnest } from '../src/core/pcb';
+import { autoRoute, copper, drc, pads, planeIslands, planeNet, ratsnest, schNet } from '../src/core/pcb';
 import { gerberFiles, labelPlacements } from '../src/export/gerber';
 import { exportKicadPcb } from '../src/export/kicadpcb';
 import { makeGnd } from './pcb-gen';
@@ -21,4 +21,11 @@ for (const [N, cols] of cfgs) for (let s = 1; s <= (full ? 5 : 2); s++) {
     const none = { ...r.circuit, board: { ...r.circuit.board, plane: undefined } } as any; assert.ok(!/G36/.test(gerberFiles(none).map(f => f.text).join('')), 'sans plan : pas de région');
   }
 }
+{ // vias flottants dans le plan : cuivre isolé avec dégagement (comme KiCad), jamais relié à la masse ; un via posé sur une broche de masse en fait partie
+  const c0 = makeGnd(20, 5, 2); const fl = [[9000, 750, 2100], [9001, 1750, 2150], [9002, 225, 1975], [9003, 1075, 225], [9004, 275, 2275], [9005, 2725, 1275], [9006, 1325, 1300], [9007, 1725, 1800]].map(([id, x, y]) => ({ id, x, y }));
+  const r = autoRoute({ ...c0, vias: fl }); assert.equal(r.failed, 0); assert.deepEqual(drc(r.circuit), [], 'DRC avec vias flottants'); assert.equal(planeIslands(r.circuit).length, 0);
+  const cp = copper(r.circuit); for (const v of fl) assert.notEqual(cp.comp('v' + v.id), cp.comp('plane'), 'via flottant non relié à la masse');
+  const gb = gerberFiles(r.circuit); assert.ok(/C,1.219200/.test(gb.find(f => /masse-B_Cu/.test(f.name))!.text), 'dégagement autour des vias flottants dans le plan');
+  assert.equal((gb.find(f => /.drl$/.test(f.name))!.text.match(/^X/gm) ?? []).length, pads(r.circuit).length + (r.circuit.vias as any[]).length, 'perçage : pastilles + vias');
+  const g = pads(c0).find(p => schNet(c0)(p.key) === planeNet(c0))!; const on = copper({ ...c0, vias: [{ id: 9100, x: g.x, y: g.y }] }); assert.equal(on.comp('v9100'), on.comp('plane'), 'via sur une broche de masse : relié au plan'); }
 console.log(`${boards} cartes avec plan de masse, ${links} liaisons, ${vias} vias, 0 erreur DRC`); console.log('tests plan de masse OK');
