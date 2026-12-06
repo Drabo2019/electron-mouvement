@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { DRILL, FOOT, PAD_D, TRACK_W, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, ratsnest, tracks } from '../core/pcb';
+import { DRILL, FOOT, PAD_D, TRACK_W, VIA_D, VIA_DRILL, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, ratsnest, tracks, viasOf } from '../core/pcb';
 import type { Dict } from '../i18n';
 
 type Pt = [number, number];
@@ -8,7 +8,7 @@ const g = (n: number, s: number) => Math.round(n / s) * s;
 const save = (name: string, data: BlobPart, type: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); URL.revokeObjectURL(a.href); };
 
 export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circuit; setCircuit: (c: Circuit) => void }) {
-  const [sel, setSel] = useState<{ k: 'part' | 'wire'; id: number } | null>(null); const [layer, setLayer] = useState<'F' | 'B'>('F');
+  const [sel, setSel] = useState<{ k: 'part' | 'wire' | 'via'; id: number } | null>(null); const [layer, setLayer] = useState<'F' | 'B'>('F');
   const [mode, setMode] = useState<'move' | 'trace'>('move'); const [draft, setDraft] = useState<Pt[]>([]); const [msgs, setMsgs] = useState<{ ok: boolean; m: string }[] | null>(null);
   const undo = useRef<Circuit[]>([]); const svg = useRef<SVGSVGElement>(null); const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
   const B = boardOf(circuit); const P = useMemo(() => pads(circuit), [circuit]); const rats = useMemo(() => ratsnest(circuit), [circuit]);
@@ -17,6 +17,11 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
   const snapPt = (p: Pt): Pt => { const n = P.find(q => Math.hypot(q.x - p[0], q.y - p[1]) < 45); return n ? [n.x, n.y] : [g(p[0], 25), g(p[1], 25)]; };
   const unplaced = circuit.parts.filter(p => hasFoot(p) && !p.views.pcb).length;
   const finish = (pts: Pt[]) => { if (pts.length >= 2) { const w: Wire = { id: circuit.nextId, view: 'pcb', points: pts, layer, width: TRACK_W }; commit({ ...circuit, nextId: circuit.nextId + 1, wires: [...circuit.wires, w] }); } setDraft([]); };
+  const addVia = () => {
+    const p = draft[draft.length - 1]; if (!p) return; const wires = [...circuit.wires]; let id = circuit.nextId;
+    if (draft.length >= 2) wires.push({ id: id++, view: 'pcb', points: draft, layer, width: TRACK_W });
+    commit({ ...circuit, nextId: id + 1, wires, vias: [...viasOf(circuit), { id, x: p[0], y: p[1] }] }); setLayer(layer === 'F' ? 'B' : 'F'); setDraft([p]);
+  };
   const tapBoard = (e: React.PointerEvent) => {
     if (mode !== 'trace') { setSel(null); return; } const p = snapPt(toLocal(e)); const last = draft[draft.length - 1];
     if (!last) return setDraft([p]);
@@ -25,11 +30,11 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
   };
   const down = (e: React.PointerEvent, p: Part) => { if (mode === 'trace') return; e.stopPropagation(); setSel({ k: 'part', id: p.id }); const [x, y] = toLocal(e); const at = p.views.pcb!.at; undo.current = [...undo.current.slice(-49), circuit]; drag.current = { id: p.id, dx: x - at[0], dy: y - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId); };
   const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [x, y] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, pcb: { ...p.views.pcb!, at: [g(x - d.dx, 50), g(y - d.dy, 50)] as Pt } } } : p) }); };
-  const del = () => { if (!sel) return; commit(sel.k === 'part' ? { ...circuit, parts: circuit.parts.filter(p => p.id !== sel.id), wires: circuit.wires.filter(w => w.from?.part !== sel.id && w.to?.part !== sel.id) } : { ...circuit, wires: circuit.wires.filter(w => w.id !== sel.id) }); setSel(null); };
+  const del = () => { if (!sel) return; commit(sel.k === 'via' ? { ...circuit, vias: viasOf(circuit).filter(v => v.id !== sel.id) } : sel.k === 'part' ? { ...circuit, parts: circuit.parts.filter(p => p.id !== sel.id), wires: circuit.wires.filter(w => w.from?.part !== sel.id && w.to?.part !== sel.id) } : { ...circuit, wires: circuit.wires.filter(w => w.id !== sel.id) }); setSel(null); };
   const rotate = (id: number) => commit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? { ...p, views: { ...p.views, pcb: { ...p.views.pcb!, rot: (((p.views.pcb!.rot ?? 0) + 90) % 360) } } } : p) });
   const doDrc = () => { const m = drc(circuit); setMsgs(m.length ? m.map(x => ({ ok: false, m: x })) : [{ ok: true, m: t.pcb_ok }]); };
   const place = () => commit(fitBoard(autoPlace(circuit)));
-  const route = () => { const r = autoRoute(circuit); commit(r.circuit, true); setMsgs([{ ok: r.failed === 0, m: `${t.pcb_routed}: ${r.routed} · ${t.pcb_failed}: ${r.failed}` }]); };
+  const route = () => { const r = autoRoute(circuit); commit(r.circuit, true); setMsgs([{ ok: r.failed === 0, m: `${t.pcb_routed}: ${r.routed} · ${t.pcb_failed}: ${r.failed} · ${t.pcb_vias}: ${r.vias}` }]); };
   const gerber = async () => { const m = await import('../export/gerber'); const z = m.zip(m.gerberFiles(circuit)); save((circuit.title || 'circuit') + '-gerber.zip', z as unknown as BlobPart, 'application/zip'); };
   const kpcb = async () => { const m = await import('../export/kicadpcb'); save((circuit.title || 'circuit') + '.kicad_pcb', m.exportKicadPcb(circuit), 'text/plain'); };
   const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined;
@@ -46,7 +51,7 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
     <div className="row">
       <button aria-pressed={mode === 'trace'} className={mode === 'trace' ? 'p' : ''} onClick={() => { setMode(mode === 'trace' ? 'move' : 'trace'); setDraft([]); }}>✎ {t.pcb_trace}</button>
       <select aria-label={t.pcb_layer} value={layer} onChange={e => setLayer(e.target.value as 'F' | 'B')} style={{ width: 'auto' }}><option value="F">F.Cu ({t.pcb_top})</option><option value="B">B.Cu ({t.pcb_bottom})</option></select>
-      {draft.length > 0 && <><button onClick={() => finish(draft)}>{t.pcb_finish}</button><button onClick={() => setDraft([])}>✕</button></>}
+      {draft.length > 0 && <><button onClick={addVia}>{t.pcb_via}</button><button onClick={() => finish(draft)}>{t.pcb_finish}</button><button onClick={() => setDraft([])}>✕</button></>}
       <label style={{ margin: 0 }}>{t.pcb_w}<input style={{ width: 70 }} defaultValue={+(B.w * 0.0254).toFixed(1)} key={'w' + B.w} onBlur={e => setBoard('w', e.target.value)} /></label>
       <label style={{ margin: 0 }}>{t.pcb_h}<input style={{ width: 70 }} defaultValue={+(B.h * 0.0254).toFixed(1)} key={'h' + B.h} onBlur={e => setBoard('h', e.target.value)} /></label>
     </div>
@@ -60,11 +65,12 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
         return <g key={p.id} transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0})`} onPointerDown={e => down(e, p)} style={{ cursor: mode === 'move' ? 'grab' : 'crosshair' }}>
           {f.body.kind === 'rect' ? <rect x={-f.body.w / 2} y={-f.body.h / 2} width={f.body.w} height={f.body.h} fill="#ffffff10" stroke={s ? '#fff' : '#e8f0ff'} strokeWidth={8} /> : <circle r={f.body.r} fill="#ffffff10" stroke={s ? '#fff' : '#e8f0ff'} strokeWidth={8} />}
           <g transform={`rotate(${-(v.rot ?? 0)})`}><text y={-(f.body.kind === 'rect' ? f.body.h / 2 : f.body.r) - 25} textAnchor="middle" fontSize={56} fontWeight={700} fill="#e8f0ff" pointerEvents="none">{p.label}</text></g></g>; })}
+      {viasOf(circuit).map(v => <g key={v.id} onPointerDown={e => { if (mode === 'trace') return; e.stopPropagation(); setSel({ k: 'via', id: v.id }); }}><circle cx={v.x} cy={v.y} r={VIA_D / 2} fill={sel?.k === 'via' && sel.id === v.id ? '#fff' : '#d4a72c'} stroke="#8a6a10" strokeWidth={3} /><circle cx={v.x} cy={v.y} r={VIA_DRILL / 2} fill="#0e3b2f" /></g>)}
       {P.map(q => <g key={q.key} pointerEvents="none"><circle cx={q.x} cy={q.y} r={PAD_D / 2} fill="#d4a72c" /><circle cx={q.x} cy={q.y} r={DRILL / 2} fill="#0e3b2f" /></g>)}
       {rats.map((r, i) => <line key={i} x1={r.a.x} y1={r.a.y} x2={r.b.x} y2={r.b.y} stroke="#ffe27a" strokeWidth={6} strokeDasharray="14 12" pointerEvents="none" />)}
     </svg>
     {selPart && <div className="card"><div className="row"><strong>{selPart.label}</strong><button onClick={() => rotate(selPart.id)}>⟳ {t.ed_rotate}</button><button onClick={del}>🗑 {t.ed_delete}</button></div></div>}
-    {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
+    {(sel?.k === 'wire' || sel?.k === 'via') && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
     {msgs && <div className="card" role="status">{msgs.map((x, i) => <p key={i} className={x.ok ? '' : 'warn'} style={{ margin: '2px 0' }}>{x.ok ? '✓ ' : '⚠ '}{x.m}</p>)}</div>}
     <div className="row"><button onClick={gerber} disabled={!P.length}>{t.pcb_gerber}</button><button onClick={kpcb} disabled={!P.length}>{t.pcb_kpcb}</button></div>
     <p style={{ color: 'var(--muted)', margin: '4px 0' }}>{t.pcb_note}</p>

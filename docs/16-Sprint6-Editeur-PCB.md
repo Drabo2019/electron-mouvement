@@ -18,6 +18,13 @@ Code : `app/src/core/pcb.ts` (empreintes, réseaux, chevelu, placement, routage 
 - **Gerber** : les gabarits d'ouvertures, les coordonnées X et les perçages sont identiques à ceux que KiCad produit pour la même carte (seule l'origine Y diffère).
 
 ## Limites honnêtes
-- Pas de vias : un lien reste sur une couche. Pas de plans de masse, pas de texte en sérigraphie, pastilles rondes seulement, pièces à 2 broches.
+- Pas de plans de masse, pas de texte en sérigraphie, pastilles rondes seulement, pièces à 2 broches.
 - Le routeur ne fait que des angles droits et peut échouer sur des cartes denses.
 - **Faire vérifier les Gerber par le fabricant avant toute commande** : aucun visualiseur Gerber indépendant n'a été utilisé ici.
+
+## Vias (ajout)
+- Via 0,8 mm / perçage 0,4 mm. Le routeur auto passe sur 2 couches et pose un via quand il le faut (coût élevé : il préfère rester sur une couche). En tracé manuel, le bouton **Via + changer de couche** pose un via au dernier point et bascule la couche.
+- DRC : via trop près d'une pastille, d'une piste ou d'un autre via, via hors carte, via reliant deux réseaux.
+- Exports : vias sur les deux couches de cuivre, second foret Excellon (0,406 mm), `(via …)` dans le `.kicad_pcb`. Masque de soudure : vias non ouverts (recouverts).
+- Vérifié : cas test à deux obstacles (mur dessus vertical, mur dessous horizontal) qui impose un via ; DRC interne propre et KiCad 10 sans erreur d'isolement ni pastille non connectée sur la liaison routée (les seuls reproches concernent les deux « murs » factices du test).
+- Reste : vias borgnes/enterrés, plans de masse, angles à 45°.

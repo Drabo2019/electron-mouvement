@@ -98,5 +98,7 @@ export default {
   pcb_failed: "Failed",
   pcb_gerber: "Gerber export (.zip)",
   pcb_kpcb: "KiCad PCB export",
-  pcb_note: "1.5 mm through-hole pads / 0.8 mm drill, 0.4 mm tracks, 0.2 mm clearance. No vias: a link stays on one layer. Have your manufacturer check the Gerber files before ordering.",
+  pcb_note: "1.5 mm through-hole pads / 0.8 mm drill, 0.4 mm tracks, 0.2 mm clearance. Vias 0.8 mm / 0.4 mm drill. Have your manufacturer check the Gerber files before ordering.",
+  pcb_via: "Via + switch layer",
+  pcb_vias: "Vias",
 };

@@ -1,6 +1,6 @@
 // Export .kicad_pcb (KiCad 8) : même carte pour ouvrir, vérifier (DRC) et fabriquer dans KiCad.
 import type { Circuit } from '../core/circuit';
-import { DRILL, FOOT, PAD_D, TRACK_W, boardOf, hasFoot, schNet, pads, tracks } from '../core/pcb';
+import { DRILL, FOOT, PAD_D, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, hasFoot, schNet, pads, tracks, viasOf } from '../core/pcb';
 
 const MM = 0.0254; const n = (v: number) => String(+(v * MM).toFixed(4)); const q = (s: string) => '"' + s.replace(/"/g, '\\"') + '"';
 export function exportKicadPcb(c: Circuit): string {
@@ -16,6 +16,7 @@ export function exportKicadPcb(c: Circuit): string {
 ${pd}
  )`; }).join('\n');
   const segs = tracks(c).flatMap(w => w.points.slice(1).map((p, i) => { const a = w.points[i]; const near = P.find(x => Math.hypot(x.x - a[0], x.y - a[1]) <= PAD_D / 2); return ` (segment (start ${n(a[0])} ${n(a[1])}) (end ${n(p[0])} ${n(p[1])}) (width ${n(w.width ?? TRACK_W)}) (layer ${w.layer === 'B' ? '"B.Cu"' : '"F.Cu"'}) (net ${near ? netOf(near.key) : 0}) (uuid ${q(uu())}))`; })).join('\n');
+  const cp = copper(c); const vias = viasOf(c).map(v => { const pd = P.find(p => cp.comp(p.key) === cp.comp(`v${v.id}`)); return ` (via (at ${n(v.x)} ${n(v.y)}) (size ${n(VIA_D)}) (drill ${n(VIA_DRILL)}) (layers "F.Cu" "B.Cu") (net ${pd ? netOf(pd.key) : 0}) (uuid ${q(uu())}))`; }).join('\n');
   const edge = `(gr_rect (start 0 0) (end ${n(B.w)} ${n(B.h)}) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts") (uuid ${q(uu())}))`;
   return `(kicad_pcb (version 20240108) (generator "electron_mouvement") (generator_version "0.1")
  (general (thickness 1.6) (legacy_teardrops no))
@@ -26,6 +27,7 @@ ${pd}
 ${nets}
 ${fps}
 ${segs}
+${vias}
  ${edge}
 )
 `;

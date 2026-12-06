@@ -2,7 +2,9 @@
 import type { Circuit, Part, Wire } from './circuit';
 import { LIB, canonPin } from './library';
 
-export const PAD_D = 60, DRILL = 32, CLEAR = 8, TRACK_W = 16, GRID = 25;
+export const PAD_D = 60, DRILL = 32, CLEAR = 8, TRACK_W = 16, GRID = 25, VIA_D = 32, VIA_DRILL = 16, VIA_COST = 10;
+export interface Via { id: number; x: number; y: number }
+export const viasOf = (c: Circuit): Via[] => (c.vias as Via[] | undefined) ?? [];
 export interface Board { w: number; h: number }
 type Pt = [number, number];
 export interface FP { pads: Record<string, Pt>; body: { kind: 'rect'; w: number; h: number } | { kind: 'circle'; r: number } }
@@ -43,9 +45,10 @@ const layerOf = (w: Wire) => w.layer ?? 'F';
 
 // Connectivité cuivre : composante de chaque broche et de chaque piste.
 export function copper(c: Circuit) {
-  const u = new U(); const P = pads(c); const T = tracks(c);
+  const u = new U(); const P = pads(c); const T = tracks(c); const V = viasOf(c);
   T.forEach(w => { for (let i = 0; i < w.points.length; i++) { u.f(`t${w.id}`); if (i) { /* même piste */ } } });
-  for (const w of T) for (const q of w.points) { u.u(`t${w.id}`, `t${w.id}`); for (const pd of P) if (dist(q, [pd.x, pd.y]) <= PAD_D / 2) u.u(`t${w.id}`, pd.key); }
+  for (const w of T) for (const q of w.points) { u.u(`t${w.id}`, `t${w.id}`); for (const pd of P) if (dist(q, [pd.x, pd.y]) <= PAD_D / 2) u.u(`t${w.id}`, pd.key); for (const v of V) if (dist(q, [v.x, v.y]) <= VIA_D / 2) u.u(`t${w.id}`, `v${v.id}`); }
+  for (const v of V) { u.f(`v${v.id}`); for (const pd of P) if (dist([v.x, v.y], [pd.x, pd.y]) <= PAD_D / 2) u.u(`v${v.id}`, pd.key); }
   for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {
     if (layerOf(T[i]) !== layerOf(T[j])) continue; let hit = false;
     for (const q of T[i].points) for (let k = 1; k < T[j].points.length; k++) if (segDist(q, T[j].points[k - 1], T[j].points[k]) < 1.5) hit = true;
@@ -84,6 +87,15 @@ export function drc(c: Circuit): string[] {
       let d = Infinity; for (let a = 1; a < T[i].points.length; a++) for (let b = 1; b < T[j].points.length; b++) d = Math.min(d, segSeg(T[i].points[a - 1], T[i].points[a], T[j].points[b - 1], T[j].points[b]));
       if (d < wi / 2 + (T[j].width ?? TRACK_W) / 2 + CLEAR) out.push(`Pistes ${T[i].id} et ${T[j].id} trop proches.`); }
   }
+  const V = viasOf(c);
+  for (const v of V) {
+    if (v.x - VIA_D / 2 < 0 || v.y - VIA_D / 2 < 0 || v.x + VIA_D / 2 > B.w || v.y + VIA_D / 2 > B.h) out.push(`Via ${v.id} : hors de la carte.`);
+    const cv = nOf(`v${v.id}`); const same = (o: { r: string; ns: Set<string> }) => o.r === cv.r || (cv.ns.size === 1 && o.ns.size === 1 && [...cv.ns][0] === [...o.ns][0]);
+    if (cv.ns.size > 1) out.push(`Court-circuit : le via ${v.id} relie des réseaux différents.`);
+    for (const p of P) if (!same(nOf(p.key)) && dist([v.x, v.y], [p.x, p.y]) < VIA_D / 2 + PAD_D / 2 + CLEAR) out.push(`Via ${v.id} trop près de ${p.part.label}.${p.pin}.`);
+    for (const w of T) { if (same(nOf(`t${w.id}`))) continue; let d = Infinity; for (let k = 1; k < w.points.length; k++) d = Math.min(d, segDist([v.x, v.y], w.points[k - 1], w.points[k])); if (d < VIA_D / 2 + (w.width ?? TRACK_W) / 2 + CLEAR) out.push(`Via ${v.id} trop près de la piste ${w.id}.`); }
+    for (const o of V) if (o.id > v.id && !same(nOf(`v${o.id}`)) && dist([v.x, v.y], [o.x, o.y]) < VIA_D + CLEAR) out.push(`Vias ${v.id} et ${o.id} trop proches.`);
+  }
   const n = ratsnest(c).length; if (n) out.push(`${n} liaison(s) non routée(s).`);
   return [...new Set(out)];
 }
@@ -100,30 +112,43 @@ export function fitBoard(c: Circuit): Circuit {
   const snap = (v: number) => Math.ceil(v / 100) * 100; return { ...c, board: { w: Math.max(1000, snap(Math.max(...xs) + m)), h: Math.max(800, snap(Math.max(...ys) + m)) } };
 }
 
-// Routage automatique : A* sur grille de 25 mils, couche F puis B (sans vias : un lien reste sur une couche).
-export function autoRoute(c0: Circuit): { circuit: Circuit; routed: number; failed: number } {
-  let c = c0, routed = 0, failed = 0; const B = boardOf(c); const nx = Math.floor(B.w / GRID), ny = Math.floor(B.h / GRID);
-  const tried = new Set<string>();
+// Routage automatique : A* sur grille de 25 mils, 2 couches, changement de couche par via (coût VIA_COST).
+export function autoRoute(c0: Circuit): { circuit: Circuit; routed: number; failed: number; vias: number } {
+  let c = c0, routed = 0, failed = 0, nvias = 0; const B = boardOf(c); const nx = Math.floor(B.w / GRID), ny = Math.floor(B.h / GRID); const tried = new Set<string>();
+  const LY = ['F', 'B'] as const; const K = (l: number, x: number, y: number) => (l * 1000 + y) * 1000 + x;
   for (let guard = 0; guard < 200; guard++) {
     const edges = ratsnest(c).filter(e => !tried.has(e.a.key + e.b.key)).sort((p, q) => dist([p.a.x, p.a.y], [p.b.x, p.b.y]) - dist([q.a.x, q.a.y], [q.b.x, q.b.y])); if (!edges.length) break;
-    const e = edges[0]; tried.add(e.a.key + e.b.key); const net = schNet(c); const myNet = net(e.a.key); const P = pads(c);
-    const foreignPads = P.filter(p => net(p.key) !== myNet); const T = tracks(c); const { comp } = copper(c);
-    const foreignT = (L: 'F' | 'B') => T.filter(w => layerOf(w) === L && !P.some(p => comp(p.key) === comp(`t${w.id}`) && net(p.key) === myNet));
-    let path: Pt[] | null = null, layer: 'F' | 'B' = 'F';
-    for (const L of ['F', 'B'] as const) {
-      const ft = foreignT(L); const blockedCache = new Map<number, boolean>();
-      const blocked = (ix: number, iy: number) => { const k = iy * 100000 + ix; let v = blockedCache.get(k); if (v === undefined) { const p: Pt = [ix * GRID, iy * GRID];
-        v = ix < 1 || iy < 1 || ix > nx - 1 || iy > ny - 1 || foreignPads.some(q => dist(p, [q.x, q.y]) < PAD_D / 2 + CLEAR + TRACK_W / 2 - 0.01) || ft.some(w => { for (let i = 1; i < w.points.length; i++) if (segDist(p, w.points[i - 1], w.points[i]) < (w.width ?? TRACK_W) / 2 + CLEAR + TRACK_W / 2 - 0.01) return true; return false; }); blockedCache.set(k, v); } return v; };
-      const s: Pt = [Math.round(e.a.x / GRID), Math.round(e.a.y / GRID)], g: Pt = [Math.round(e.b.x / GRID), Math.round(e.b.y / GRID)];
-      const key = (ix: number, iy: number) => iy * 100000 + ix; const best = new Map<number, number>([[key(...s), 0]]); const prev = new Map<number, number>(); const open: [number, number, number, number][] = [[0, 0, ...s]];
-      let found = false;
-      while (open.length) { open.sort((a, b) => a[0] - b[0]); const [, gc, x, y] = open.shift()!; if (x === g[0] && y === g[1]) { found = true; break; } if (gc > (best.get(key(x, y)) ?? Infinity)) continue;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (!(X === g[0] && Y === g[1]) && blocked(X, Y)) continue; const pd = prev.get(key(x, y));
-          const ng = gc + 1 + (pd !== undefined && Math.sign(x - (pd % 100000)) !== dx && Math.sign(y - Math.floor(pd / 100000)) !== dy ? 0.3 : 0); if (ng < (best.get(key(X, Y)) ?? Infinity)) { best.set(key(X, Y), ng); prev.set(key(X, Y), key(x, y)); open.push([ng + Math.abs(X - g[0]) + Math.abs(Y - g[1]), ng, X, Y]); } } }
-      if (found) { const pts: Pt[] = []; let k = key(...g); for (;;) { pts.push([(k % 100000) * GRID, Math.floor(k / 100000) * GRID]); if (k === key(...s)) break; k = prev.get(k)!; } pts.reverse();
-        path = pts.filter((q, i) => i === 0 || i === pts.length - 1 || ((q[0] - pts[i - 1][0]) * (pts[i + 1][1] - q[1]) - (q[1] - pts[i - 1][1]) * (pts[i + 1][0] - q[0])) !== 0); layer = L; break; }
+    const e = edges[0]; tried.add(e.a.key + e.b.key); const net = schNet(c); const myNet = net(e.a.key); const P = pads(c); const { comp } = copper(c);
+    const mine = (k: string) => P.some(p => comp(p.key) === comp(k) && net(p.key) === myNet);
+    const fPads = P.filter(p => net(p.key) !== myNet), fT = tracks(c).filter(w => !mine(`t${w.id}`)), fV = viasOf(c).filter(v => !mine(`v${v.id}`));
+    const memo = new Map<number, boolean>(); const bound = (x: number, y: number) => x < 1 || y < 1 || x > nx - 1 || y > ny - 1;
+    const trackBlocked = (l: number, x: number, y: number) => { const k = K(l, x, y); let v = memo.get(k); if (v === undefined) { const p: Pt = [x * GRID, y * GRID];
+      v = bound(x, y) || fPads.some(q => dist(p, [q.x, q.y]) < PAD_D / 2 + CLEAR + TRACK_W / 2 - 0.01) || fV.some(q => dist(p, [q.x, q.y]) < VIA_D / 2 + CLEAR + TRACK_W / 2 - 0.01)
+        || fT.some(w => { if (layerOf(w) !== LY[l]) return false; for (let i = 1; i < w.points.length; i++) if (segDist(p, w.points[i - 1], w.points[i]) < (w.width ?? TRACK_W) / 2 + CLEAR + TRACK_W / 2 - 0.01) return true; return false; }); memo.set(k, v); } return v; };
+    const viaMemo = new Map<number, boolean>();
+    const viaBlocked = (x: number, y: number) => { const k = y * 1000 + x; let v = viaMemo.get(k); if (v === undefined) { const p: Pt = [x * GRID, y * GRID];
+      v = bound(x, y) || P.some(q => dist(p, [q.x, q.y]) < PAD_D / 2 + VIA_D / 2 + 4) || fV.some(q => dist(p, [q.x, q.y]) < VIA_D + CLEAR - 0.01)
+        || fT.some(w => { for (let i = 1; i < w.points.length; i++) if (segDist(p, w.points[i - 1], w.points[i]) < (w.width ?? TRACK_W) / 2 + CLEAR + VIA_D / 2 - 0.01) return true; return false; }); viaMemo.set(k, v); } return v; };
+    const s: Pt = [Math.round(e.a.x / GRID), Math.round(e.a.y / GRID)], g: Pt = [Math.round(e.b.x / GRID), Math.round(e.b.y / GRID)];
+    const best = new Map<number, number>(); const prev = new Map<number, number>(); const open: [number, number, number][] = [];
+    for (const l of [0, 1]) { best.set(K(l, ...s), 0); open.push([0, 0, K(l, ...s)]); }
+    let goal = -1;
+    while (open.length) { open.sort((p, q) => p[0] - q[0]); const [, gc, k] = open.shift()!; if (gc > (best.get(k) ?? Infinity)) continue; const x = k % 1000, y = Math.floor(k / 1000) % 1000, l = Math.floor(k / 1e6);
+      if (x === g[0] && y === g[1]) { goal = k; break; }
+      const push = (nk: number, cost: number, X: number, Y: number) => { const ng = gc + cost; if (ng < (best.get(nk) ?? Infinity)) { best.set(nk, ng); prev.set(nk, k); open.push([ng + Math.abs(X - g[0]) + Math.abs(Y - g[1]), ng, nk]); } };
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (!(X === g[0] && Y === g[1]) && trackBlocked(l, X, Y)) continue; push(K(l, X, Y), 1 + l * 0.05, X, Y); }
+      if (!(x === s[0] && y === s[1]) && !(x === g[0] && y === g[1]) && !viaBlocked(x, y) && !trackBlocked(1 - l, x, y)) push(K(1 - l, x, y), VIA_COST, x, y);
     }
-    if (path) { c = { ...c, nextId: c.nextId + 1, wires: [...c.wires, { id: c.nextId, view: 'pcb', points: path, layer, width: TRACK_W }] }; routed++; } else failed++;
+    if (goal < 0) { failed++; continue; }
+    const seq: number[] = []; for (let k = goal; ; k = prev.get(k)!) { seq.push(k); if (!prev.has(k)) break; } seq.reverse();
+    const runs: { l: number; pts: Pt[] }[] = []; const newVias: Pt[] = []; let cur: { l: number; pts: Pt[] } | null = null;
+    for (const k of seq) { const x = k % 1000, y = Math.floor(k / 1000) % 1000, l = Math.floor(k / 1e6); const p: Pt = [x * GRID, y * GRID];
+      if (!cur) cur = { l, pts: [p] }; else if (cur.l !== l) { newVias.push(p); runs.push(cur); cur = { l, pts: [p] }; } else cur.pts.push(p); }
+    if (cur) runs.push(cur);
+    const simp = (pts: Pt[]) => pts.filter((q, i) => i === 0 || i === pts.length - 1 || ((q[0] - pts[i - 1][0]) * (pts[i + 1][1] - q[1]) - (q[1] - pts[i - 1][1]) * (pts[i + 1][0] - q[0])) !== 0);
+    let id = c.nextId; const wires = [...c.wires]; for (const r of runs) if (r.pts.length >= 2) wires.push({ id: id++, view: 'pcb', points: simp(r.pts), layer: LY[r.l], width: TRACK_W });
+    const vias = [...viasOf(c), ...newVias.map(p => ({ id: id++, x: p[0], y: p[1] }))]; nvias += newVias.length;
+    c = { ...c, nextId: id, wires, vias }; routed++;
   }
-  return { circuit: c, routed, failed };
+  return { circuit: c, routed, failed, vias: nvias };
 }

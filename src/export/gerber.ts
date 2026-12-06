@@ -1,6 +1,6 @@
 // Export de fabrication : Gerber RS-274X (cuivre, masque, contour, sérigraphie) + perçage Excellon, dans une archive ZIP. Unités : mm.
 import type { Circuit } from '../core/circuit';
-import { DRILL, FOOT, PAD_D, TRACK_W, boardOf, pads, tracks } from '../core/pcb';
+import { DRILL, FOOT, PAD_D, TRACK_W, VIA_D, VIA_DRILL, boardOf, pads, tracks, viasOf } from '../core/pcb';
 
 const MM = 0.0254; const mm = (v: number) => v * MM;
 const gx = (v: number) => String(Math.round(mm(v) * 1e6)).replace(/^-/, '-');
@@ -17,10 +17,11 @@ class G {
 const circle = (r: number, n = 24): Pt[] => Array.from({ length: n + 1 }, (_, i) => [r * Math.cos(2 * Math.PI * i / n), r * Math.sin(2 * Math.PI * i / n)] as Pt);
 
 export function gerberFiles(c: Circuit): { name: string; text: string }[] {
-  const B = boardOf(c), H = B.h, base = (c.title || 'circuit').replace(/[^\w-]+/g, '_'); const P = pads(c); const T = tracks(c); const MASK_EXP = 8;
+  const V = viasOf(c); const B = boardOf(c), H = B.h, base = (c.title || 'circuit').replace(/[^\w-]+/g, '_'); const P = pads(c); const T = tracks(c); const MASK_EXP = 8;
   const mk = (suffix: string, fun: string) => ({ g: new G(H, c.title, base + suffix, fun), name: `${base}-${suffix}` });
   const F = mk('F_Cu.gtl', 'Copper,L1,Top'), Bk = mk('B_Cu.gbl', 'Copper,L2,Bot'), MF = mk('F_Mask.gts', 'Soldermask,Top'), MB = mk('B_Mask.gbs', 'Soldermask,Bot'), E = mk('Edge_Cuts.gm1', 'Profile,NP'), S = mk('F_Silkscreen.gto', 'Legend,Top');
   for (const p of P) { F.g.flash([p.x, p.y], PAD_D); Bk.g.flash([p.x, p.y], PAD_D); MF.g.flash([p.x, p.y], PAD_D + MASK_EXP); MB.g.flash([p.x, p.y], PAD_D + MASK_EXP); }
+  for (const v of viasOf(c)) { F.g.flash([v.x, v.y], VIA_D); Bk.g.flash([v.x, v.y], VIA_D); }
   for (const w of T) (w.layer === 'B' ? Bk : F).g.line(w.points, w.width ?? TRACK_W);
   E.g.line([[0, 0], [B.w, 0], [B.w, B.h], [0, B.h], [0, 0]], 4);
   for (const p of c.parts) { const v = p.views.pcb, f = FOOT[p.type]; if (!v || !f) continue; const [x, y] = v.at; const r = (((v.rot ?? 0) % 360) + 360) % 360;
@@ -28,7 +29,7 @@ export function gerberFiles(c: Circuit): { name: string; text: string }[] {
     if (f.body.kind === 'rect') { const w = f.body.w / 2, h = f.body.h / 2; S.g.line([[-w, -h], [w, -h], [w, h], [-w, h], [-w, -h]].map(q => rotp(q as Pt)), 8); } else S.g.line(circle(f.body.r).map(q => rotp(q)), 8); }
   const files = [F, Bk, MF, MB, E, S].map(x => ({ name: x.name, text: x.g.text() }));
   // perçage Excellon (mm)
-  const dr = ['M48', '; Electron Mouvement', 'FMAT,2', 'METRIC,TZ', `T1C${mm(DRILL).toFixed(3)}`, '%', 'G90', 'G05', 'T1', ...P.map(p => `X${mm(p.x).toFixed(4)}Y${mm(H - p.y).toFixed(4)}`), 'M30', ''];
+  const dr = ['M48', '; Electron Mouvement', 'FMAT,2', 'METRIC,TZ', `T1C${mm(DRILL).toFixed(3)}`, ...(V.length ? [`T2C${mm(VIA_DRILL).toFixed(3)}`] : []), '%', 'G90', 'G05', 'T1', ...P.map(p => `X${mm(p.x).toFixed(4)}Y${mm(H - p.y).toFixed(4)}`), ...(V.length ? ['T2', ...V.map(v => `X${mm(v.x).toFixed(4)}Y${mm(H - v.y).toFixed(4)}`)] : []), 'M30', ''];
   files.push({ name: `${base}.drl`, text: dr.join('\n') });
   return files;
 }
