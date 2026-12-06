@@ -16,6 +16,18 @@ class G {
 }
 const circle = (r: number, n = 24): Pt[] => Array.from({ length: n + 1 }, (_, i) => [r * Math.cos(2 * Math.PI * i / n), r * Math.sin(2 * Math.PI * i / n)] as Pt);
 
+// Police à traits (majuscules, chiffres, . - + /) : grille 3 × 6, lisible en 50 mils, sans fichier de police à embarquer.
+const GL: Record<string, string> = { A: '0 0,0 4,1 6,2 6,3 4,3 0|0 3,3 3', B: '0 0,0 6,2 6,3 5,3 4,2 3,0 3|2 3,3 2,3 1,2 0,0 0', C: '3 5,2 6,1 6,0 5,0 1,1 0,2 0,3 1', D: '0 0,0 6,2 6,3 5,3 1,2 0,0 0', E: '3 6,0 6,0 0,3 0|0 3,2 3', F: '3 6,0 6,0 0|0 3,2 3', G: '3 5,2 6,1 6,0 5,0 1,1 0,2 0,3 1,3 3,2 3', H: '0 0,0 6|3 0,3 6|0 3,3 3', I: '1 6,2 6|1.5 6,1.5 0|1 0,2 0', J: '3 6,3 1,2 0,1 0,0 1', K: '0 0,0 6|3 6,0 3,3 0', L: '0 6,0 0,3 0', M: '0 0,0 6,1.5 3,3 6,3 0', N: '0 0,0 6,3 0,3 6', O: '1 0,0 1,0 5,1 6,2 6,3 5,3 1,2 0,1 0', P: '0 0,0 6,2 6,3 5,3 4,2 3,0 3', Q: '1 0,0 1,0 5,1 6,2 6,3 5,3 1,2 0,1 0|2 1,3 0', R: '0 0,0 6,2 6,3 5,3 4,2 3,0 3|1.5 3,3 0', S: '3 5,2 6,1 6,0 5,0 4,1 3,2 3,3 2,3 1,2 0,1 0,0 1', T: '0 6,3 6|1.5 6,1.5 0', U: '0 6,0 1,1 0,2 0,3 1,3 6', V: '0 6,1.5 0,3 6', W: '0 6,0 0,1.5 3,3 0,3 6', X: '0 0,3 6|0 6,3 0', Y: '0 6,1.5 3,3 6|1.5 3,1.5 0', Z: '0 6,3 6,0 0,3 0',
+  '0': '1 0,0 1,0 5,1 6,2 6,3 5,3 1,2 0,1 0|0.5 1,2.5 5', '1': '0.5 5,1.5 6,1.5 0|0.5 0,2.5 0', '2': '0 5,1 6,2 6,3 5,3 4,0 0,3 0', '3': '0 5,1 6,2 6,3 5,3 4,2 3,1 3|2 3,3 2,3 1,2 0,1 0,0 1', '4': '2.5 0,2.5 6,0 2,3 2', '5': '3 6,0 6,0 3,2 3,3 2,3 1,2 0,1 0,0 1', '6': '3 5,2 6,1 6,0 5,0 1,1 0,2 0,3 1,3 2,2 3,0 3', '7': '0 6,3 6,1 0', '8': '1 3,0 4,0 5,1 6,2 6,3 5,3 4,2 3,1 3,0 2,0 1,1 0,2 0,3 1,3 2,2 3', '9': '0 1,1 0,2 0,3 1,3 5,2 6,1 6,0 5,0 4,1 3,3 3',
+  '.': '1.2 0,1.8 0', '-': '0 3,3 3', '+': '0 3,3 3|1.5 1,1.5 5', '/': '0 0,3 6' };
+// Texte centré en (cx, cy), hauteur h (mils) ; mirror = vu de dessous (face B), le texte est alors lisible une fois la carte retournée.
+function strokeText(g: G, s: string, cx: number, cy: number, h: number, mirror: boolean) {
+  const u = h / 6, str = s.toUpperCase(), W = str.length * 5 * u - u;
+  [...str].forEach((ch, i) => { for (const st of (GL[ch] ?? '').split('|').filter(Boolean)) {
+    const pts = st.split(',').map(q => { const [a, b] = q.split(' ').map(Number); const lx = i * 5 * u + a * u - W / 2; return [cx + (mirror ? -lx : lx), cy + (3 - b) * u] as Pt; });
+    g.line(pts, 7); } });
+}
+
 export function gerberFiles(c: Circuit): { name: string; text: string }[] {
   const V = viasOf(c); const B = boardOf(c), H = B.h, base = (c.title || 'circuit').replace(/[^\w-]+/g, '_'); const P = pads(c); const T = tracks(c); const MASK_EXP = 8;
   const mk = (suffix: string, fun: string) => ({ g: new G(H, c.title, base + suffix, fun), name: `${base}-${suffix}` });
@@ -27,7 +39,9 @@ export function gerberFiles(c: Circuit): { name: string; text: string }[] {
   for (const p of c.parts) { const v = p.views.pcb, f = FOOT[p.type]; if (!v || !f) continue; const [x, y] = v.at; const r = (((v.rot ?? 0) % 360) + 360) % 360;
     const rotp = ([a, b]: Pt): Pt => { for (let i = 0; i < r / 90; i++) [a, b] = [-b, a]; return [x + a, y + b]; };
     const SG = v.flip ? SB : S;
-    if (f.body.kind === 'rect') { const w = f.body.w / 2, h = f.body.h / 2; SG.g.line([[-w, -h], [w, -h], [w, h], [-w, h], [-w, -h]].map(q => rotp(q as Pt)), 8); } else SG.g.line(circle(f.body.r).map(q => rotp(q)), 8); }
+    if (f.body.kind === 'rect') { const w = f.body.w / 2, h = f.body.h / 2; SG.g.line([[-w, -h], [w, -h], [w, h], [-w, h], [-w, -h]].map(q => rotp(q as Pt)), 8); } else SG.g.line(circle(f.body.r).map(q => rotp(q)), 8);
+    const hh = f.body.kind === 'rect' ? (r % 180 ? f.body.w : f.body.h) / 2 : f.body.r; const ty = y - hh - 45;
+    strokeText(SG.g, p.label, x, ty >= 25 ? ty : y + hh + 45, 50, !!v.flip); }
   const files = [F, Bk, MF, MB, E, S, ...(c.parts.some(p => p.views.pcb?.flip && FOOT[p.type]) ? [SB] : [])].map(x => ({ name: x.name, text: x.g.text() }));
   // perçage Excellon (mm)
   const dr = ['M48', '; Electron Mouvement', 'FMAT,2', 'METRIC,TZ', `T1C${mm(DRILL).toFixed(3)}`, ...(V.length ? [`T2C${mm(VIA_DRILL).toFixed(3)}`] : []), '%', 'G90', 'G05', 'T1', ...P.map(p => `X${mm(p.x).toFixed(4)}Y${mm(H - p.y).toFixed(4)}`), ...(V.length ? ['T2', ...V.map(v => `X${mm(v.x).toFixed(4)}Y${mm(H - v.y).toFixed(4)}`)] : []), 'M30', ''];
