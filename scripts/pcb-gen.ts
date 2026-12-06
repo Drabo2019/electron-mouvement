@@ -17,6 +17,13 @@ export function makeRot(N: number, cols: number, seed: number): any {
   c.parts.forEach((p: any, i: number) => { p.views.pcb = { at: [400 + 500 * (i % cols), 400 + 500 * Math.floor(i / cols)], rot: [0, 90, 180, 270][Math.floor(rnd() * 4)] }; });
   c.board = { w: 400 + 500 * cols, h: 400 + 500 * rows }; c.title = 'pivote'; return c;
 }
+// Carte avec symbole de masse relié aux broches « - » des piles et à une broche de plus ; plan de masse sur la face B.
+export function makeGnd(N: number, cols: number, seed: number): any {
+  const c = makeFlip(N, cols, seed); const gid = N + 1; c.parts.push({ id: gid, type: 'ground', label: 'GND', props: {}, views: { schematic: { at: [0, 0] } } });
+  const gp = c.parts.filter((p: any) => p.type === 'battery').map((p: any) => ({ part: p.id, pin: '-' })); const led = c.parts.find((p: any) => p.type === 'led'); if (led) gp.push({ part: led.id, pin: 'K' });
+  gp.forEach((to: any, i: number) => c.wires.push({ id: 3000 + i, view: 'schematic', points: [[0, 0], [0, 0]], from: { part: gid, pin: 'G' }, to }));
+  c.board.plane = 'B'; c.title = 'masse'; return c;
+}
 export function makeFlip(N: number, cols: number, seed: number): any {
   const c = makeRot(N, cols, seed); let s = seed * 104729; const rnd = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
   c.parts.forEach((p: any) => { p.views.pcb.flip = rnd() < 0.5; }); c.title = 'retourne'; return c;

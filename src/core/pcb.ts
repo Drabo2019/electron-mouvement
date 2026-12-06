@@ -5,7 +5,8 @@ import { LIB, canonPin } from './library';
 export const PAD_D = 60, DRILL = 32, CLEAR = 8, TRACK_W = 16, GRID = 25, VIA_D = 32, VIA_DRILL = 16, VIA_COST = 10;
 export interface Via { id: number; x: number; y: number }
 export const viasOf = (c: Circuit): Via[] => (c.vias as Via[] | undefined) ?? [];
-export interface Board { w: number; h: number }
+export interface Board { w: number; h: number; plane?: 'F' | 'B' }
+export const PLANE_EDGE = 20; // marge du plan de masse au bord de la carte (0,5 mm)
 type Pt = [number, number];
 export interface FP { pads: Record<string, Pt>; body: { kind: 'rect'; w: number; h: number } | { kind: 'circle'; r: number } }
 export const FOOT: Record<string, FP> = {
@@ -44,11 +45,12 @@ function segSeg(a: Pt, b: Pt, c: Pt, d: Pt): number {
 const layerOf = (w: Wire) => w.layer ?? 'F';
 
 // Connectivité cuivre : composante de chaque broche et de chaque piste.
-export function copper(c: Circuit) {
+export function copper(c: Circuit, withPlane = true) {
   const u = new U(); const P = pads(c); const T = tracks(c); const V = viasOf(c);
   T.forEach(w => { for (let i = 0; i < w.points.length; i++) { u.f(`t${w.id}`); if (i) { /* même piste */ } } });
   for (const w of T) for (const q of w.points) { u.u(`t${w.id}`, `t${w.id}`); for (const pd of P) if (dist(q, [pd.x, pd.y]) <= PAD_D / 2) u.u(`t${w.id}`, pd.key); for (const v of V) if (dist(q, [v.x, v.y]) <= VIA_D / 2) u.u(`t${w.id}`, `v${v.id}`); }
   for (const v of V) { u.f(`v${v.id}`); for (const pd of P) if (dist([v.x, v.y], [pd.x, pd.y]) <= PAD_D / 2) u.u(`v${v.id}`, pd.key); }
+  const gn = planeNet(c); if (withPlane && gn && boardOf(c).plane) { const net = schNet(c); for (const pd of P) if (net(pd.key) === gn) u.u('plane', pd.key); } // le plan relie toutes les broches de masse
   for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {
     if (layerOf(T[i]) !== layerOf(T[j])) continue; let hit = false;
     for (const q of T[i].points) for (let k = 1; k < T[j].points.length; k++) if (segDist(q, T[j].points[k - 1], T[j].points[k]) < 1.5) hit = true;
@@ -56,6 +58,33 @@ export function copper(c: Circuit) {
     if (hit) u.u(`t${T[i].id}`, `t${T[j].id}`);
   }
   return { P, T, comp: (k: string) => u.f(k) };
+}
+// Réseau de masse (broche G des symboles « masse ») : celui du plan de masse.
+export function planeNet(c: Circuit): string | null { const g = c.parts.find(p => p.type === 'ground'); return g ? schNet(c)(`${g.id}.G`) : null; }
+// Broches de masse reliées au plan : la plus grande région de plan (remplissage 4-voisins sur grille de 10 mils), plus ce que le cuivre de masse y rattache (pistes, vias).
+// Les autres sont des îlots : le plan ne les atteint pas.
+export function planeGroups(c: Circuit): { main: Pad[]; isl: Pad[] } {
+  const B = boardOf(c); const gn = planeNet(c); if (!B.plane || !gn) return { main: [], isl: [] };
+  const { P, T, comp } = copper(c); const net = schNet(c); const gp = P.filter(p => net(p.key) === gn); if (gp.length < 2) return { main: gp, isl: [] };
+  const pl = comp('plane'); const fp = P.filter(p => net(p.key) !== gn), fv = viasOf(c).filter(v => comp(`v${v.id}`) !== pl), ft = T.filter(w => layerOf(w) === B.plane && comp(`t${w.id}`) !== pl);
+  const S = 10, nx = Math.floor(B.w / S) + 1, ny = Math.floor(B.h / S) + 1; const lab = new Int32Array(nx * ny).fill(-1); const free = new Uint8Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const p: Pt = [i * S, j * S]; let ok = i * S >= PLANE_EDGE && j * S >= PLANE_EDGE && i * S <= B.w - PLANE_EDGE && j * S <= B.h - PLANE_EDGE;
+    if (gp.some(q => dist(p, [q.x, q.y]) <= PAD_D / 2)) ok = true;
+    else if (ok) ok = !fp.some(q => dist(p, [q.x, q.y]) < PAD_D / 2 + CLEAR) && !fv.some(q => dist(p, [q.x, q.y]) < VIA_D / 2 + CLEAR) && !ft.some(w => { for (let k = 1; k < w.points.length; k++) if (segDist(p, w.points[k - 1], w.points[k]) < (w.width ?? TRACK_W) / 2 + CLEAR) return true; return false; });
+    free[j * nx + i] = ok ? 1 : 0; }
+  let nl = 0; for (let s0 = 0; s0 < nx * ny; s0++) { if (!free[s0] || lab[s0] >= 0) continue; const st = [s0]; lab[s0] = nl;
+    while (st.length) { const k = st.pop()!; const x = k % nx, y = Math.floor(k / nx); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= nx || Y >= ny) continue; const n = Y * nx + X; if (free[n] && lab[n] < 0) { lab[n] = nl; st.push(n); } } } nl++; }
+  const u = new U(); const np = copper(c, false).comp; for (const q of gp) { u.f(`r${lab[Math.round(q.y / S) * nx + Math.round(q.x / S)]}`); }
+  for (const q of gp) { u.u(`p${q.key}`, `r${lab[Math.round(q.y / S) * nx + Math.round(q.x / S)]}`); for (const o of gp) if (np(o.key) === np(q.key)) u.u(`p${o.key}`, `p${q.key}`); }
+  const cnt = new Map<string, number>(); for (const q of gp) cnt.set(u.f(`p${q.key}`), (cnt.get(u.f(`p${q.key}`)) ?? 0) + 1);
+  const best = [...cnt.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  return { main: gp.filter(q => u.f(`p${q.key}`) === best), isl: gp.filter(q => u.f(`p${q.key}`) !== best) };
+}
+export const planeIslands = (c: Circuit): Pad[] => planeGroups(c).isl;
+// Liaisons de masse à ajouter : chaque îlot vers la broche la plus proche du plan.
+export function planeEdges(c: Circuit): { a: Pad; b: Pad }[] {
+  const { main, isl } = planeGroups(c); if (!main.length) return [];
+  return isl.map(a => ({ a, b: main.reduce((m, q) => dist([a.x, a.y], [q.x, q.y]) < dist([a.x, a.y], [m.x, m.y]) ? q : m) }));
 }
 // Liaisons restant à router (arbre couvrant minimal entre composantes de chaque réseau).
 export function ratsnest(c: Circuit): { a: Pad; b: Pad }[] {
@@ -96,6 +125,7 @@ export function drc(c: Circuit): string[] {
     for (const w of T) { if (same(nOf(`t${w.id}`))) continue; let d = Infinity; for (let k = 1; k < w.points.length; k++) d = Math.min(d, segDist([v.x, v.y], w.points[k - 1], w.points[k])); if (d < VIA_D / 2 + (w.width ?? TRACK_W) / 2 + CLEAR) out.push(`Via ${v.id} trop près de la piste ${w.id}.`); }
     for (const o of V) if (o.id > v.id && !same(nOf(`v${o.id}`)) && dist([v.x, v.y], [o.x, o.y]) < VIA_D + CLEAR) out.push(`Vias ${v.id} et ${o.id} trop proches.`);
   }
+  for (const p of planeIslands(c)) out.push(`Masse : ${p.part.label}.${p.pin} isolée du plan de masse.`);
   const n = ratsnest(c).length; if (n) out.push(`${n} liaison(s) non routée(s).`);
   return [...new Set(out)];
 }
@@ -109,7 +139,7 @@ export function autoPlace(c: Circuit): Circuit {
 }
 export function fitBoard(c: Circuit): Circuit {
   const P = pads(c); if (!P.length) return c; const m = 250; const xs = P.map(p => p.x), ys = P.map(p => p.y);
-  const snap = (v: number) => Math.ceil(v / 100) * 100; return { ...c, board: { w: Math.max(1000, snap(Math.max(...xs) + m)), h: Math.max(800, snap(Math.max(...ys) + m)) } };
+  const snap = (v: number) => Math.ceil(v / 100) * 100; return { ...c, board: { ...boardOf(c), w: Math.max(1000, snap(Math.max(...xs) + m)), h: Math.max(800, snap(Math.max(...ys) + m)) } };
 }
 
 // Routage automatique : A* sur grille de 25 mils, 2 couches, changement de couche par via (coût VIA_COST).
@@ -117,7 +147,7 @@ export function autoRoute(c0: Circuit): { circuit: Circuit; routed: number; fail
   let c = c0, routed = 0, failed = 0, nvias = 0; const B = boardOf(c); const nx = Math.floor(B.w / GRID), ny = Math.floor(B.h / GRID); const tried = new Set<string>();
   const LY = ['F', 'B'] as const; const K = (l: number, x: number, y: number) => (l * 1000 + y) * 1000 + x;
   for (let guard = 0; guard < 200; guard++) {
-    const edges = ratsnest(c).filter(e => !tried.has(e.a.key + e.b.key)).sort((p, q) => dist([p.a.x, p.a.y], [p.b.x, p.b.y]) - dist([q.a.x, q.a.y], [q.b.x, q.b.y])); if (!edges.length) break;
+    const fresh = (l: { a: Pad; b: Pad }[]) => l.filter(e => !tried.has(e.a.key + e.b.key)); let edges = fresh(ratsnest(c)); if (!edges.length) edges = fresh(planeEdges(c)); edges = edges.sort((p, q) => dist([p.a.x, p.a.y], [p.b.x, p.b.y]) - dist([q.a.x, q.a.y], [q.b.x, q.b.y])); if (!edges.length) break;
     const e = edges[0]; tried.add(e.a.key + e.b.key); const net = schNet(c); const myNet = net(e.a.key); const P = pads(c); const { comp } = copper(c);
     const mine = (k: string) => P.some(p => comp(p.key) === comp(k) && net(p.key) === myNet);
     const fPads = P.filter(p => net(p.key) !== myNet), fT = tracks(c).filter(w => !mine(`t${w.id}`)), fV = viasOf(c).filter(v => !mine(`v${v.id}`));
@@ -136,7 +166,7 @@ export function autoRoute(c0: Circuit): { circuit: Circuit; routed: number; fail
     while (open.length) { open.sort((p, q) => p[0] - q[0]); const [, gc, k] = open.shift()!; if (gc > (best.get(k) ?? Infinity)) continue; const x = k % 1000, y = Math.floor(k / 1000) % 1000, l = Math.floor(k / 1e6);
       if (x === g[0] && y === g[1]) { goal = k; break; }
       const push = (nk: number, cost: number, X: number, Y: number) => { const ng = gc + cost; if (ng < (best.get(nk) ?? Infinity)) { best.set(nk, ng); prev.set(nk, k); open.push([ng + Math.abs(X - g[0]) + Math.abs(Y - g[1]), ng, nk]); } };
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (!(X === g[0] && Y === g[1]) && trackBlocked(l, X, Y)) continue; push(K(l, X, Y), 1 + l * 0.05, X, Y); }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (!(X === g[0] && Y === g[1]) && trackBlocked(l, X, Y)) continue; push(K(l, X, Y), 1 + l * 0.05 + (B.plane === LY[l] ? 0.3 : 0), X, Y); }
       if (!(x === s[0] && y === s[1]) && !(x === g[0] && y === g[1]) && !viaBlocked(x, y) && !trackBlocked(1 - l, x, y)) push(K(1 - l, x, y), VIA_COST, x, y);
     }
     if (goal < 0) { failed++; continue; }

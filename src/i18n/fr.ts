@@ -102,4 +102,5 @@ export default {
   pcb_via: "Via + changer de couche",
   pcb_vias: "Vias",
   pcb_flip: "Retourner (dessous)",
+  pcb_plane: "Plan de masse",
 };

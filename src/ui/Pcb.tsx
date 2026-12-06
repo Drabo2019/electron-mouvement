@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { DRILL, FOOT, PAD_D, TRACK_W, VIA_D, VIA_DRILL, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, ratsnest, tracks, viasOf } from '../core/pcb';
+import { DRILL, FOOT, PAD_D, TRACK_W, VIA_D, VIA_DRILL, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, planeNet, PLANE_EDGE, ratsnest, tracks, viasOf } from '../core/pcb';
 import type { Dict } from '../i18n';
 
 type Pt = [number, number];
@@ -40,6 +40,7 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
   const kpcb = async () => { const m = await import('../export/kicadpcb'); save((circuit.title || 'circuit') + '.kicad_pcb', m.exportKicadPcb(circuit), 'text/plain'); };
   const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined;
   const setBoard = (k: 'w' | 'h', mmv: string) => { const v = Math.max(500, Math.round(parseFloat(mmv) / 0.0254 / 100) * 100); if (v > 0) commit({ ...circuit, board: { ...B, [k]: v } }); };
+  const setPlane = (v: string) => commit({ ...circuit, board: { ...B, plane: v === 'F' || v === 'B' ? v : undefined } });
   const col = (l?: string) => l === 'B' ? '#3b82f6' : '#e5484d';
 
   return <>
@@ -53,12 +54,14 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
       <button aria-pressed={mode === 'trace'} className={mode === 'trace' ? 'p' : ''} onClick={() => { setMode(mode === 'trace' ? 'move' : 'trace'); setDraft([]); }}>✎ {t.pcb_trace}</button>
       <select aria-label={t.pcb_layer} value={layer} onChange={e => setLayer(e.target.value as 'F' | 'B')} style={{ width: 'auto' }}><option value="F">F.Cu ({t.pcb_top})</option><option value="B">B.Cu ({t.pcb_bottom})</option></select>
       {draft.length > 0 && <><button onClick={addVia}>{t.pcb_via}</button><button onClick={() => finish(draft)}>{t.pcb_finish}</button><button onClick={() => setDraft([])}>✕</button></>}
+      <label style={{ margin: 0 }}>{t.pcb_plane}<select value={B.plane ?? ''} disabled={!planeNet(circuit)} onChange={e => setPlane(e.target.value)} style={{ width: 'auto' }}><option value="">—</option><option value="F">F.Cu</option><option value="B">B.Cu</option></select></label>
       <label style={{ margin: 0 }}>{t.pcb_w}<input style={{ width: 70 }} defaultValue={+(B.w * 0.0254).toFixed(1)} key={'w' + B.w} onBlur={e => setBoard('w', e.target.value)} /></label>
       <label style={{ margin: 0 }}>{t.pcb_h}<input style={{ width: 70 }} defaultValue={+(B.h * 0.0254).toFixed(1)} key={'h' + B.h} onBlur={e => setBoard('h', e.target.value)} /></label>
     </div>
     <svg ref={svg} className="canvas" viewBox={`-100 -100 ${B.w + 200} ${B.h + 200}`} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerDown={tapBoard} role="img" aria-label={t.view_pcb}>
       <rect x={0} y={0} width={B.w} height={B.h} rx={20} fill="#0e3b2f" stroke="#e8d24a" strokeWidth={8} />
       <defs><pattern id="pg" width={100} height={100} patternUnits="userSpaceOnUse"><circle r={3} fill="#ffffff22" /></pattern></defs><rect width={B.w} height={B.h} fill="url(#pg)" pointerEvents="none" />
+      {B.plane && <rect x={PLANE_EDGE} y={PLANE_EDGE} width={B.w - 2 * PLANE_EDGE} height={B.h - 2 * PLANE_EDGE} fill={col(B.plane)} fillOpacity={0.16} pointerEvents="none" />}
       {tracks(circuit).map(w => <g key={w.id} onPointerDown={e => { if (mode === 'trace') return; e.stopPropagation(); setSel({ k: 'wire', id: w.id }); }}>
         <polyline points={w.points.join(' ')} fill="none" stroke="transparent" strokeWidth={50} /><polyline points={w.points.join(' ')} fill="none" stroke={sel?.k === 'wire' && sel.id === w.id ? '#fff' : col(w.layer)} strokeOpacity={w.layer === 'B' ? 0.75 : 0.9} strokeWidth={w.width ?? TRACK_W} strokeLinecap="round" strokeLinejoin="round" /></g>)}
       {draft.length > 0 && <polyline points={draft.join(' ')} fill="none" stroke={col(layer)} strokeWidth={TRACK_W} strokeDasharray="20 12" strokeLinecap="round" />}

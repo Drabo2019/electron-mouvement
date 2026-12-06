@@ -1,6 +1,6 @@
 // Export de fabrication : Gerber RS-274X (cuivre, masque, contour, sérigraphie) + perçage Excellon, dans une archive ZIP. Unités : mm.
 import type { Circuit } from '../core/circuit';
-import { DRILL, FOOT, PAD_D, TRACK_W, VIA_D, VIA_DRILL, boardOf, pads, tracks, viasOf } from '../core/pcb';
+import { CLEAR, DRILL, FOOT, PAD_D, PLANE_EDGE, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, pads, planeNet, tracks, viasOf } from '../core/pcb';
 
 const MM = 0.0254; const mm = (v: number) => v * MM;
 const gx = (v: number) => String(Math.round(mm(v) * 1e6)).replace(/^-/, '-');
@@ -10,6 +10,8 @@ class G {
   constructor(private H: number, private title: string, private fn: string, private fun: string) {}
   d(diam: number) { const k = diam.toFixed(4); if (!this.ap.has(k)) { const n = 10 + this.ap.size; this.ap.set(k, n); this.defs.push(`%ADD${n}C,${mm(diam).toFixed(6)}*%`); } return this.ap.get(k)!; }
   xy(p: Pt) { return `X${gx(p[0])}Y${gx(this.H - p[1])}`; }
+  polar(clear: boolean) { this.body.push(clear ? '%LPC*%' : '%LPD*%'); }
+  region(pts: Pt[]) { this.body.push('G36*', `${this.xy(pts[0])}D02*`, ...pts.slice(1).map(q => `${this.xy(q)}D01*`), 'G37*'); }
   flash(p: Pt, diam: number) { this.body.push(`D${this.d(diam)}*`, `${this.xy(p)}D03*`); }
   line(pts: Pt[], w: number) { this.body.push(`D${this.d(w)}*`, `${this.xy(pts[0])}D02*`); for (const q of pts.slice(1)) this.body.push(`${this.xy(q)}D01*`); }
   text() { return ['G04 Electron Mouvement 0.1 *', `%TF.GenerationSoftware,ElectronMouvement,EM,0.1*%`, `%TF.FileFunction,${this.fun}*%`, '%TF.FilePolarity,Positive*%', '%FSLAX46Y46*%', '%MOMM*%', '%LPD*%', ...this.defs, 'G01*', ...this.body, 'M02*', ''].join('\n'); }
@@ -32,6 +34,13 @@ export function gerberFiles(c: Circuit): { name: string; text: string }[] {
   const V = viasOf(c); const B = boardOf(c), H = B.h, base = (c.title || 'circuit').replace(/[^\w-]+/g, '_'); const P = pads(c); const T = tracks(c); const MASK_EXP = 8;
   const mk = (suffix: string, fun: string) => ({ g: new G(H, c.title, base + suffix, fun), name: `${base}-${suffix}` });
   const F = mk('F_Cu.gtl', 'Copper,L1,Top'), Bk = mk('B_Cu.gbl', 'Copper,L2,Bot'), MF = mk('F_Mask.gts', 'Soldermask,Top'), MB = mk('B_Mask.gbs', 'Soldermask,Bot'), E = mk('Edge_Cuts.gm1', 'Profile,NP'), S = mk('F_Silkscreen.gto', 'Legend,Top'), SB = mk('B_Silkscreen.gbo', 'Legend,Bot');
+  if (B.plane && planeNet(c)) { // plan de masse : aplat, dégagement autour du cuivre d'un autre réseau, puis cuivre redessiné par-dessus
+    const PL = B.plane === 'B' ? Bk : F, { comp } = copper(c), pl = comp('plane'), e = PLANE_EDGE;
+    PL.g.region([[e, e], [B.w - e, e], [B.w - e, B.h - e], [e, B.h - e], [e, e]]); PL.g.polar(true);
+    for (const p of P) if (comp(p.key) !== pl) PL.g.flash([p.x, p.y], PAD_D + 2 * CLEAR);
+    for (const v of V) if (comp(`v${v.id}`) !== pl) PL.g.flash([v.x, v.y], VIA_D + 2 * CLEAR);
+    for (const w of T) if ((w.layer ?? 'F') === B.plane && comp(`t${w.id}`) !== pl) PL.g.line(w.points, (w.width ?? TRACK_W) + 2 * CLEAR);
+    PL.g.polar(false); }
   for (const p of P) { F.g.flash([p.x, p.y], PAD_D); Bk.g.flash([p.x, p.y], PAD_D); MF.g.flash([p.x, p.y], PAD_D + MASK_EXP); MB.g.flash([p.x, p.y], PAD_D + MASK_EXP); }
   for (const v of viasOf(c)) { F.g.flash([v.x, v.y], VIA_D); Bk.g.flash([v.x, v.y], VIA_D); }
   for (const w of T) (w.layer === 'B' ? Bk : F).g.line(w.points, w.width ?? TRACK_W);

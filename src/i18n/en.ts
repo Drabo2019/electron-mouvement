@@ -102,4 +102,5 @@ export default {
   pcb_via: "Via + switch layer",
   pcb_vias: "Vias",
   pcb_flip: "Flip (bottom side)",
+  pcb_plane: "Ground plane",
 };

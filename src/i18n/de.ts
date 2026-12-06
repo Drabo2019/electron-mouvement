@@ -82,5 +82,6 @@ const de: typeof en = {
   pcb_via: "Via + Lage wechseln",
   pcb_vias: "Vias",
   pcb_flip: "Umdrehen (Unterseite)",
+  pcb_plane: "Massefläche",
 };
 export default de;
