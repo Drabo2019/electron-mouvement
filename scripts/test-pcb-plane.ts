@@ -1,6 +1,6 @@
 // Plan de masse, textes de sérigraphie sans chevauchement, textes KiCad en miroir face B : routage sans erreur DRC (îlots de masse compris), plan présent dans le Gerber et la zone dans le .kicad_pcb. FULL=1 : 30 cartes.
 import assert from 'node:assert/strict';
-import { autoRoute, copper, drc, pads, planeIslands, planeNet, ratsnest, schNet } from '../src/core/pcb';
+import { autoRoute, copper, drc, pads, planeGroups, planeIslands, planeNet, ratsnest, schNet, stitchVias } from '../src/core/pcb';
 import { gerberFiles, labelPlacements } from '../src/export/gerber';
 import { exportKicadPcb } from '../src/export/kicadpcb';
 import { makeGnd } from './pcb-gen';
@@ -28,4 +28,33 @@ for (const [N, cols] of cfgs) for (let s = 1; s <= (full ? 5 : 2); s++) {
   const gb = gerberFiles(r.circuit); assert.ok(/C,1.219200/.test(gb.find(f => /masse-B_Cu/.test(f.name))!.text), 'dégagement autour des vias flottants dans le plan');
   assert.equal((gb.find(f => /.drl$/.test(f.name))!.text.match(/^X/gm) ?? []).length, pads(r.circuit).length + (r.circuit.vias as any[]).length, 'perçage : pastilles + vias');
   const g = pads(c0).find(p => schNet(c0)(p.key) === planeNet(c0))!; const on = copper({ ...c0, vias: [{ id: 9100, x: g.x, y: g.y }] }); assert.equal(on.comp('v9100'), on.comp('plane'), 'via sur une broche de masse : relié au plan'); }
+{ // via de masse (gnd) : relié au plan, sans dégagement dans le Gerber, sur le réseau de masse dans KiCad ; signalé s'il est enfermé hors du plan
+  const c = autoRoute(makeGnd(12, 4, 1)).circuit; const V = c.vias as any[] ?? []; let ok: any;
+  for (let y = 100; y < c.board.h - 100 && !ok; y += 25) for (let x = 100; x < c.board.w - 100 && !ok; x += 25) { const t = { ...c, vias: [...V, { id: 9200, x, y, gnd: true }] }; if (!drc(t).length && pads(c).every(p => Math.hypot(p.x - x, p.y - y) > 100)) ok = t; }
+  assert.ok(ok, 'emplacement libre'); const v = ok.vias.at(-1); const cp = copper(ok); assert.equal(cp.comp('v9200'), cp.comp('plane'), 'via de masse relié au plan');
+  const cut = gerberFiles(ok).find(f => /masse-B_Cu/.test(f.name))!.text.split('%LPC*%')[1].split('%LPD*%')[0];
+  const at = `X${Math.round(v.x * 25400)}Y${Math.round((ok.board.h - v.y) * 25400)}D03*`; assert.ok(!cut.includes(at), 'pas de dégagement autour du via de masse');
+  const kp = exportKicadPcb(ok); const gp = pads(ok).find(p => schNet(ok)(p.key) === planeNet(ok))!; const znet = kp.match(/\(zone \(net (\d+)\)/)![1];
+  assert.ok(gp && kp.includes(`(via (at ${+(v.x * 0.0254).toFixed(4)} ${+(v.y * 0.0254).toFixed(4)}) (size 0.8128) (drill 0.4064) (layers "F.Cu" "B.Cu") (net ${znet})`), 'via sur le réseau de la zone');
+  const x = v.x, y = v.y, ring = { id: 9300, view: 'pcb', layer: 'B', width: 16, points: [[x - 50, y - 50], [x + 50, y - 50], [x + 50, y + 50], [x - 50, y + 50], [x - 50, y - 50]] };
+  assert.ok(drc({ ...ok, wires: [...ok.wires, ring] }).some(m => m.includes('via 9200 isolé')), 'via enfermé : signalé'); }
+{ // plan sur les deux faces : routage sans erreur, une région et une zone par face, couture par via de masse, îlots flottants retirés du Gerber
+  for (const [N, cols] of cfgs) for (let s = 1; s <= (full ? 5 : 2); s++) { const c = makeGnd(N, cols, s); c.board.plane = 'FB'; const r = autoRoute(c); assert.equal(r.failed, 0, `deux faces non routées (${N},${cols},${s})`); assert.deepEqual(drc(r.circuit), [], `deux faces DRC (${N},${cols},${s})`); }
+  const c0 = makeGnd(12, 4, 1); c0.board.plane = 'FB'; const c = autoRoute(c0).circuit;
+  const g = gerberFiles(c); for (const l of ['F_Cu', 'B_Cu']) assert.ok(/G36\*/.test(g.find(f => f.name.includes('masse-' + l))!.text), 'région sur ' + l);
+  assert.equal(exportKicadPcb(c).split('(zone (net ').length - 1, 2, 'une zone KiCad par face');
+  let ok: any; for (let y = 100; y < c.board.h - 100 && !ok; y += 25) for (let x = 100; x < c.board.w - 100 && !ok; x += 25) { const t = { ...c, vias: [...(c.vias as any[] ?? []), { id: 9200, x, y, gnd: true }] }; if (!drc(t).length && pads(c).every(p => Math.hypot(p.x - x, p.y - y) > 150)) ok = t; }
+  const { x, y } = ok.vias.at(-1); const ring = (id: number, layer: string) => ({ id, view: 'pcb', layer, width: 16, points: [[x - 50, y - 50], [x + 50, y - 50], [x + 50, y + 50], [x - 50, y + 50], [x - 50, y - 50]] });
+  const isolated = (wires: any[]) => drc({ ...ok, wires: [...ok.wires, ...wires] }).some(m => m.includes('via 9200 isolé'));
+  assert.ok(!isolated([ring(9300, 'B')]), 'enfermé sur une face : relié par l\'autre'); assert.ok(isolated([ring(9300, 'B'), ring(9301, 'F')]), 'enfermé sur les deux faces : signalé');
+  const inRing = (t: any, face: string) => planeGroups(t).dead.some(d => d.face === face && d.y === Math.round(y / 10) * 10 && d.x0 <= x && d.x1 >= x);
+  const empty = { ...c, wires: [...c.wires, ring(9300, 'B')] }; assert.ok(inRing(empty, 'B'), 'îlot flottant détecté'); assert.ok(!inRing(empty, 'F') && !inRing(c, 'B'), 'cuivre relié conservé');
+  assert.ok(!inRing({ ...ok, wires: [...ok.wires, ring(9300, 'B')] }, 'B'), 'un via de masse sauve l\'îlot'); }
+{ // couture automatique : plan sur les deux faces seulement, DRC propre, tous reliés, idempotente, conservée après un nouveau routage
+  for (const [N, cols] of cfgs) for (let s = 1; s <= (full ? 5 : 2); s++) { const c0 = makeGnd(N, cols, s); c0.board.plane = 'FB'; const c = autoRoute(c0).circuit; const r = stitchVias(c);
+    assert.ok(r.added > 10, `couture (${N},${cols},${s})`); assert.deepEqual(drc(r.circuit), [], `couture DRC (${N},${cols},${s})`);
+    const cp = copper(r.circuit); assert.ok((r.circuit.vias as any[]).filter(v => v.stitch).every(v => cp.comp('v' + v.id) === cp.comp('plane')), 'vias de couture reliés au plan');
+    assert.equal(stitchVias(r.circuit).circuit.vias!.length, r.circuit.vias!.length, "relancer remplace, n'ajoute pas"); }
+  const c = makeGnd(12, 4, 1); assert.equal(stitchVias(c).added, 0, 'une seule face : pas de couture');
+  c.board.plane = 'FB'; const r = autoRoute(stitchVias(c).circuit); assert.equal(r.failed, 0, 'la couture ne gêne pas le routage'); assert.deepEqual(drc(r.circuit), []); assert.ok((r.circuit.vias as any[]).some(v => v.stitch), 'couture reposée'); }
 console.log(`${boards} cartes avec plan de masse, ${links} liaisons, ${vias} vias, 0 erreur DRC`); console.log('tests plan de masse OK');

@@ -11,7 +11,7 @@ Code : `app/src/core/breadboard.ts`, `app/src/ui/Breadboard.tsx`, test `scripts/
 - Non fait : rails coupés au milieu (réel sur certaines plaques), circuits intégrés à cheval sur la rainure, pièces à plus de 2 broches, pile hors plaque.
 
 ## Accueil 3D
-Code : `app/src/ui/Home.tsx` + styles `.home`. **CSS 3D pur, sans bibliothèque** (≈1,5 Ko gz) : carte électronique orbitable (glisser, inertie, rotation automatique), vues 3/4 · Dessus · Face, étiquettes, composants flottants, courant animé, accès rapide aux modules.
+Code : `app/src/ui/Home.tsx` + styles `.home`. Mise en page : présentation à gauche, établi avec la carte à droite (empilés sur mobile), accès rapides dessous ; l'échelle de la carte est calculée d'après la taille de la scène pour qu'elle ne soit jamais coupée. **CSS 3D pur, sans bibliothèque** (≈1,5 Ko gz) : carte électronique orbitable (glisser, inertie, rotation automatique), vues 3/4 · Dessus · Face, étiquettes, composants flottants, courant animé, accès rapide aux modules.
 - Inspiration de mise en page : l'accueil de Robotics Lab (sans licence, donc aucun code, texte ni modèle repris). Scène, composants et textes sont originaux.
 - Léger : mode « Économie de données » et `prefers-reduced-motion` coupent toutes les animations ; pas de WebGL ni de modèles 3D à télécharger.
 - Limite assumée : ce n'est pas un modèle 3D réel de cartes (Arduino…) comme chez Robotics Lab ; ce serait un plugin three.js lourd (> 150 Ko), à réserver à un module optionnel.

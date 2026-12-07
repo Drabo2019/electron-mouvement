@@ -28,3 +28,46 @@ Code : `app/src/core/pcb.ts` (empreintes, réseaux, chevelu, placement, routage 
 - Exports : vias sur les deux couches de cuivre, second foret Excellon (0,406 mm), `(via …)` dans le `.kicad_pcb`. Masque de soudure : vias non ouverts (recouverts).
 - Vérifié : cas test à deux obstacles (mur dessus vertical, mur dessous horizontal) qui impose un via ; DRC interne propre et KiCad 10 sans erreur d'isolement ni pastille non connectée sur la liaison routée (les seuls reproches concernent les deux « murs » factices du test).
 - Reste : vias borgnes/enterrés, plans de masse, angles à 45°.
+
+## Pièces retournées (face B)
+Bouton « ⇋ Retourner » : `views.pcb.flip`. `pads()` applique le miroir en X avant la rotation ; le corps est dessiné en bleu pointillé.
+- Gerber : contour du corps sur `B_Silkscreen.gbo` (fichier ajouté seulement s'il existe une pièce retournée).
+- `.kicad_pcb` : footprint en `B.Cu`, X des pastilles négatif, angle `(360-r)%360`, Reference/Value sur `B.SilkS`/`B.Fab`. Convention vérifiée par DRC KiCad 10 sur 4 rotations (0 pastille non connectée).
+- Tests : `test-pcb-rotated.ts` (48 cartes pivotées ou retournées, 0 erreur DRC) ; Gerber vs KiCad identique (flashs, segments, perçages) ; site publié = hashes locaux.
+- Limites : composants traversants, donc le retournement ne change que l'image miroir et la sérigraphie ; pas de CMS.
+
+## Textes de sérigraphie
+Chaque pièce porte son nom (R1, LED2…) au-dessus de son corps, dans les Gerbers `F_Silkscreen.gto` / `B_Silkscreen.gbo`. Police à traits intégrée (A–Z, 0–9, `. - + /`), 50 mils de haut, trait 7 mils, texte toujours horizontal ; en face B le texte est en miroir (lisible carte retournée). Test : le texte B est le miroir exact du texte F.
+Limites : pas de texte libre ni de logo ; pas de détection de chevauchement avec pastilles voisines ; accents non gérés (ignorés) ; KiCad n'exporte pas cette couche ici, donc comparaison visuelle seulement.
+
+## Plan de masse
+Menu « Plan de masse » (—, F.Cu, B.Cu) : actif si le schéma contient un symbole de masse. Le plan relie toutes les broches du réseau de masse : plus aucune liaison de masse à router (chevelu réduit). Connexion pleine (pas de thermiques), marge au bord 0,5 mm, dégagement 0,2 mm autour du cuivre des autres réseaux.
+- Gerber : région `G36` du rectangle, dégagements en polarité claire (`%LPC%`), puis cuivre redessiné par-dessus.
+- `.kicad_pcb` : zone remplie par KiCad (`connect_pads yes`, dégagement 0,2032 mm).
+- DRC : « Masse : X isolée du plan » si une broche de masse est entourée de cuivre étranger (remplissage sur grille de 10 mils) ; le routeur trace alors une liaison vers le plan. Le routeur évite la face du plan (coût +0,3).
+- Vérifié : KiCad 10 DRC avec remplissage de zone = 0 pastille non connectée ; cuivre rastérisé (pas 0,05 mm) identique à celui des Gerbers KiCad à 0,01–0,02 % près sur 3 cartes.
+- Limites : une seule zone, une seule face, pas de thermiques (soudure manuelle plus difficile), pas de suppression des îlots de cuivre inutiles que KiCad retire (aucun observé), maillage du plan non vérifié pour des vias de masse flottants.
+
+## Sérigraphie : emplacement des noms, textes face B dans KiCad
+- `labelPlacements()` (gerber.ts) : le nom va au-dessus du corps, sinon dessous, à droite, à gauche ; on garde le premier emplacement qui ne touche ni pastille (marge 0,15 mm), ni autre texte de la même face, et reste dans la carte. Sur 32 cartes aléatoires : 106 chevauchements avec le placement fixe, 0 avec ce placement.
+- `.kicad_pcb` : les textes Reference/Value des pièces face B portent `(justify mirror)` ; le DRC KiCad ne signale plus « texte non miroité en face B » (il reste « lib_footprint_issues » : les empreintes EM ne sont pas dans une bibliothèque KiCad).
+
+## Vias flottants dans le plan de masse
+Un via qui ne touche aucune broche ni piste est du cuivre isolé, même posé dans le plan : le plan s'en écarte de 0,2 mm (dégagement sur la face du plan, comme KiCad), il n'est donc **pas** un via de couture de masse. Un via posé sur une broche ou une piste de masse fait partie du plan.
+Vérifié (carte de 20 pièces dont 12 retournées, 8 vias flottants) : DRC EM sans erreur, DRC KiCad 10 avec remplissage de zone = 0 pastille non connectée, cuivre des plans identique à KiCad à 0,01 % près, 49 perçages des deux côtés, site publié = Gerbers locaux (8/8 empreintes). Test automatique : `scripts/test-pcb-plane.ts`.
+Limite : pas de via de couture automatique.
+
+## Via de masse
+Bouton **⏚ Via de masse** (actif si un plan est choisi) : chaque toucher pose un via `gnd`, relié au plan (aucun dégagement autour de lui, réseau de masse dans le `.kicad_pcb`). Pose refusée sur une pastille ou un autre via. DRC : « Masse : via N isolé du plan de masse » s'il est enfermé hors du plan.
+Vérifié : `test-pcb-plane.ts` ; 3 cartes (82 à 130 vias de masse) au DRC KiCad 10 = 0 élément non connecté, aucune erreur ; essai dans le navigateur.
+Sur une seule face, ces vias ne cousent rien (KiCad avertit `via_dangling`) : choisir le plan sur les deux faces.
+
+## Plan de masse sur les deux faces
+Menu « Plan de masse » : **F.Cu + B.Cu**. Les vias de masse cousent alors les deux plans ; le routeur garde les signaux de préférence sur F.Cu. Le Gerber retire les îlots de cuivre flottants (aussi pour un plan simple).
+Vérifié : 30 cartes routées sans erreur ; 4 cartes au DRC KiCad 10 = 0 erreur, 0 élément non connecté ; cuivre des Gerbers à moins de 0,5 % de celui de KiCad sur les deux faces ; essai dans le navigateur.
+Limites : pas de couture automatique ; pas de freins thermiques (une pastille de masse touche maintenant le plan des deux côtés, soudure plus difficile) ; remplissage sur grille de 10 mils.
+
+## Couture automatique
+Bouton **⁙ Couture auto** (plan **F.Cu + B.Cu** requis) : `stitchVias()` pose un via de masse tous les 5 mm (sous λ/20 jusqu'à 1 GHz sur FR4), à distance de toute pastille, piste et via, puis retire ceux qui ne rejoindraient pas le plan. Relancer remplace la couture ; le routeur auto la retire puis la repose ; quitter le plan double face la supprime.
+Vérifié : `test-pcb-plane.ts` ; 3 cartes (98 à 160 vias) au DRC KiCad 10 = 0 erreur, 0 élément non connecté, aucun `via_dangling` ; essai dans le navigateur.
+Limites : pas fixe, pas de densification autour des circuits ni le long du bord au-delà de la grille ; un tracé manuel sur un via de couture est signalé par le DRC (relancer la couture).
