@@ -1,6 +1,6 @@
 // Export de fabrication : Gerber RS-274X (cuivre, masque, contour, sérigraphie) + perçage Excellon, dans une archive ZIP. Unités : mm.
 import type { Circuit } from '../core/circuit';
-import { CLEAR, DRILL, FOOT, PAD_D, PLANE_EDGE, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, pads, planeFaces, planeGroups, planeNet, tracks, viasOf } from '../core/pcb';
+import { CLEAR, DRILL, FOOT, PAD_D, PLANE_EDGE, THERMAL_GAP, THERMAL_W, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, pads, planeFaces, planeGroups, planeNet, schNet, tracks, viasOf } from '../core/pcb';
 
 const MM = 0.0254; const mm = (v: number) => v * MM;
 const gx = (v: number) => String(Math.round(mm(v) * 1e6)).replace(/^-/, '-');
@@ -54,10 +54,15 @@ export function gerberFiles(c: Circuit): { name: string; text: string }[] {
   const V = viasOf(c); const B = boardOf(c), H = B.h, base = (c.title || 'circuit').replace(/[^\w-]+/g, '_'); const P = pads(c); const T = tracks(c); const MASK_EXP = 8;
   const mk = (suffix: string, fun: string) => ({ g: new G(H, c.title, base + suffix, fun), name: `${base}-${suffix}` });
   const F = mk('F_Cu.gtl', 'Copper,L1,Top'), Bk = mk('B_Cu.gbl', 'Copper,L2,Bot'), MF = mk('F_Mask.gts', 'Soldermask,Top'), MB = mk('B_Mask.gbs', 'Soldermask,Bot'), E = mk('Edge_Cuts.gm1', 'Profile,NP'), S = mk('F_Silkscreen.gto', 'Legend,Top'), SB = mk('B_Silkscreen.gbo', 'Legend,Bot');
-  if (B.plane && planeNet(c)) { // plan de masse : aplat, dégagement autour du cuivre d'un autre réseau, puis cuivre redessiné par-dessus
+  if (B.plane && planeNet(c)) { // plan de masse : aplat, freins thermiques, dégagement autour du cuivre d'un autre réseau, puis cuivre redessiné par-dessus
+    const net = schNet(c), gp = P.filter(p => net(p.key) === planeNet(c)), O = PAD_D / 2 + THERMAL_GAP, lim = (v: number, max: number) => Math.max(PLANE_EDGE + THERMAL_W / 2, Math.min(max - PLANE_EDGE - THERMAL_W / 2, v));
     const { comp } = copper(c), pl = comp('plane'), e = PLANE_EDGE, { dead } = planeGroups(c);
     for (const face of planeFaces(B)) { const PL = face === 'B' ? Bk : F;
     PL.g.region([[e, e], [B.w - e, e], [B.w - e, B.h - e], [e, B.h - e], [e, e]]); PL.g.polar(true);
+    for (const p of gp) PL.g.flash([p.x, p.y], 2 * O); // fente autour des pastilles de masse…
+    PL.g.polar(false);
+    for (const p of gp) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) PL.g.line([[p.x, p.y], [lim(p.x + dx * O, B.w), lim(p.y + dy * O, B.h)]], THERMAL_W); // …puis les 4 rayons, rognés par les dégagements qui suivent
+    PL.g.polar(true);
     for (const p of P) if (comp(p.key) !== pl) PL.g.flash([p.x, p.y], PAD_D + 2 * CLEAR);
     for (const v of V) if (comp(`v${v.id}`) !== pl) PL.g.flash([v.x, v.y], VIA_D + 2 * CLEAR);
     for (const w of T) if ((w.layer ?? 'F') === face && comp(`t${w.id}`) !== pl) PL.g.line(w.points, (w.width ?? TRACK_W) + 2 * CLEAR);

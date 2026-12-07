@@ -71,3 +71,8 @@ Limites : pas de couture automatique ; pas de freins thermiques (une pastille de
 Bouton **⁙ Couture auto** (plan **F.Cu + B.Cu** requis) : `stitchVias()` pose un via de masse tous les 5 mm (sous λ/20 jusqu'à 1 GHz sur FR4), à distance de toute pastille, piste et via, puis retire ceux qui ne rejoindraient pas le plan. Relancer remplace la couture ; le routeur auto la retire puis la repose ; quitter le plan double face la supprime.
 Vérifié : `test-pcb-plane.ts` ; 3 cartes (98 à 160 vias) au DRC KiCad 10 = 0 erreur, 0 élément non connecté, aucun `via_dangling` ; essai dans le navigateur.
 Limites : pas fixe, pas de densification autour des circuits ni le long du bord au-delà de la grille ; un tracé manuel sur un via de couture est signalé par le DRC (relancer la couture).
+
+## Freins thermiques
+Toute pastille de masse reliée à un plan l'est par **4 rayons** de 0,5 mm séparés par une fente de 0,25 mm (écran, Gerber, `.kicad_pcb`) ; les vias de masse restent pleins. Le routeur évite de passer près de ces pastilles et le DRC signale un frein à moins de 2 rayons sur une face (règle `starved_thermal` de KiCad). Cette section remplace les limites « pas de freins thermiques » ci-dessus.
+Vérifié : 36 cartes (plan F, B, F+B) au DRC KiCad 10 = 0 erreur hors bibliothèque d'empreintes ; cuivre des Gerbers à moins de 0,5 % de celui de KiCad (14 couches comparées) ; `test-pcb-plane.ts`.
+Limites : dimensions fixes, pas de connexion pleine au choix ; le comptage des rayons se fait sur une grille de 10 mils.

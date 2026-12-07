@@ -8,6 +8,9 @@ export const viasOf = (c: Circuit): Via[] => (c.vias as Via[] | undefined) ?? []
 export interface Board { w: number; h: number; plane?: 'F' | 'B' | 'FB' }
 export const planeFaces = (B: Board) => [...(B.plane ?? '')] as ('F' | 'B')[];
 export const PLANE_EDGE = 20; // marge du plan de masse au bord de la carte (0,5 mm)
+// Frein thermique : une pastille de masse n'est reliée au plan que par 4 rayons (soudure à la main possible). Les vias restent pleins.
+export const THERMAL_GAP = 10, THERMAL_W = 20; // fente 0,25 mm, rayon 0,5 mm
+const THERMAL_COST = 6; // surcoût du routeur par pas près d'une pastille de masse
 type Pt = [number, number];
 export interface FP { pads: Record<string, Pt>; body: { kind: 'rect'; w: number; h: number } | { kind: 'circle'; r: number } }
 export const FOOT: Record<string, FP> = {
@@ -65,8 +68,8 @@ export function planeNet(c: Circuit): string | null { const g = c.parts.find(p =
 // Broches de masse reliées au plan : le plus grand ensemble de régions (remplissage 4-voisins sur grille de 10 mils, une grille par face),
 // réunies par les pastilles traversantes, les vias et les pistes de masse. Les autres broches sont des îlots ; les régions sans aucun cuivre de masse sont « mortes » (flottantes).
 export interface Run { face: 'F' | 'B'; x0: number; x1: number; y: number }
-export function planeGroups(c: Circuit): { main: Pad[]; isl: Pad[]; islVias: Via[]; dead: Run[] } {
-  const B = boardOf(c); const gn = planeNet(c); const none = { main: [], isl: [], islVias: [], dead: [] }; if (!B.plane || !gn) return none;
+export function planeGroups(c: Circuit): { main: Pad[]; isl: Pad[]; islVias: Via[]; dead: Run[]; starved: { pad: Pad; face: 'F' | 'B' }[] } {
+  const B = boardOf(c); const gn = planeNet(c); const none = { main: [], isl: [], islVias: [], dead: [], starved: [] }; if (!B.plane || !gn) return none;
   const { P, T, comp } = copper(c); const net = schNet(c); const gp = P.filter(p => net(p.key) === gn); if (!gp.length) return none;
   const pl = comp('plane'); const V = viasOf(c); const fp = P.filter(p => net(p.key) !== gn), gv = V.filter(v => comp(`v${v.id}`) === pl), fv = V.filter(v => comp(`v${v.id}`) !== pl), gt = T.filter(w => comp(`t${w.id}`) === pl);
   const u = new U(); const np = copper(c, false).comp; const nodes = [...gp.map(q => q.key), ...gv.map(v => `v${v.id}`), ...gt.map(w => `t${w.id}`)];
@@ -79,6 +82,8 @@ export function planeGroups(c: Circuit): { main: Pad[]; isl: Pad[]; islVias: Via
     const stamp = (a: Pt, b: Pt, r: number, v: 0 | 1) => { for (let j = Math.max(0, Math.ceil((Math.min(a[1], b[1]) - r) / S)); j < ny && j * S <= Math.max(a[1], b[1]) + r; j++) for (let i = Math.max(0, Math.ceil((Math.min(a[0], b[0]) - r) / S)); i < nx && i * S <= Math.max(a[0], b[0]) + r; i++) { const d = segDist([i * S, j * S], a, b); if (v ? d <= r : d < r) free[j * nx + i] = v; } };
     for (const q of fp) stamp([q.x, q.y], [q.x, q.y], PAD_D / 2 + CLEAR, 0); for (const q of fv) stamp([q.x, q.y], [q.x, q.y], VIA_D / 2 + CLEAR, 0);
     for (const w of ft) for (let k = 1; k < w.points.length; k++) stamp(w.points[k - 1], w.points[k], (w.width ?? TRACK_W) / 2 + CLEAR, 0);
+    const R = PAD_D / 2, O = R + THERMAL_GAP; // fente annulaire des freins thermiques, sauf sur les rayons
+    for (const q of gp) for (let j = Math.max(0, Math.ceil((q.y - O) / S)); j < ny && j * S <= q.y + O; j++) for (let i = Math.max(0, Math.ceil((q.x - O) / S)); i < nx && i * S <= q.x + O; i++) { const dx = Math.abs(i * S - q.x), dy = Math.abs(j * S - q.y), d = Math.hypot(dx, dy); if (d > R && d <= O && Math.min(dx, dy) > THERMAL_W / 2) free[j * nx + i] = 0; }
     for (const q of gp) stamp([q.x, q.y], [q.x, q.y], PAD_D / 2, 1); for (const q of gv) stamp([q.x, q.y], [q.x, q.y], VIA_D / 2, 1);
     let nl = 0; for (let s0 = 0; s0 < nx * ny; s0++) { if (!free[s0] || lab[s0] >= 0) continue; const st = [s0]; lab[s0] = nl;
       while (st.length) { const k = st.pop()!; const x = k % nx, y = Math.floor(k / nx); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= nx || Y >= ny) continue; const n = Y * nx + X; if (free[n] && lab[n] < 0) { lab[n] = nl; st.push(n); } } } nl++; }
@@ -91,7 +96,12 @@ export function planeGroups(c: Circuit): { main: Pad[]; isl: Pad[]; islVias: Via
   const best = [...cnt.entries()].sort((a, b) => b[1] - a[1])[0][0];
   const live = new Set(nodes.map(k => u.f(k))); const dead: Run[] = [];
   for (const { face, lab } of grids) for (let j = 0; j < ny; j++) { let i0 = -1; for (let i = 0; i <= nx; i++) { const l = i < nx ? lab[j * nx + i] : -1; const d = l >= 0 && !live.has(u.f(`r${face}${l}`)); if (d && i0 < 0) i0 = i; if (!d && i0 >= 0) { dead.push({ face, x0: i0 * S, x1: (i - 1) * S, y: j * S }); i0 = -1; } } }
-  return { main: gp.filter(q => u.f(q.key) === best), isl: gp.filter(q => u.f(q.key) !== best), islVias: gv.filter(v => v.gnd && u.f(`v${v.id}`) !== best), dead };
+  // Frein thermique appauvri (règle KiCad) : moins de 2 rayons rejoignent le plan sur une face.
+  const starved: { pad: Pad; face: 'F' | 'B' }[] = [];
+  for (const { face, lab } of grids) for (const q of gp) { if (u.f(q.key) !== best) continue;
+    const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => [1, 2].every(k => { const r = PAD_D / 2 + k * S, x = Math.round((q.x + dx * r) / S), y = Math.round((q.y + dy * r) / S); const l = x >= 0 && y >= 0 && x < nx && y < ny ? lab[y * nx + x] : -1; return l >= 0 && u.f(`r${face}${l}`) === best; })).length;
+    if (n < 2) starved.push({ pad: q, face }); }
+  return { starved, main: gp.filter(q => u.f(q.key) === best), isl: gp.filter(q => u.f(q.key) !== best), islVias: gv.filter(v => v.gnd && u.f(`v${v.id}`) !== best), dead };
 }
 export const planeIslands = (c: Circuit): Pad[] => planeGroups(c).isl;
 // Liaisons de masse à ajouter : chaque îlot vers la broche la plus proche du plan.
@@ -140,6 +150,7 @@ export function drc(c: Circuit): string[] {
   }
   const pg = planeGroups(c); for (const p of pg.isl) out.push(`Masse : ${p.part.label}.${p.pin} isolée du plan de masse.`);
   for (const v of pg.islVias) out.push(`Masse : via ${v.id} isolé du plan de masse.`);
+  for (const s of pg.starved) out.push(`Masse : ${s.pad.part.label}.${s.pad.pin}, frein thermique à moins de 2 rayons sur ${s.face}.Cu (écartez le cuivre voisin).`);
   const n = ratsnest(c).length; if (n) out.push(`${n} liaison(s) non routée(s).`);
   return [...new Set(out)];
 }
@@ -182,6 +193,9 @@ export function autoRoute(c0: Circuit): { circuit: Circuit; routed: number; fail
     const e = edges[0]; tried.add(e.a.key + e.b.key); const net = schNet(c); const myNet = net(e.a.key); const P = pads(c); const { comp } = copper(c);
     const mine = (k: string) => P.some(p => comp(p.key) === comp(k) && net(p.key) === myNet);
     const fPads = P.filter(p => net(p.key) !== myNet), fT = tracks(c).filter(w => !mine(`t${w.id}`)), fV = viasOf(c).filter(v => !mine(`v${v.id}`));
+    // éviter de couper les rayons des freins thermiques : coût en plus près des pastilles de masse, sur les faces du plan
+    const gnd = planeNet(c); const th = B.plane && gnd && gnd !== myNet ? P.filter(p => net(p.key) === gnd) : [];
+    const nearTh = (l: number, x: number, y: number) => B.plane!.includes(LY[l]) && th.some(q => dist([x * GRID, y * GRID], [q.x, q.y]) < PAD_D / 2 + THERMAL_GAP + CLEAR + THERMAL_W) ? THERMAL_COST : 0;
     const memo = new Map<number, boolean>(); const bound = (x: number, y: number) => x < 1 || y < 1 || x > nx - 1 || y > ny - 1;
     const trackBlocked = (l: number, x: number, y: number) => { const k = K(l, x, y); let v = memo.get(k); if (v === undefined) { const p: Pt = [x * GRID, y * GRID];
       v = bound(x, y) || fPads.some(q => dist(p, [q.x, q.y]) < PAD_D / 2 + CLEAR + TRACK_W / 2 + 2) || fV.some(q => dist(p, [q.x, q.y]) < VIA_D / 2 + CLEAR + TRACK_W / 2 + 2)
@@ -197,8 +211,8 @@ export function autoRoute(c0: Circuit): { circuit: Circuit; routed: number; fail
     while (open.length) { open.sort((p, q) => p[0] - q[0]); const [, gc, k] = open.shift()!; if (gc > (best.get(k) ?? Infinity)) continue; const x = k % 1000, y = Math.floor(k / 1000) % 1000, l = Math.floor(k / 1e6);
       if (x === g[0] && y === g[1]) { goal = k; break; }
       const push = (nk: number, cost: number, X: number, Y: number) => { const ng = gc + cost; if (ng < (best.get(nk) ?? Infinity)) { best.set(nk, ng); prev.set(nk, k); open.push([ng + Math.abs(X - g[0]) + Math.abs(Y - g[1]), ng, nk]); } };
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (!(X === g[0] && Y === g[1]) && trackBlocked(l, X, Y)) continue; push(K(l, X, Y), 1 + l * 0.05 + (B.plane?.endsWith(LY[l]) ? 0.3 : 0), X, Y); }
-      if (!(x === s[0] && y === s[1]) && !(x === g[0] && y === g[1]) && !viaBlocked(x, y) && !trackBlocked(1 - l, x, y)) push(K(1 - l, x, y), VIA_COST, x, y);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (!(X === g[0] && Y === g[1]) && trackBlocked(l, X, Y)) continue; push(K(l, X, Y), 1 + l * 0.05 + (B.plane?.endsWith(LY[l]) ? 0.3 : 0) + (B.plane ? nearTh(l, X, Y) : 0), X, Y); }
+      if (!(x === s[0] && y === s[1]) && !(x === g[0] && y === g[1]) && !viaBlocked(x, y) && !trackBlocked(1 - l, x, y)) push(K(1 - l, x, y), VIA_COST + (B.plane ? nearTh(0, x, y) + nearTh(1, x, y) : 0), x, y);
     }
     if (goal < 0) { failed++; continue; }
     const seq: number[] = []; for (let k = goal; ; k = prev.get(k)!) { seq.push(k); if (!prev.has(k)) break; } seq.reverse();

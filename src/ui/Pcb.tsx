@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { DRILL, FOOT, PAD_D, TRACK_W, VIA_D, VIA_DRILL, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, planeFaces, planeNet, PLANE_EDGE, ratsnest, stitchVias, tracks, unstitch, viasOf } from '../core/pcb';
+import { DRILL, FOOT, PAD_D, TRACK_W, VIA_D, VIA_DRILL, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, planeFaces, planeNet, PLANE_EDGE, ratsnest, schNet, stitchVias, THERMAL_GAP, THERMAL_W, tracks, unstitch, viasOf } from '../core/pcb';
 import type { Dict } from '../i18n';
 
 type Pt = [number, number];
@@ -47,6 +47,7 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
   const setBoard = (k: 'w' | 'h', mmv: string) => { const v = Math.max(500, Math.round(parseFloat(mmv) / 0.0254 / 100) * 100); if (v > 0) commit({ ...circuit, board: { ...B, [k]: v } }); };
   const setPlane = (v: string) => commit({ ...(v === 'FB' ? circuit : unstitch(circuit)), board: { ...B, plane: v === 'F' || v === 'B' || v === 'FB' ? v : undefined } });
   const col = (l?: string) => l === 'B' ? '#3b82f6' : '#e5484d';
+  const gndPads = useMemo(() => { const gn = planeNet(circuit); if (!boardOf(circuit).plane || !gn) return []; const net = schNet(circuit); return pads(circuit).filter(q => net(q.key) === gn); }, [circuit]);
 
   return <>
     <div className="row">
@@ -77,6 +78,7 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
           {f.body.kind === 'rect' ? <rect x={-f.body.w / 2} y={-f.body.h / 2} width={f.body.w} height={f.body.h} fill="#ffffff10" stroke={s ? '#fff' : v.flip ? '#6fb3ff' : '#e8f0ff'} strokeWidth={8} strokeDasharray={v.flip ? '24 14' : undefined} /> : <circle r={f.body.r} fill="#ffffff10" stroke={s ? '#fff' : v.flip ? '#6fb3ff' : '#e8f0ff'} strokeWidth={8} strokeDasharray={v.flip ? '24 14' : undefined} />}
           <g transform={`rotate(${-(v.rot ?? 0)})`}><text y={-(f.body.kind === 'rect' ? f.body.h / 2 : f.body.r) - 25} textAnchor="middle" fontSize={56} fontWeight={700} fill="#e8f0ff" pointerEvents="none">{p.label}</text></g></g>; })}
       {viasOf(circuit).map(v => <g key={v.id} onPointerDown={e => { if (mode !== 'move') return; e.stopPropagation(); setSel({ k: 'via', id: v.id }); }}><circle cx={v.x} cy={v.y} r={VIA_D / 2} fill={sel?.k === 'via' && sel.id === v.id ? '#fff' : '#d4a72c'} stroke={v.gnd && B.plane ? col(B.plane) : '#8a6a10'} strokeWidth={v.gnd && B.plane ? 8 : 3} /><circle cx={v.x} cy={v.y} r={VIA_DRILL / 2} fill="#0e3b2f" /></g>)}
+      {gndPads.map(q => { const O = PAD_D / 2 + THERMAL_GAP; return <g key={'th' + q.key} pointerEvents="none"><circle cx={q.x} cy={q.y} r={O} fill="#0e3b2f" /><path d={`M${q.x - O} ${q.y}H${q.x + O}M${q.x} ${q.y - O}V${q.y + O}`} stroke={col(B.plane![0])} strokeWidth={THERMAL_W} /></g>; })}
       {P.map(q => <g key={q.key} pointerEvents="none"><circle cx={q.x} cy={q.y} r={PAD_D / 2} fill="#d4a72c" /><circle cx={q.x} cy={q.y} r={DRILL / 2} fill="#0e3b2f" /></g>)}
       {rats.map((r, i) => <line key={i} x1={r.a.x} y1={r.a.y} x2={r.b.x} y2={r.b.y} stroke="#ffe27a" strokeWidth={6} strokeDasharray="14 12" pointerEvents="none" />)}
     </svg>

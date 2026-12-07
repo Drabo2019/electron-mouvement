@@ -57,4 +57,11 @@ for (const [N, cols] of cfgs) for (let s = 1; s <= (full ? 5 : 2); s++) {
     assert.equal(stitchVias(r.circuit).circuit.vias!.length, r.circuit.vias!.length, "relancer remplace, n'ajoute pas"); }
   const c = makeGnd(12, 4, 1); assert.equal(stitchVias(c).added, 0, 'une seule face : pas de couture');
   c.board.plane = 'FB'; const r = autoRoute(stitchVias(c).circuit); assert.equal(r.failed, 0, 'la couture ne gêne pas le routage'); assert.deepEqual(drc(r.circuit), []); assert.ok((r.circuit.vias as any[]).some(v => v.stitch), 'couture reposée'); }
+{ // freins thermiques : fente et 4 rayons dans le Gerber, réglages KiCad, pastille privée de rayons signalée
+  const c0 = makeGnd(12, 4, 1); const c = autoRoute(c0).circuit; const g = pads(c).find(p => schNet(c)(p.key) === planeNet(c))!;
+  const gb = gerberFiles(c).find(f => /masse-B_Cu/.test(f.name))!.text; assert.ok(/C,2\.032000/.test(gb) && /C,0\.508000/.test(gb), 'fente 2,032 mm et rayons 0,508 mm');
+  const kp = exportKicadPcb(c); assert.ok(kp.includes('(connect_pads (clearance') && kp.includes('(thermal_gap 0.254) (thermal_bridge_width 0.508)') && kp.includes('(thermal_bridge_angle 90)'));
+  assert.equal(planeGroups(c).starved.length, 0, 'aucun frein appauvri après routage');
+  const wall = (id: number, dx: number, dy: number) => ({ id, view: 'pcb' as const, layer: 'B', width: 16, points: [[g.x + dx * 48 - dy * 30, g.y + dy * 48 - dx * 30], [g.x + dx * 48 + dy * 30, g.y + dy * 48 + dx * 30]] as [number, number][] });
+  const cut = { ...c, wires: [...c.wires, wall(9400, 1, 0), wall(9401, -1, 0), wall(9402, 0, 1)] }; assert.ok(planeGroups(cut).starved.some(s => s.pad.key === g.key), 'un seul rayon : signalé'); assert.ok(drc(cut).some(m => m.includes('frein thermique'))); }
 console.log(`${boards} cartes avec plan de masse, ${links} liaisons, ${vias} vias, 0 erreur DRC`); console.log('tests plan de masse OK');

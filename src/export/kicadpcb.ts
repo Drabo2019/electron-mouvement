@@ -1,6 +1,6 @@
 // Export .kicad_pcb (KiCad 8) : même carte pour ouvrir, vérifier (DRC) et fabriquer dans KiCad.
 import type { Circuit } from '../core/circuit';
-import { CLEAR, DRILL, FOOT, PAD_D, PLANE_EDGE, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, hasFoot, planeFaces, planeNet, schNet, pads, tracks, viasOf } from '../core/pcb';
+import { CLEAR, DRILL, FOOT, PAD_D, PLANE_EDGE, THERMAL_GAP, THERMAL_W, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, hasFoot, planeFaces, planeNet, schNet, pads, tracks, viasOf } from '../core/pcb';
 
 const MM = 0.0254; const n = (v: number) => String(+(v * MM).toFixed(4)); const q = (s: string) => '"' + s.replace(/"/g, '\\"') + '"';
 export function exportKicadPcb(c: Circuit): string {
@@ -9,7 +9,7 @@ export function exportKicadPcb(c: Circuit): string {
   const nets = [...names.values()].map(i => ` (net ${i} ${q('Net-' + i)})`).join('\n');
   const netOf = (key: string) => names.get(net(key)) ?? 0;
   const fps = c.parts.filter(p => hasFoot(p) && p.views.pcb).map(p => { const v = p.views.pcb!, f = FOOT[p.type]; const r = (((v.rot ?? 0) % 360) + 360) % 360; // KiCad : angle anti-horaire à l'écran, y vers le bas
-    const pd = Object.entries(f.pads).map(([pin, o], i) => `  (pad ${q(String(i + 1))} thru_hole circle (at ${n(v.flip ? -o[0] : o[0])} ${n(o[1])}) (size ${n(PAD_D)} ${n(PAD_D)}) (drill ${n(DRILL)}) (layers "*.Cu" "*.Mask") (net ${netOf(p.id + '.' + pin)} ${q('Net-' + netOf(p.id + '.' + pin))}) (uuid ${q(uu())}))`).join('\n');
+    const pd = Object.entries(f.pads).map(([pin, o], i) => `  (pad ${q(String(i + 1))} thru_hole circle (at ${n(v.flip ? -o[0] : o[0])} ${n(o[1])}) (size ${n(PAD_D)} ${n(PAD_D)}) (drill ${n(DRILL)}) (layers "*.Cu" "*.Mask") (thermal_bridge_angle 90) (net ${netOf(p.id + '.' + pin)} ${q('Net-' + netOf(p.id + '.' + pin))}) (uuid ${q(uu())}))`).join('\n');
     return ` (footprint ${q('EM:' + p.type)} (layer "${v.flip ? 'B' : 'F'}.Cu") (uuid ${q(uu())}) (at ${n(v.at[0])} ${n(v.at[1])} ${(360 - r) % 360})
   (property "Reference" ${q(p.label)} (at 0 -4 0) (layer "${v.flip ? 'B' : 'F'}.SilkS") (uuid ${q(uu())}) (effects (font (size 1 1) (thickness 0.15))${v.flip ? ' (justify mirror)' : ''}))
   (property "Value" ${q(Object.values(p.props)[0] ?? p.type)} (at 0 4 0) (layer "${v.flip ? 'B' : 'F'}.Fab") (uuid ${q(uu())}) (effects (font (size 1 1) (thickness 0.15))${v.flip ? ' (justify mirror)' : ''}))
@@ -18,7 +18,7 @@ ${pd}
   const segs = tracks(c).flatMap(w => w.points.slice(1).map((p, i) => { const a = w.points[i]; const near = P.find(x => Math.hypot(x.x - a[0], x.y - a[1]) <= PAD_D / 2); return ` (segment (start ${n(a[0])} ${n(a[1])}) (end ${n(p[0])} ${n(p[1])}) (width ${n(w.width ?? TRACK_W)}) (layer ${w.layer === 'B' ? '"B.Cu"' : '"F.Cu"'}) (net ${near ? netOf(near.key) : 0}) (uuid ${q(uu())}))`; })).join('\n');
   const cp = copper(c); const vias = viasOf(c).map(v => { const pd = P.find(p => cp.comp(p.key) === cp.comp(`v${v.id}`)); return ` (via (at ${n(v.x)} ${n(v.y)}) (size ${n(VIA_D)}) (drill ${n(VIA_DRILL)}) (layers "F.Cu" "B.Cu") (net ${pd ? netOf(pd.key) : 0}) (uuid ${q(uu())}))`; }).join('\n');
   const gn = planeNet(c), gpad = gn ? P.find(p => net(p.key) === gn) : undefined; const e = PLANE_EDGE;
-  const zone = gpad ? planeFaces(B).map(face => ` (zone (net ${netOf(gpad.key)}) (net_name ${q('Net-' + netOf(gpad.key))}) (layer "${face}.Cu") (uuid ${q(uu())}) (hatch edge 0.5) (connect_pads yes (clearance ${n(CLEAR)})) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts (xy ${n(e)} ${n(e)}) (xy ${n(B.w - e)} ${n(e)}) (xy ${n(B.w - e)} ${n(B.h - e)}) (xy ${n(e)} ${n(B.h - e)}))))`).join('\n') : '';
+  const zone = gpad ? planeFaces(B).map(face => ` (zone (net ${netOf(gpad.key)}) (net_name ${q('Net-' + netOf(gpad.key))}) (layer "${face}.Cu") (uuid ${q(uu())}) (hatch edge 0.5) (connect_pads (clearance ${n(CLEAR)})) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap ${n(THERMAL_GAP)}) (thermal_bridge_width ${n(THERMAL_W)})) (polygon (pts (xy ${n(e)} ${n(e)}) (xy ${n(B.w - e)} ${n(e)}) (xy ${n(B.w - e)} ${n(B.h - e)}) (xy ${n(e)} ${n(B.h - e)}))))`).join('\n') : '';
   const edge = `(gr_rect (start 0 0) (end ${n(B.w)} ${n(B.h)}) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts") (uuid ${q(uu())}))`;
   return `(kicad_pcb (version 20240108) (generator "electron_mouvement") (generator_version "0.1")
  (general (thickness 1.6) (legacy_teardrops no))
