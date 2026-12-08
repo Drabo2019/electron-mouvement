@@ -28,8 +28,8 @@ Dans l'application : **Exemple NE555**, puis **▶ Simuler**.
 
 | Repère | Valeur | Entre | Marquage |
 |---|---|---|---|
-| Ra | 10 kΩ | + et broche 7 | marron, noir, orange |
-| Rb | 47 kΩ | broches 7 et 6 | jaune, violet, orange |
+| R2 | 10 kΩ | + et broche 7 | marron, noir, orange |
+| R3 | 47 kΩ | broches 7 et 6 | jaune, violet, orange |
 | C1 | 10 µF chimique | broche 6 (patte +) et masse | bande claire = patte − |
 | C2 | 100 nF céramique | broches 8 et 1 | « 104 » |
 | C3 | 10 nF céramique | broche 5 et masse | « 103 » |
@@ -38,10 +38,10 @@ Dans l'application : **Exemple NE555**, puis **▶ Simuler**.
 
 À relier aussi : broche 2 à broche 6, broche 4 au +, broche 1 à la masse.
 
-**Fonctionnement.** C1 se charge à travers Ra et Rb. À 2/3 de l'alimentation, la sortie bascule et la broche 7 décharge C1 à travers Rb. À 1/3, la charge recommence.
+**Fonctionnement.** C1 se charge à travers R2 et R3. À 2/3 de l'alimentation, la sortie bascule et la broche 7 décharge C1 à travers R3. À 1/3, la charge recommence.
 
-- Période : T = 0,693 × (Ra + 2 × Rb) × C1 = **0,72 s**
-- LED allumée : (Ra + Rb) / (Ra + 2 × Rb) = **55 %** du temps
+- Période : T = 0,693 × (R2 + 2 × R3) × C1 = **0,72 s**
+- LED allumée : (R2 + R3) / (R2 + 2 × R3) = **55 %** du temps
 
 **À essayer :** C1 = 100 µF donne environ 7 s ; C1 = 1 µF, environ 14 clignotements par seconde.
 

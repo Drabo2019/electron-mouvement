@@ -25,7 +25,7 @@ Suite : [[05-Materiel-et-protocoles]] (sprint 2).
 ## NE555 simulé (modèle simplifié)
 Un DIP-8 de modèle **NE555** est simulé ; le LED clignote avec **▶ Simuler** (schéma et plaque d'essai), en temps réel, par pas de 1 ms.
 Modèle : diviseur 3 × 5 kΩ (CTRL à 2/3), bascule TRIG < 1/3, THR > 2/3, RESET < 0,7 V ; sortie = 100 Ω vers VCC ou 10 Ω vers la masse ; décharge = 10 Ω.
-Exemple astable : Ra 10 kΩ (VCC–DIS), Rb 47 kΩ (DIS–THR/TRIG), C 10 µF (THR–masse), RST à VCC → période 0,72 s.
+Exemple astable : R2 10 kΩ (VCC–DIS), R3 47 kΩ (DIS–THR/TRIG), C 10 µF (THR–masse), RST à VCC → période 0,72 s.
 Limites : sortie haute plus optimiste que le composant réel, pas de consommation propre ni de temps de commutation, pas d'export SPICE du 555 ; au-delà d'environ 50 Hz l'animation n'est pas fiable (utiliser « Tracer » avec une durée adaptée). RST en l'air est considéré inactif (à relier à VCC en vrai). CEM : 100 nF entre VCC et masse au plus près, 10 nF sur CTRL.
 
 ## Exemple « clignotant NE555 »
