@@ -78,7 +78,7 @@ const de: typeof en = {
   pcb_failed: "Fehlgeschlagen",
   pcb_gerber: "Gerber-Export (.zip)",
   pcb_kpcb: "KiCad-PCB-Export",
-  pcb_note: "Durchsteck-Pads 1,5 mm / Bohrung 0,8 mm, Leiterbahn 0,4 mm, Abstand 0,2 mm. Vias 0,8 mm / Bohrung 0,4 mm. Gerber-Dateien vor der Bestellung vom Hersteller prüfen lassen.",
+  pcb_note: "Durchsteck-Pads 1,5 mm / Bohrung 0,8 mm, Leiterbahn 0,4 mm, Abstand 0,2 mm. Stecker: Bohrung 1 mm. Vias 0,8 mm / Bohrung 0,4 mm. Gerber-Dateien vor der Bestellung vom Hersteller prüfen lassen.",
   pcb_via: "Via + Lage wechseln",
   pcb_gvia: "Masse-Via",
   pcb_stitch: "Auto-Stitching",

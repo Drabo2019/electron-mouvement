@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { COLS, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeAt, holeXY, partPins } from '../core/breadboard';
+import { COLS, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeAt, holeXY, partPins, onBreadboard } from '../core/breadboard';
 import { LIB, fmt } from '../core/library';
 import { simulate } from '../sim';
 import type { Dict } from '../i18n';
@@ -28,7 +28,7 @@ export default function Breadboard({ t, circuit, setCircuit }: { t: Dict; circui
   const commit = (c: Circuit) => { undo.current = [...undo.current.slice(-49), circuit]; setCircuit(c); setMsgs(null); };
   const toLocal = (e: React.PointerEvent) => { const s = svg.current!; const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM()!.inverse()); return [q.x, q.y]; };
   const res = useMemo(() => { if (!on) return null; try { return simulate(deriveFromBoard(circuit)); } catch { return null; } }, [on, circuit]);
-  const unplaced = circuit.parts.filter(p => LIB[p.type] && !p.views.breadboard).length;
+  const unplaced = circuit.parts.filter(p => onBreadboard(p) && !p.views.breadboard).length;
 
   const add = (type: string) => {
     const d = LIB[type]; const count = circuit.parts.filter(p => p.type === type).length + 1; const n = circuit.parts.length;
@@ -48,7 +48,7 @@ export default function Breadboard({ t, circuit, setCircuit }: { t: Dict; circui
   const check = () => { const m = compare(circuit); setMsgs(m.length ? m : [t.bb_ok]); };
 
   return <>
-    <div className="row">{Object.values(LIB).map(d => <button key={d.type} onClick={() => add(d.type)} title={d.name}>+ {d.name}</button>)}</div>
+    <div className="row">{Object.values(LIB).filter(d => d.kind !== 'X').map(d => <button key={d.type} onClick={() => add(d.type)} title={d.name}>+ {d.name}</button>)}</div>
     <div className="row">
       <button className={on ? 'p' : ''} aria-pressed={on} onClick={() => setOn(!on)}>{on ? '■' : '▶'} {t.ed_run}</button>
       <button disabled={!undo.current.length} onClick={() => { const c = undo.current.pop(); if (c) setCircuit(c); setMsgs(null); }}>↶ {t.ed_undo}</button>

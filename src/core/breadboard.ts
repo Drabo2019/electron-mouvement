@@ -14,9 +14,10 @@ export function holeAt(x: number, y: number): string | null {
 export const strip = (h: string) => { const [c, r] = h.split(':'); return isRail(r) ? 'rail:' + r : `${c}:${'abcde'.includes(r) ? 't' : 'b'}`; };
 const stripHoles = (s: string): string[] => s.startsWith('rail:') ? Array.from({ length: COLS }, (_, c) => `${c}:${s.slice(5)}`) : (() => { const [c, h] = s.split(':'); return ('t' === h ? 'abcde' : 'fghij').split('').map(r => `${c}:${r}`); })();
 
+export const onBreadboard = (p: Part) => !!LIB[p.type] && LIB[p.type].kind !== 'X'; // connecteurs et circuits intégrés : pas encore
 // Jambes d'une pièce sur la plaque : 1re broche à gauche, 2e à droite (rot 90 : verticales).
 export function partPins(p: Part): { pin: string; x: number; y: number; hole: string | null }[] {
-  const v = p.views.breadboard, d = LIB[p.type]; if (!v || !d) return [];
+  const v = p.views.breadboard, d = LIB[p.type]; if (!v || !onBreadboard(p)) return [];
   const names = Object.keys(d.pins); const r = (((v.rot ?? 0) % 360) + 360) % 360;
   return names.map((pin, i) => { let [x, y] = names.length === 1 ? [0, 0] : i === 0 ? [-200, 0] : [200, 0]; for (let k = 0; k < r / 90; k++) [x, y] = [-y, x]; const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
 }
@@ -55,7 +56,7 @@ function schNets(c: Circuit): U {
 export function compare(c: Circuit): string[] {
   const out: string[] = []; const bb = bbNets(c); const sch = schNets(c); const lab = (k: string) => { const p = c.parts.find(x => x.id === parseInt(k)); return `${p?.label ?? '?'}.${k.slice(k.indexOf('.') + 1)}`; };
   const placed: string[] = [];
-  for (const p of c.parts) { if (!LIB[p.type]) continue; if (!p.views.breadboard) { out.push(`${p.label} : non placée sur la plaque.`); continue; }
+  for (const p of c.parts) { if (!LIB[p.type]) continue; if (!onBreadboard(p)) { out.push(`${p.label} : pas encore gérée sur la plaque d'essai.`); continue; } if (!p.views.breadboard) { out.push(`${p.label} : non placée sur la plaque.`); continue; }
     for (const q of partPins(p)) if (!q.hole) out.push(`${p.label}.${q.pin} : hors de la plaque.`); else placed.push(keyOf(p.id, q.pin)); }
   const byS = new Map<string, string[]>(), byB = new Map<string, string[]>();
   for (const k of placed) { const s = sch.f(k), b = bb.get(k)!; byS.set(s, [...(byS.get(s) ?? []), k]); byB.set(b, [...(byB.get(b) ?? []), k]); }
@@ -69,7 +70,7 @@ export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } 
   const warnings: string[] = []; let parts = c.parts.slice();
   const slots: [number, string][] = []; for (const r of ['a', 'f', 'c', 'h']) for (const col of [3, 9, 15, 21, 27]) slots.push([col, r]);
   const place = (p: Part): Part => {
-    if (!LIB[p.type] || p.views.breadboard) return p;
+    if (!onBreadboard(p) || p.views.breadboard) return p;
     const set = occupied({ ...c, parts });
     if (p.type === 'ground') { for (let col = COLS - 2; col >= 0; col--) if (!set.has(`${col}:T-`)) return { ...p, views: { ...p.views, breadboard: { at: [col * 100, 100] as [number, number], rot: 0 } } }; return p; }
     const s = slots.find(([col, r]) => ![col - 2, col + 2].some(cc => set.has(`${cc}:${r}`)) && !set.has(`${col}:${r}`));

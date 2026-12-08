@@ -19,6 +19,8 @@ function Symbol({ p, glow, iec }: { p: Part; glow: number; iec: boolean }) {
       {p.type === 'led' && <><circle r={150} cx={0} cy={0} fill={String(p.props.color ?? 'red').toLowerCase()} stroke="none" opacity={glow * 0.6} /><path d="M-10-100L40-170M30-80L80-150" strokeWidth={9} /></>}</g>;
     case 'battery': return <g {...s}><path d="M0-200V-40M0 40V200M-90-40H90M-50 40H50" /><text x={110} y={-60} fill="var(--text)" stroke="none" fontSize={70}>+</text></g>;
     case 'ground': return <g {...s}><path d="M0 0V40M-80 40H80M-50 90H50M-20 140H20" /></g>;
+    case 'connector4': case 'dip8': { const d = LIB[p.type]; return <g {...s}><rect x={-120} y={-170} width={p.type === 'dip8' ? 240 : 150} height={440} fill="var(--surface)" />
+      {Object.entries(d.pins).map(([k, [x, y]]) => <g key={k}><path d={`M${x} ${y}H${x < 0 ? -120 : 120}`} /><text x={x < 0 ? -90 : 90} y={y + 20} fontSize={56} textAnchor={x < 0 ? 'start' : 'end'} fill="var(--text)" stroke="none">{k}</text></g>)}</g>; }
     default: return <rect x={-150} y={-80} width={300} height={160} rx={20} {...s} />;
   }
 }
@@ -34,6 +36,9 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
   const wirePts = (w: Wire): [number, number][] => {
     const a = w.from && circuit.parts.find(p => p.id === w.from!.part), b = w.to && circuit.parts.find(p => p.id === w.to!.part);
     const A = a && pos(a, w.from!.pin), B = b && pos(b, w.to!.pin); if (!A || !B) return w.points;
+    // broches d'un circuit ou d'un connecteur : sortir sur le côté pour ne pas dessiner le fil par-dessus les broches voisines
+    const side = LIB[a.type]?.kind === 'X' ? Math.sign(A[0] - a.views.schematic!.at[0]) : 0;
+    if (side && A[0] === B[0]) { const x = A[0] + side * 100; return [A, [x, A[1]], [x, B[1]], B]; }
     return A[1] === B[1] || A[0] === B[0] ? [A, B] : [A, [B[0], A[1]], B];
   };
   const vb = useMemo(() => {
@@ -89,14 +94,14 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
       <rect x={-5000} y={-5000} width={10000} height={10000} fill="url(#g)" />
       {circuit.wires.filter(w => w.view === 'schematic').map(w => { const pts = wirePts(w).map(p => p.join(',')).join(' '); const s = sel?.k === 'wire' && sel.id === w.id; return <g key={w.id} onPointerDown={e => { e.stopPropagation(); setSel({ k: 'wire', id: w.id }); }}>
         <polyline points={pts} fill="none" stroke="transparent" strokeWidth={90} /><polyline points={pts} fill="none" stroke={s ? 'var(--primary)' : 'var(--accent)'} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" /></g>; })}
-      {circuit.parts.map(p => { const v = p.views.schematic; if (!v) return null; const d = LIB[p.type]; const cur = r?.sol.iElem[p.label] ?? 0; const s = sel?.k === 'part' && sel.id === p.id;
+      {circuit.parts.map(p => { const v = p.views.schematic; if (!v) return null; const d = LIB[p.type]; const cur = r?.sol.iElem[p.label] ?? 0; const s = sel?.k === 'part' && sel.id === p.id; const tall = d?.kind === 'X';
         return <g key={p.id}>
           <g transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0})`} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>
-            <rect x={-230} y={-230} width={460} height={460} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} />
+            <rect x={-230} y={-230} width={460} height={tall ? 530 : 460} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} />
             <Symbol p={p} glow={Math.min(1, cur / 0.015)} iec={iec} />
           </g>
-          <text x={v.at[0] + (p.type === 'battery' ? -130 : 0)} y={v.at[1] - (p.type === 'battery' ? 0 : 150)} textAnchor={p.type === 'battery' ? 'end' : 'middle'} fontSize={64} fontWeight={700} fill="var(--text)" pointerEvents="none">{p.label}</text>
-          {d?.prop && <text x={v.at[0]} y={v.at[1] + 230} textAnchor="middle" fontSize={52} fill="var(--muted)" pointerEvents="none">{p.props[d.prop]}</text>}
+          <text x={v.at[0] + (p.type === 'battery' ? -130 : 0)} y={v.at[1] - (p.type === 'battery' ? 0 : tall ? 200 : 150)} textAnchor={p.type === 'battery' ? 'end' : 'middle'} fontSize={64} fontWeight={700} fill="var(--text)" pointerEvents="none">{p.label}</text>
+          {d?.prop && <text x={v.at[0]} y={v.at[1] + (tall ? 350 : 230)} textAnchor="middle" fontSize={52} fill="var(--muted)" pointerEvents="none">{p.props[d.prop]}</text>}
           {d && Object.keys(d.pins).map(k => { const q = pos(p, k)!; const act = pending?.part === p.id && pending.pin === k; const volt = r?.pinV[`${p.id}.${k}`];
             return <g key={k} onPointerDown={e => { e.stopPropagation(); clickPin(p.id, k); }} style={{ cursor: 'crosshair' }}>
               <circle cx={q[0]} cy={q[1]} r={75} fill="transparent" /><circle cx={q[0]} cy={q[1]} r={act ? 45 : 28} fill={act ? 'var(--primary)' : 'var(--accent)'} />

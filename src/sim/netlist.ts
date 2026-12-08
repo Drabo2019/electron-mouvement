@@ -30,6 +30,7 @@ export function buildNetlist(c: Circuit): Netlist {
     const d = LIB[p.type]; if (!d) continue;
     for (const pin of Object.keys(d.pins)) pinNode.set(`${p.id}.${pin}`, node(`${p.id}.${pin}`));
     if (d.kind === 'G') continue;
+    if (d.kind === 'X') { if (p.type === 'dip8') warnings.push(`${p.label} : circuit intégré non simulé.`); continue; }
     const [pa, pb] = Object.keys(d.pins); const a = pinNode.get(`${p.id}.${pa}`)!, b = pinNode.get(`${p.id}.${pb}`)!;
     if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
     const used = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));

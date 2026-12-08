@@ -77,10 +77,12 @@ export function gerberFiles(c: Circuit): { name: string; text: string }[] {
     const rotp = ([a, b]: Pt): Pt => { for (let i = 0; i < r / 90; i++) [a, b] = [-b, a]; return [x + a, y + b]; };
     const SG = v.flip ? SB : S;
     if (f.body.kind === 'rect') { const w = f.body.w / 2, h = f.body.h / 2; SG.g.line([[-w, -h], [w, -h], [w, h], [-w, h], [-w, -h]].map(q => rotp(q as Pt)), 8); } else SG.g.line(circle(f.body.r).map(q => rotp(q)), 8);
+    if (f.mark) SG.g.line(f.mark.map(([a, b]) => rotp([v.flip ? -a : a, b])), 8);
     const lb = LB.get(p.id)!; strokeText(SG.g, p.label, lb.x, lb.y, 50, !!v.flip); }
   const files = [F, Bk, MF, MB, E, S, ...(c.parts.some(p => p.views.pcb?.flip && FOOT[p.type]) ? [SB] : [])].map(x => ({ name: x.name, text: x.g.text() }));
-  // perçage Excellon (mm)
-  const dr = ['M48', '; Electron Mouvement', 'FMAT,2', 'METRIC,TZ', `T1C${mm(DRILL).toFixed(3)}`, ...(V.length ? [`T2C${mm(VIA_DRILL).toFixed(3)}`] : []), '%', 'G90', 'G05', 'T1', ...P.map(p => `X${mm(p.x).toFixed(4)}Y${mm(H - p.y).toFixed(4)}`), ...(V.length ? ['T2', ...V.map(v => `X${mm(v.x).toFixed(4)}Y${mm(H - v.y).toFixed(4)}`)] : []), 'M30', ''];
+  // perçage Excellon (mm) : T1 pastilles courantes, T2 vias, puis les autres diamètres de pastille
+  const tools: [number, number, { x: number; y: number }[]][] = [[1, DRILL, P.filter(p => p.drill === DRILL)], ...(V.length ? [[2, VIA_DRILL, V] as [number, number, typeof V]] : []), ...[...new Set(P.map(p => p.drill))].filter(d => d !== DRILL).map((d, i) => [3 + i, d, P.filter(p => p.drill === d)] as [number, number, typeof P])];
+  const dr = ['M48', '; Electron Mouvement', 'FMAT,2', 'METRIC,TZ', ...tools.map(([n, d]) => `T${n}C${mm(d).toFixed(3)}`), '%', 'G90', 'G05', ...tools.flatMap(([n, d, pts]) => [`T${n}`, ...pts.map(p => `X${mm(p.x).toFixed(4)}Y${mm(H - p.y).toFixed(4)}`)]), 'M30', ''];
   files.push({ name: `${base}.drl`, text: dr.join('\n') });
   return files;
 }

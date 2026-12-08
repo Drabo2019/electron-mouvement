@@ -76,3 +76,9 @@ Limites : pas fixe, pas de densification autour des circuits ni le long du bord 
 Toute pastille de masse reliée à un plan l'est par **4 rayons** de 0,5 mm séparés par une fente de 0,25 mm (écran, Gerber, `.kicad_pcb`) ; les vias de masse restent pleins. Le routeur évite de passer près de ces pastilles et le DRC signale un frein à moins de 2 rayons sur une face (règle `starved_thermal` de KiCad). Cette section remplace les limites « pas de freins thermiques » ci-dessus.
 Vérifié : 36 cartes (plan F, B, F+B) au DRC KiCad 10 = 0 erreur hors bibliothèque d'empreintes ; cuivre des Gerbers à moins de 0,5 % de celui de KiCad (14 couches comparées) ; `test-pcb-plane.ts`.
 Limites : dimensions fixes, pas de connexion pleine au choix ; le comptage des rayons se fait sur une grille de 10 mils.
+
+## Connecteur 4 broches et DIP-8
+Schéma, circuit imprimé, Gerber, perçage et exports KiCad. Barrette au pas de 2,54 mm percée à **1 mm** (les autres pastilles restent à 0,8 mm) ; DIP-8 à rangées de 7,62 mm ; repère de la broche 1 en sérigraphie. Cette section remplace la limite « pièces à 2 broches ».
+Export `.kicad_sch` : dès qu'un circuit ou un connecteur est présent (ou qu'une pièce a été déplacée après câblage), les liaisons sont écrites en **étiquettes** et non en fils, pour éviter courts-circuits et liaisons perdues.
+Vérifié : `test-multi.ts` ; netlist relue par KiCad 10 identique au schéma ; 32 cartes au DRC KiCad 10 (seule alerte : la liaison non routée ci-dessous) ; cuivre des Gerbers à moins de 0,3 % de celui de KiCad ; essai dans le navigateur.
+Limites : le circuit intégré n'est pas simulé et ces pièces ne vont pas sur la plaque d'essai ; brochage générique 1 à 8 (pas de noms de broches ni d'autres tailles) ; à l'écran, un fil du schéma peut passer par-dessus un boîtier ; le routeur ne défait pas une piste posée (1 liaison non routée sur 32 cartes d'essai, signalée par le DRC).

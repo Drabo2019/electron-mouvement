@@ -1,5 +1,5 @@
 // Export vers KiCad 8 (.kicad_sch). Format écrit d'après sa spécification publique ; symboles dessinés ici (aucun code ni symbole KiCad).
-import type { Circuit } from '../core/circuit';
+import type { Circuit, Wire } from '../core/circuit';
 import { LIB, pinPos } from '../core/library';
 
 const MM = 0.0254; // 1 mil
@@ -15,6 +15,8 @@ const SYM: Record<string, { id: string; ref: string; body: string; pins: Record<
   led: { id: 'EM:LED', ref: 'D', body: '(polyline (pts (xy -1.27 -1.27) (xy -1.27 1.27) (xy 1.27 0) (xy -1.27 -1.27)) (stroke (width 0.254) (type default)) (fill (type none))) (polyline (pts (xy 1.27 -1.27) (xy 1.27 1.27)) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { A: ['A', '2', 0], K: ['K', '1', 180] } },
   diode: { id: 'EM:D', ref: 'D', body: '(polyline (pts (xy -1.27 -1.27) (xy -1.27 1.27) (xy 1.27 0) (xy -1.27 -1.27)) (stroke (width 0.254) (type default)) (fill (type none))) (polyline (pts (xy 1.27 -1.27) (xy 1.27 1.27)) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { A: ['A', '2', 0], K: ['K', '1', 180] } },
   battery: { id: 'EM:Battery', ref: 'BT', body: '(polyline (pts (xy -2.032 -0.762) (xy 2.032 -0.762)) (stroke (width 0.508) (type default)) (fill (type none))) (polyline (pts (xy -1.016 0.762) (xy 1.016 0.762)) (stroke (width 0.508) (type default)) (fill (type none)))', pins: { '+': ['+', '1', 270], '-': ['-', '2', 90] } },
+  connector4: { id: 'EM:Conn_01x04', ref: 'J', body: '(rectangle (start -2.54 3.81) (end 0 -6.35) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { '1': ['1', '1', 0], '2': ['2', '2', 0], '3': ['3', '3', 0], '4': ['4', '4', 0] } },
+  dip8: { id: 'EM:DIP8', ref: 'U', body: '(rectangle (start -2.54 3.81) (end 2.54 -6.35) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { '1': ['1', '1', 0], '2': ['2', '2', 0], '3': ['3', '3', 0], '4': ['4', '4', 0], '5': ['5', '5', 180], '6': ['6', '6', 180], '7': ['7', '7', 180], '8': ['8', '8', 180] } },
   ground: { id: 'EM:GND', ref: '#PWR', body: '(polyline (pts (xy 0 0) (xy 0 -1.27) (xy 1.27 -1.27) (xy 0 -2.54) (xy -1.27 -1.27) (xy 0 -1.27)) (stroke (width 0.152) (type default)) (fill (type none)))', pins: { G: ['GND', '1', 270] }, power: true },
 };
 const prop = (name: string, val: string, x: number, y: number, hide = false) => `(property ${q(name)} ${q(val)} (at ${x} ${y} 0) (effects (font (size 1.27 1.27))${hide ? ' (hide yes)' : ''}))`;
@@ -53,8 +55,20 @@ export function exportKicadSch(c: Circuit): { text: string; warnings: string[] }
    (instances (project ${q(c.title || 'circuit')} (path ${q('/' + rootId)} (reference ${q(ref)}) (unit 1)))))`);
   }
   // fils (segments) + jonctions
+  // Un fil droit pourrait traverser une broche d'un circuit ou d'un connecteur (court-circuit), et un fil dont la pièce a été déplacée ne touche plus ses broches :
+  // dans ces deux cas, chaque réseau est exporté par des étiquettes posées sur les broches au lieu de fils.
+  const ends = (w: Wire) => [w.from, w.to].map(e => { const p = e && parts.find(x => x.id === e.part); return p ? pinPos(p, e!.pin) : null; });
+  const sw = c.wires.filter(w => w.view === 'schematic');
+  const labelled = parts.some(p => LIB[p.type].kind === 'X') || sw.some(w => { const [a, b] = ends(w); const s = w.points[0], t = w.points[w.points.length - 1]; return !!a && !!b && (a[0] !== s[0] || a[1] !== s[1] || b[0] !== t[0] || b[1] !== t[1]); });
+  const labels: string[] = [];
+  if (labelled) {
+    const par = new Map<string, string>(); const root = (k: string): string => { const p = par.get(k); return p === undefined || p === k ? k : root(p); }; const at = new Map<string, [number, number]>();
+    for (const w of sw) { const [a, b] = ends(w); if (!a || !b) continue; const ka = a.join(','), kb = b.join(','); at.set(ka, a); at.set(kb, b); if (root(ka) !== root(kb)) par.set(root(ka), root(kb)); }
+    const names = new Map<string, string>();
+    for (const [k, [x, y]] of at) { const r = root(k); if (!names.has(r)) names.set(r, 'N' + (names.size + 1)); labels.push(`  (label ${q(names.get(r)!)} (at ${n(x)} ${n(y)} 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid ${q(uuid())}))`); }
+  }
   const segs: [number, number, number, number][] = [];
-  for (const w of c.wires) if (w.view === 'schematic') for (let i = 1; i < w.points.length; i++) { const [a, b] = w.points[i - 1], [e, f] = w.points[i]; if (a !== e || b !== f) segs.push([a, b, e, f]); }
+  for (const w of labelled ? [] : sw) for (let i = 1; i < w.points.length; i++) { const [a, b] = w.points[i - 1], [e, f] = w.points[i]; if (a !== e || b !== f) segs.push([a, b, e, f]); }
   const wires = segs.map(([a, b, e, f]) => `  (wire (pts (xy ${n(a)} ${n(b)}) (xy ${n(e)} ${n(f)})) (stroke (width 0) (type default)) (uuid ${q(uuid())}))`);
   const cnt = new Map<string, number>(); const bump = (x: number, y: number) => cnt.set(x + ',' + y, (cnt.get(x + ',' + y) ?? 0) + 1);
   for (const [a, b, e, f] of segs) { bump(a, b); bump(e, f); }
@@ -68,7 +82,7 @@ export function exportKicadSch(c: Circuit): { text: string; warnings: string[] }
 ${used.map(libSymbol).join('\n')}
  )
 ${junctions.join('\n')}
-${wires.join('\n')}
+${[...wires, ...labels].join('\n')}
 ${inst.join('\n')}
  (sheet_instances (path "/" (page "1")))
 )

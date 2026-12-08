@@ -12,21 +12,25 @@ export const PLANE_EDGE = 20; // marge du plan de masse au bord de la carte (0,5
 export const THERMAL_GAP = 10, THERMAL_W = 20; // fente 0,25 mm, rayon 0,5 mm
 const THERMAL_COST = 6; // surcoût du routeur par pas près d'une pastille de masse
 type Pt = [number, number];
-export interface FP { pads: Record<string, Pt>; body: { kind: 'rect'; w: number; h: number } | { kind: 'circle'; r: number } }
+export interface FP { pads: Record<string, Pt>; drill?: number; mark?: Pt[]; /* repère de la broche 1 */ body: { kind: 'rect'; w: number; h: number } | { kind: 'circle'; r: number } }
 export const FOOT: Record<string, FP> = {
   resistor: { pads: { '1': [-200, 0], '2': [200, 0] }, body: { kind: 'rect', w: 300, h: 80 } },
   capacitor: { pads: { '1': [-100, 0], '2': [100, 0] }, body: { kind: 'circle', r: 150 } },
   led: { pads: { A: [-50, 0], K: [50, 0] }, body: { kind: 'circle', r: 120 } },
   diode: { pads: { A: [-200, 0], K: [200, 0] }, body: { kind: 'rect', w: 300, h: 90 } },
   battery: { pads: { '+': [-100, 0], '-': [100, 0] }, body: { kind: 'rect', w: 340, h: 160 } },
+  // barrette 2,54 mm : perçage 1 mm (une broche carrée de 0,64 mm ne passe pas dans 0,8 mm)
+  connector4: { pads: { '1': [-150, 0], '2': [-50, 0], '3': [50, 0], '4': [150, 0] }, drill: 40, body: { kind: 'rect', w: 400, h: 100 }, mark: [[-100, -50], [-100, 50]] },
+  // DIP-8 : pas 2,54 mm, rangées à 7,62 mm ; broche 1 en bas à gauche, encoche à gauche
+  dip8: { pads: { '1': [-150, 150], '2': [-50, 150], '3': [50, 150], '4': [150, 150], '5': [150, -150], '6': [50, -150], '7': [-50, -150], '8': [-150, -150] }, body: { kind: 'rect', w: 400, h: 220 }, mark: [[-200, -35], [-170, -25], [-160, 0], [-170, 25], [-200, 35]] },
 };
 export const hasFoot = (p: Part) => !!FOOT[p.type];
 export const boardOf = (c: Circuit): Board => (c.board as Board | undefined) ?? { w: 2400, h: 1400 };
 const rot = ([x, y]: Pt, r: number): Pt => { r = ((r % 360) + 360) % 360; for (let i = 0; i < r / 90; i++) [x, y] = [-y, x]; return [x, y]; };
-export interface Pad { key: string; part: Part; pin: string; x: number; y: number }
+export interface Pad { key: string; part: Part; pin: string; x: number; y: number; drill: number }
 export function pads(c: Circuit): Pad[] {
   const out: Pad[] = [];
-  for (const p of c.parts) { const v = p.views.pcb, f = FOOT[p.type]; if (!v || !f) continue; for (const [pin, o] of Object.entries(f.pads)) { const [dx, dy] = rot(v.flip ? [-o[0], o[1]] : o, v.rot ?? 0); out.push({ key: `${p.id}.${pin}`, part: p, pin, x: v.at[0] + dx, y: v.at[1] + dy }); } }
+  for (const p of c.parts) { const v = p.views.pcb, f = FOOT[p.type]; if (!v || !f) continue; for (const [pin, o] of Object.entries(f.pads)) { const [dx, dy] = rot(v.flip ? [-o[0], o[1]] : o, v.rot ?? 0); out.push({ key: `${p.id}.${pin}`, part: p, pin, x: v.at[0] + dx, y: v.at[1] + dy, drill: f.drill ?? DRILL }); } }
   return out;
 }
 export const tracks = (c: Circuit) => c.wires.filter(w => w.view === 'pcb' && w.points.length >= 2);

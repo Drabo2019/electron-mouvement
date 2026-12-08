@@ -7,7 +7,7 @@ import { all, find, num, parseSexpr, str, type Node } from './sexpr';
 export type { ImportResult };
 interface LibPin { unit: number; style: number; x: number; y: number; name: string; number: string }
 interface LibSym { pins: LibPin[]; power: boolean }
-type Cls = 'resistor' | 'capacitor' | 'led' | 'diode' | 'battery' | 'GND' | 'PWR' | null;
+type Cls = 'resistor' | 'capacitor' | 'led' | 'diode' | 'battery' | 'connector4' | 'dip8' | 'GND' | 'PWR' | null;
 
 const MIL = 1 / 0.0254;
 const key = (x: number, y: number) => `p:${Math.round(x * 1000)},${Math.round(y * 1000)}`;
@@ -20,6 +20,8 @@ function classify(libId: string, power: boolean, value: string): Cls {
   if (/^LED(_Small|_ALT)?$/.test(n)) return 'led';
   if (/^D(_Small|_Schottky|_Schottky_Small|_Zener|_Zener_Small|_ALT)?$/.test(n)) return 'diode';
   if (/^(Battery|Battery_Cell|Cell|VDC|V_DC)$/.test(n)) return 'battery';
+  if (/^Conn_01x04/.test(n)) return 'connector4';
+  if (n === 'DIP8') return 'dip8';
   return null;
 }
 
@@ -66,19 +68,20 @@ export function importKicadSch(text: string, title = 'Import KiCad'): ImportResu
     if (cls === 'GND' || cls === 'PWR') { const p0 = pinsAbs[0]; if (!p0) continue; touch(p0.ax, p0.ay); const k = key(p0.ax, p0.ay); const name = value || ref; dsu.union(k, 'n:' + name); (cls === 'GND' ? gndKeys : (rails.get(name) ?? rails.set(name, []).get(name)!)).push(k); continue; }
     if (ref.startsWith('#')) continue;
     if (!cls) { skipped++; warnings.push(`${ref} (${libId}) non simulable : ignoré.`); continue; }
-    if (pinsAbs.length !== 2) { skipped++; warnings.push(`${ref} : ${pinsAbs.length} broches, 2 attendues : ignoré.`); continue; }
+    const want = Object.keys(LIB[cls].pins).length;
+    if (pinsAbs.length !== want) { skipped++; warnings.push(`${ref} : ${pinsAbs.length} broches, ${want} attendues : ignoré.`); continue; }
     // correspondance des broches
     const byName = (re: RegExp) => pinsAbs.find(p => re.test(p.name));
     const sorted = [...pinsAbs].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
     const map: Record<string, typeof pinsAbs[number]> = {};
     if (cls === 'led' || cls === 'diode') { map.A = byName(/^A$/i) ?? sorted[1]; map.K = byName(/^K$/i) ?? sorted[0]; if (map.A === map.K) { map.A = sorted[1]; map.K = sorted[0]; } }
     else if (cls === 'battery') { map['+'] = byName(/^\+$/) ?? sorted[0]; map['-'] = byName(/^-$/) ?? sorted[1]; if (map['+'] === map['-']) { map['+'] = sorted[0]; map['-'] = sorted[1]; } }
-    else { map['1'] = sorted[0]; map['2'] = sorted[1]; }
+    else sorted.forEach((kp, i) => { map[String(i + 1)] = kp; });
     if (/Zener/.test(libId)) warnings.push(`${ref} : diode Zener approximée par une diode normale.`);
     // propriétés
     const d = LIB[cls]; const p: Record<string, string> = {};
     if (cls === 'led') p.color = ['Green', 'Yellow', 'Orange', 'Blue', 'White'].find(c => value.toLowerCase().includes(c.toLowerCase())) ?? 'Red';
-    else if (cls === 'diode') p.model = value || d.def;
+    else if (d.prop === 'model') p.model = value || d.def;
     else { if (Number.isNaN(parseValue(value))) { warnings.push(`${ref} : valeur « ${value} » illisible, ${d.def} utilisée.`); p[d.prop] = d.def; } else p[d.prop] = value; }
     // position / rotation : on choisit la rotation dont les broches collent à celles de KiCad
     const cx = x * MIL, cy = y * MIL; let label = ref; if (!label || label === '?' || used.has(label)) label = d.prefix + (parts.length + 1); used.add(label);

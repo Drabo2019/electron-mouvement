@@ -147,7 +147,7 @@ Dans l'Union européenne, la CEM relève de la directive 2014/30/UE. Ailleurs, v
 D'après [[16-Sprint6-Editeur-PCB]], il ne permet pas encore d'appliquer tout ce guide :
 - des vias de masse reliés au plan (bouton « Via de masse »), un plan sur une ou deux faces et la couture automatique au pas de 5 mm (bouton « Couture auto », plan sur les deux faces). La couture ne remplace pas le via à placer près de chaque pastille de masse et de chaque changement de couche ;
 - freins thermiques automatiques sur les pastilles de masse (4 rayons de 0,5 mm, fente de 0,25 mm ; les vias restent pleins), non réglables : pour un fort courant ou une liaison haute fréquence, une connexion pleine se règle dans KiCad ;
-- composants traversants à 2 broches seulement.
+- composants traversants seulement : 2 broches, connecteur 4 broches et DIP-8. Placez le 100 nF contre la broche d'alimentation du circuit et la protection contre le connecteur : l'application ne le vérifie pas.
 
 Pour une carte avec exigences CEM, exporter en `.kicad_pcb` et finir dans KiCad.
 
