@@ -51,3 +51,6 @@ Pièces **Moteur CC** (résistance d'enroulement, 100 Ω par défaut) et **Relai
 - **Sécurité** : contacts du relais en très basse tension (24 V au plus). Les isolements de la carte (0,2 mm) ne permettent pas le secteur.
 - Vérifié : `test-loads.ts` ; KiCad 10 sur 10 cartes (avec et sans plans, remplissage des zones) : netlists identiques, aucune erreur ; essai dans le navigateur.
 - Limites : ni inductance (la surtension à la coupure n'est pas simulée), ni courant de démarrage ou de blocage du moteur ; un relais auto-maintenu n'est pas simulé en continu ; contacts non exportés en SPICE ; la polarité de la diode n'est pas jugée si le côté + ne peut pas être déduit ; aucun montage réel essayé.
+
+## Exemple « relais »
+Bouton **Exemple relais** (`core/sampleRelay.ts`, test `scripts/test-sample-relay.ts`) : bouton, BC547, relais 9 V, diode de roue libre et LED sur le contact NO ; carte 53 × 48 mm, plan B.Cu. Guide : [[Guide-Montage-Relais]].

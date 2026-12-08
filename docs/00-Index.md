@@ -16,7 +16,7 @@ tags: [index, electronmouvement]
 - [[08-Design-et-Marque]] — icône, couleurs, thèmes, langues
 - [[09-Roadmap]] — jalons
 - [[10-IA-et-Communaute]] — assistant IA, packs publiables
-- [[Guide-Installation]] · [[Guide-Utilisation]] · [[Guide-Formateur]] · [[Guide-CEM-PCB]] · [[Guide-Montages-NE555]]
+- [[Guide-Installation]] · [[Guide-Utilisation]] · [[Guide-Formateur]] · [[Guide-CEM-PCB]] · [[Guide-Montages-NE555]] · [[Guide-Montage-Relais]]
 
 ## Décision à prendre
 Choisir parmi [[03-Propositions]] (recommandé : **C « Hybride modulaire »**).
