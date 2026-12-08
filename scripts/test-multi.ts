@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { autoRoute, drc, pads } from '../src/core/pcb';
-import { compare, autoPlace } from '../src/core/breadboard';
+import { compare, autoPlace, autoWire, partPins } from '../src/core/breadboard';
 import { exportKicadSch } from '../src/export/kicad';
 import { importKicadSch } from '../src/import/kicad';
 import { exportKicadPcb } from '../src/export/kicadpcb';
@@ -39,7 +39,11 @@ const groups = (x: any) => { const par = new Map<string, string>(); const f = (a
 assert.equal(groups(back.circuit), groups(board('')), 'connectivité identique après aller-retour KiCad');
 if (process.argv[2]) writeFileSync(`${process.argv[2]}/multi.kicad_sch`, sch);
 assert.ok(simulate(board('')).warnings.some(w => w.includes('U1') && w.includes('non simulé')), 'circuit signalé comme non simulé');
-const bb = autoPlace(board('')).circuit; assert.ok(!bb.parts.find(p => p.label === 'U1')!.views.breadboard); assert.ok(compare(bb).some(m => m.startsWith('U1') && m.includes('pas encore')));
+{ // plaque d'essai : le DIP-8 est à cheval sur la rainure, placement et câblage automatiques conformes au schéma
+  const p = autoPlace(board('')); assert.deepEqual(p.warnings, []); const w = autoWire(p.circuit); assert.deepEqual(w.warnings, []); assert.deepEqual(compare(w.circuit), []);
+  const u1 = w.circuit.parts.find(x => x.label === 'U1')!; const holes = (r: number) => partPins({ ...u1, views: { breadboard: { ...u1.views.breadboard!, rot: r } } }).map(q => q.hole!);
+  assert.deepEqual(holes(0).map(h => h.split(':')[1]), ['f', 'f', 'f', 'f', 'e', 'e', 'e', 'e']);
+  assert.equal(holes(180)[0], holes(0)[4], 'demi-tour : la broche 1 prend la place de la 5'); assert.equal(new Set(holes(180)).size, 8); }
 assert.ok(unrouted <= 1, `${unrouted} liaisons non routées (connu : 1)`);
 console.log(`${n} cartes à pièces multibroches, ${unrouted} liaison non routée, aucune autre erreur DRC`); console.log('tests multibroches OK');
 { // pièce déplacée après câblage (fils enregistrés périmés) : l'export garde la connectivité

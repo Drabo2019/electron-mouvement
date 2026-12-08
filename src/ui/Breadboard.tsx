@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { COLS, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeAt, holeXY, partPins, onBreadboard } from '../core/breadboard';
-import { LIB, fmt } from '../core/library';
+import { COLS, GAP_Y, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeAt, holeXY, partPins, onBreadboard } from '../core/breadboard';
+import { LIB, fmt, icOf } from '../core/library';
 import { simulate } from '../sim';
 import type { Dict } from '../i18n';
 
@@ -17,6 +17,8 @@ function Body({ p, glow }: { p: Part; glow: number }) {
     case 'led': { const col = String(p.props.color ?? 'red').toLowerCase(); return <g>{legs}<circle r={70} fill={col} {...s} opacity={0.35 + 0.65 * glow} /><circle r={110} fill={col} stroke="none" opacity={glow * 0.4} /></g>; }
     case 'diode': return <g>{legs}<rect x={-100} y={-34} width={200} height={68} rx={14} fill="#222" {...s} /><rect x={60} y={-34} width={18} height={68} fill="#ddd" /></g>;
     case 'battery': return <g>{legs}<rect x={-140} y={-55} width={280} height={110} rx={14} fill="var(--surface)" {...s} /><text x={0} y={16} textAnchor="middle" fontSize={50} fill="var(--spark)" stroke="none">{p.props.voltage}</text><text x={-170} y={-18} fontSize={50} fill="#e5484d" stroke="none" textAnchor="middle">+</text></g>;
+    case 'dip8': return <g><path d="M-100-100V100M0-100V100M100-100V100M200-100V100" stroke="#9aa4b2" strokeWidth={18} /><rect x={-140} y={-72} width={380} height={144} rx={12} fill="#222" {...s} /><path d="M-140-28A28 28 0 0 1-140 28" fill="none" {...s} /><circle cx={-100} cy={38} r={11} fill="#ddd" /></g>;
+    case 'connector4': return <g><rect x={-150} y={-50} width={400} height={100} rx={10} fill="#222" {...s} /><text x={-100} y={85} textAnchor="middle" fontSize={40} fill="var(--text)" stroke="none">1</text></g>;
     default: return <circle r={45} fill="var(--accent)" {...s} />;
   }
 }
@@ -42,13 +44,13 @@ export default function Breadboard({ t, circuit, setCircuit }: { t: Dict; circui
     const w: Wire = { id: circuit.nextId, view: 'breadboard', points: [holeXY(pend), holeXY(h)] }; commit({ ...circuit, nextId: circuit.nextId + 1, wires: [...circuit.wires, w] }); setPend(null);
   };
   const down = (e: React.PointerEvent, p: Part) => { e.stopPropagation(); setSel({ k: 'part', id: p.id }); const [x, y] = toLocal(e); const at = p.views.breadboard!.at; undo.current = [...undo.current.slice(-49), circuit]; drag.current = { id: p.id, dx: x - at[0], dy: y - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId); };
-  const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [x, y] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, at: [Math.round((x - d.dx) / 100) * 100, nearRow(y - d.dy)] as [number, number] } } } : p) }); };
+  const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [x, y] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, at: [Math.round((x - d.dx) / 100) * 100, p.type === 'dip8' ? GAP_Y : nearRow(y - d.dy)] as [number, number] } } } : p) }); };
   const holes = useMemo(() => { const l: string[] = []; for (const [r] of ROWS) for (let c = 0; c < COLS; c++) l.push(`${c}:${r}`); return l; }, []);
   const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined; const sd = selPart && LIB[selPart.type];
   const check = () => { const m = compare(circuit); setMsgs(m.length ? m : [t.bb_ok]); };
 
   return <>
-    <div className="row">{Object.values(LIB).filter(d => d.kind !== 'X').map(d => <button key={d.type} onClick={() => add(d.type)} title={d.name}>+ {d.name}</button>)}</div>
+    <div className="row">{Object.values(LIB).map(d => <button key={d.type} onClick={() => add(d.type)} title={d.name}>+ {d.name}</button>)}</div>
     <div className="row">
       <button className={on ? 'p' : ''} aria-pressed={on} onClick={() => setOn(!on)}>{on ? '■' : '▶'} {t.ed_run}</button>
       <button disabled={!undo.current.length} onClick={() => { const c = undo.current.pop(); if (c) setCircuit(c); setMsgs(null); }}>↶ {t.ed_undo}</button>
@@ -67,19 +69,21 @@ export default function Breadboard({ t, circuit, setCircuit }: { t: Dict; circui
       {circuit.wires.filter(w => w.view === 'breadboard').map(w => { const [a, b] = [w.points[0], w.points[w.points.length - 1]]; const s = sel?.k === 'wire' && sel.id === w.id; const col = JC[w.id % JC.length];
         return <g key={w.id} onPointerDown={e => { e.stopPropagation(); setSel({ k: 'wire', id: w.id }); }}><path d={`M${a} Q${(a[0] + b[0]) / 2},${Math.min(a[1], b[1]) - 90} ${b}`} fill="none" stroke="transparent" strokeWidth={60} />
           <path d={`M${a} Q${(a[0] + b[0]) / 2},${Math.min(a[1], b[1]) - 90} ${b}`} fill="none" stroke={s ? 'var(--primary)' : col} strokeWidth={s ? 22 : 16} strokeLinecap="round" /><circle cx={a[0]} cy={a[1]} r={24} fill={col} /><circle cx={b[0]} cy={b[1]} r={24} fill={col} /></g>; })}
-      {circuit.parts.map(p => { const v = p.views.breadboard; if (!v || !LIB[p.type]) return null; const s = sel?.k === 'part' && sel.id === p.id; const cur = Math.abs(res?.sol.iElem[p.label] ?? 0); const d = LIB[p.type];
+      {circuit.parts.map(p => { const v = p.views.breadboard; if (!v || !LIB[p.type]) return null; const s = sel?.k === 'part' && sel.id === p.id; const cur = Math.abs(res?.sol.iElem[p.label] ?? 0); const d = LIB[p.type]; const multi = d.kind === 'X';
         return <g key={p.id}>
-          <g transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0})`} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>
-            <rect x={-230} y={-90} width={460} height={180} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} /><Body p={p} glow={Math.min(1, cur / 0.015)} /></g>
-          <text x={v.at[0]} y={v.at[1] - (v.rot ? 0 : 75)} dx={v.rot ? 90 : 0} textAnchor={v.rot ? 'start' : 'middle'} fontSize={46} fontWeight={700} fill="var(--text)" pointerEvents="none">{p.label}{d.prop && p.type !== 'led' ? ' ' + (p.props[d.prop] ?? '') : ''}</text>
+          <g transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0}${multi ? ' 50 0' : ''})`} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>
+            <rect x={multi ? -180 : -230} y={-90} width={460} height={180} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} /><Body p={p} glow={Math.min(1, cur / 0.015)} /></g>
+          {multi ? <text x={v.at[0] + 50} y={v.at[1] + (p.type === 'dip8' ? 16 : 14)} textAnchor="middle" fontSize={42} fontWeight={700} fill="#fff" pointerEvents="none">{p.label}{p.type === 'dip8' ? ' ' + (p.props.model ?? '') : ''}</text>
+          : <text x={v.at[0]} y={v.at[1] - (v.rot ? 0 : 75)} dx={v.rot ? 90 : 0} textAnchor={v.rot ? 'start' : 'middle'} fontSize={46} fontWeight={700} fill="var(--text)" pointerEvents="none">{p.label}{d.prop && p.type !== 'led' ? ' ' + (p.props[d.prop] ?? '') : ''}</text>}
           {partPins(p).map(q => <g key={q.pin} pointerEvents="none"><circle cx={q.x} cy={q.y} r={30} fill={q.hole ? 'var(--accent)' : 'var(--err)'} stroke="var(--bg)" strokeWidth={6} />
             {res && p.type !== 'ground' && res.pinV[`${p.id}.${q.pin}`] !== undefined && <text x={q.x} y={q.y + 80} textAnchor="middle" fontSize={40} fill="var(--spark)">{fmt(res.pinV[`${p.id}.${q.pin}`], 'V')}</text>}</g>)}
         </g>; })}
     </svg>
     {selPart && sd && <div className="card"><div className="row">
       <div><label>{t.ed_label}</label><input value={selPart.label} onChange={e => patch(selPart.id, p => ({ ...p, label: e.target.value }))} /></div>
-      <button disabled={selPart.type === 'ground'} onClick={() => patch(selPart.id, p => ({ ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, rot: p.views.breadboard!.rot ? 0 : 90 } } }))}>⟳ {t.ed_rotate}</button>
-      <button onClick={del}>🗑 {t.ed_delete}</button></div></div>}
+      <button disabled={selPart.type === 'ground'} onClick={() => patch(selPart.id, p => ({ ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, rot: p.views.breadboard!.rot ? 0 : sd.kind === 'X' ? 180 : 90 } } }))}>⟳ {t.ed_rotate}</button>
+      <button onClick={del}>🗑 {t.ed_delete}</button></div>
+      {icOf(selPart) && <p style={{ margin: '6px 0 0' }}>{icOf(selPart)!.names.map((n, i) => `${i + 1} ${n}`).join(' · ')}</p>}</div>}
     {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
     {msgs && <div className="card" role="status">{msgs.map((m, i) => <p key={i} className={m === t.bb_ok || m === t.bb_wired ? '' : 'warn'} style={{ margin: '2px 0' }}>{m === t.bb_ok || m === t.bb_wired ? '✓ ' : '⚠ '}{m}</p>)}</div>}
     {on && res && <div className="card" role="status">{res.warnings.map((w, i) => <p key={i} className="warn">⚠ {w}</p>)}<p style={{ margin: 0 }}>{Object.entries(res.sol.iElem).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></div>}

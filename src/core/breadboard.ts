@@ -14,10 +14,17 @@ export function holeAt(x: number, y: number): string | null {
 export const strip = (h: string) => { const [c, r] = h.split(':'); return isRail(r) ? 'rail:' + r : `${c}:${'abcde'.includes(r) ? 't' : 'b'}`; };
 const stripHoles = (s: string): string[] => s.startsWith('rail:') ? Array.from({ length: COLS }, (_, c) => `${c}:${s.slice(5)}`) : (() => { const [c, h] = s.split(':'); return ('t' === h ? 'abcde' : 'fghij').split('').map(r => `${c}:${r}`); })();
 
-export const onBreadboard = (p: Part) => !!LIB[p.type] && LIB[p.type].kind !== 'X'; // connecteurs et circuits intégrés : pas encore
+export const onBreadboard = (p: Part) => !!LIB[p.type];
+export const GAP_Y = 800; // milieu de la rainure : un circuit DIP s'y pose à cheval (rangées e et f)
+// Pièces à plusieurs broches : 4 colonnes à partir de « at » (-100 à +200). DIP : 1 à 4 en bas, 5 à 8 en haut ; rot 180 : demi-tour.
+function multiPins(p: Part): [string, number, number][] {
+  const flip = ((((p.views.breadboard?.rot ?? 0) % 360) + 360) % 360) >= 180;
+  return Object.keys(LIB[p.type].pins).map((pin, i) => { let x = (i < 4 ? i : 7 - i) * 100 - 100, y = p.type === 'dip8' ? (i < 4 ? 100 : -100) : 0; if (flip) [x, y] = [100 - x, 0 - y]; return [pin, x, y]; });
+}
 // Jambes d'une pièce sur la plaque : 1re broche à gauche, 2e à droite (rot 90 : verticales).
 export function partPins(p: Part): { pin: string; x: number; y: number; hole: string | null }[] {
   const v = p.views.breadboard, d = LIB[p.type]; if (!v || !onBreadboard(p)) return [];
+  if (d.kind === 'X') return multiPins(p).map(([pin, x, y]) => { const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
   const names = Object.keys(d.pins); const r = (((v.rot ?? 0) % 360) + 360) % 360;
   return names.map((pin, i) => { let [x, y] = names.length === 1 ? [0, 0] : i === 0 ? [-200, 0] : [200, 0]; for (let k = 0; k < r / 90; k++) [x, y] = [-y, x]; const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
 }
@@ -56,7 +63,7 @@ function schNets(c: Circuit): U {
 export function compare(c: Circuit): string[] {
   const out: string[] = []; const bb = bbNets(c); const sch = schNets(c); const lab = (k: string) => { const p = c.parts.find(x => x.id === parseInt(k)); return `${p?.label ?? '?'}.${k.slice(k.indexOf('.') + 1)}`; };
   const placed: string[] = [];
-  for (const p of c.parts) { if (!LIB[p.type]) continue; if (!onBreadboard(p)) { out.push(`${p.label} : pas encore gérée sur la plaque d'essai.`); continue; } if (!p.views.breadboard) { out.push(`${p.label} : non placée sur la plaque.`); continue; }
+  for (const p of c.parts) { if (!LIB[p.type]) continue; if (!p.views.breadboard) { out.push(`${p.label} : non placée sur la plaque.`); continue; }
     for (const q of partPins(p)) if (!q.hole) out.push(`${p.label}.${q.pin} : hors de la plaque.`); else placed.push(keyOf(p.id, q.pin)); }
   const byS = new Map<string, string[]>(), byB = new Map<string, string[]>();
   for (const k of placed) { const s = sch.f(k), b = bb.get(k)!; byS.set(s, [...(byS.get(s) ?? []), k]); byB.set(b, [...(byB.get(b) ?? []), k]); }
@@ -69,15 +76,27 @@ const occupied = (c: Circuit) => { const s = new Set<string>(); for (const p of 
 export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } {
   const warnings: string[] = []; let parts = c.parts.slice();
   const slots: [number, string][] = []; for (const r of ['a', 'f', 'c', 'h']) for (const col of [3, 9, 15, 21, 27]) slots.push([col, r]);
+  const at = (p: Part, x: number, y: number): Part => ({ ...p, views: { ...p.views, breadboard: { at: [x, y] as [number, number], rot: 0 } } });
+  const strips = () => new Set(parts.flatMap(p => p.type === 'ground' ? [] : partPins(p).flatMap(q => q.hole ? [strip(q.hole)] : [])));
   const place = (p: Part): Part => {
     if (!onBreadboard(p) || p.views.breadboard) return p;
-    const set = occupied({ ...c, parts });
+    const set = occupied({ ...c, parts }), taken = strips();
+    const clear = (q: Part) => partPins(q).every(x => x.hole && !set.has(x.hole) && !taken.has(strip(x.hole)));
+    if (LIB[p.type].kind === 'X') {
+      for (const r of p.type === 'dip8' ? [GAP_Y] : [rowY('a'), rowY('j')]) for (let col = 1; col <= COLS - 3; col++) { const q = at(p, col * 100, r); if (clear(q)) return q; }
+      warnings.push(`${p.label} : plus de place sur la plaque.`); return p;
+    }
     if (p.type === 'ground') { for (let col = COLS - 2; col >= 0; col--) if (!set.has(`${col}:T-`)) return { ...p, views: { ...p.views, breadboard: { at: [col * 100, 100] as [number, number], rot: 0 } } }; return p; }
-    const s = slots.find(([col, r]) => ![col - 2, col + 2].some(cc => set.has(`${cc}:${r}`)) && !set.has(`${col}:${r}`));
-    if (!s) { warnings.push(`${p.label} : plus de place sur la plaque.`); return p; }
-    return { ...p, views: { ...p.views, breadboard: { at: [s[0] * 100, rowY(s[1])] as [number, number], rot: 0 } } };
+    // d'abord un emplacement dont les bandes sont libres ; sinon des trous libres, sans toucher aux bandes d'un circuit ou d'un connecteur
+    const multi = new Set(parts.flatMap(q => LIB[q.type]?.kind === 'X' ? partPins(q).flatMap(x => x.hole ? [strip(x.hole)] : []) : []));
+    const free = slots.map(([col, r]) => at(p, col * 100, rowY(r)));
+    const q = free.find(clear) ?? free.find(q => partPins(q).every(x => x.hole && !set.has(x.hole) && !multi.has(strip(x.hole))) && !set.has(holeAt(...q.views.breadboard!.at)!));
+    if (!q) { warnings.push(`${p.label} : plus de place sur la plaque.`); return p; }
+    return q;
   };
-  for (let i = 0; i < parts.length; i++) parts[i] = place(parts[i]);
+  // circuits puis connecteurs d'abord : ce sont eux qui ont le moins d'emplacements possibles
+  const rank = (p: Part) => p.type === 'dip8' ? 0 : LIB[p.type]?.kind === 'X' ? 1 : 2;
+  for (const i of parts.map((_, i) => i).sort((a, b) => rank(parts[a]) - rank(parts[b]))) parts[i] = place(parts[i]);
   return { circuit: { ...c, parts }, warnings };
 }
 export function autoWire(c: Circuit): { circuit: Circuit; warnings: string[] } {

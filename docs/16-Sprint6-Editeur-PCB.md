@@ -81,7 +81,7 @@ Limites : dimensions fixes, pas de connexion pleine au choix ; le comptage des r
 Schéma, circuit imprimé, Gerber, perçage et exports KiCad. Barrette au pas de 2,54 mm percée à **1 mm** (les autres pastilles restent à 0,8 mm) ; DIP-8 à rangées de 7,62 mm ; repère de la broche 1 en sérigraphie. Cette section remplace la limite « pièces à 2 broches ».
 Export `.kicad_sch` : dès qu'un circuit ou un connecteur est présent (ou qu'une pièce a été déplacée après câblage), les liaisons sont écrites en **étiquettes** et non en fils, pour éviter courts-circuits et liaisons perdues.
 Vérifié : `test-multi.ts` ; netlist relue par KiCad 10 identique au schéma ; 32 cartes au DRC KiCad 10 (seule alerte : la liaison non routée ci-dessous) ; cuivre des Gerbers à moins de 0,3 % de celui de KiCad ; essai dans le navigateur.
-Limites : le circuit intégré n'est pas simulé et ces pièces ne vont pas sur la plaque d'essai ; brochage générique 1 à 8 (pas de noms de broches ni d'autres tailles) ; à l'écran, un fil du schéma peut passer par-dessus un boîtier ; le routeur ne défait pas une piste posée (1 liaison non routée sur 32 cartes d'essai, signalée par le DRC).
+Limites : le circuit intégré n'est pas simulé (plaque d'essai : voir [[15-Sprint5-Plaque-et-Accueil-3D]]) ; brochage générique 1 à 8 (pas de noms de broches ni d'autres tailles) ; à l'écran, un fil du schéma peut passer par-dessus un boîtier ; le routeur ne défait pas une piste posée (1 liaison non routée sur 32 cartes d'essai, signalée par le DRC).
 
 ## Contrôles CEM
 Bouton **Vérifier CEM** (`core/cem.ts`, test `scripts/test-cem.ts`), séparé du DRC. Alertes :
