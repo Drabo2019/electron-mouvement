@@ -1,0 +1,56 @@
+// Contrôles CEM indicatifs de la carte (voir vault/Guide-CEM-PCB.md). Séparés du DRC : une alerte n'empêche pas de fabriquer, son absence ne prouve rien.
+import type { Circuit } from './circuit';
+import { LIB, parseValue } from './library';
+import { Pad, boardOf, pads, planeNet, schNet, viasOf } from './pcb';
+
+export const NEAR = 400;     // mils (10 mm) : distance maximale d'un découplage ou d'une protection à sa broche, centre à centre
+export const VIA_NEAR = 150; // mils (3,8 mm) : via de masse attendu près d'un via de signal
+const mm = (mils: number) => (mils * 0.0254).toFixed(1).replace('.', ',');
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+const name = (p: Pad) => `${p.part.label}.${p.pin}`;
+
+export function cemCheck(c: Circuit): string[] {
+  const P = pads(c); if (!P.length) return [];
+  const net = schNet(c), gn = planeNet(c), B = boardOf(c), out: string[] = [];
+  if (!gn) return ['Aucune masse dans le schéma : ajoutez le symbole Masse, les contrôles CEM en dépendent.'];
+  if (!B.plane) out.push('Pas de plan de masse : le courant de retour fait de grandes boucles. Choisissez un plan.');
+
+  const size = new Map<string, number>(); for (const p of P) size.set(net(p.key), (size.get(net(p.key)) ?? 0) + 1);
+  const other = (p: Pad) => P.find(q => q.part === p.part && q !== p)!;
+  // Pièces à 2 broches entre un réseau et la masse, la plus proche de « pin » d'abord.
+  const toGround = (pin: Pad, types: string[]) => P.filter(q => types.includes(q.part.type) && net(q.key) === net(pin.key) && net(other(q).key) === gn).sort((a, b) => dist(a, pin) - dist(b, pin));
+  const isDecoupling = (q: Pad) => { const f = parseValue(q.part.props.capacitance || LIB.capacitor.def); return f >= 10e-9 && f <= 1e-6; };
+  const plus = new Set(P.filter(p => p.part.type === 'battery' && p.pin === '+').map(p => net(p.key)));
+
+  for (const part of c.parts.filter(p => p.type === 'dip8' && p.views.pcb)) {
+    const pins = P.filter(p => p.part === part), sig = pins.filter(p => net(p.key) !== gn && size.get(net(p.key))! > 1);
+    if (!pins.some(p => net(p.key) === gn)) out.push(`${part.label} : aucune broche reliée à la masse.`);
+    const supply = sig.filter(p => plus.has(net(p.key)));
+    if (supply.length) for (const pin of supply) {
+      const cap = toGround(pin, ['capacitor']).find(isDecoupling);
+      if (!cap) out.push(`${name(pin)} (alimentation) : pas de condensateur de découplage (100 nF) vers la masse.`);
+      else if (dist(cap, pin) > NEAR) out.push(`${name(pin)} : découplage ${cap.part.label} à ${mm(dist(cap, pin))} mm, rapprochez-le (${mm(NEAR)} mm au plus).`);
+    } else { // alimentation non identifiable (pas de pile) : on exige au moins un découplage proche d'une broche
+      const near = sig.flatMap(pin => toGround(pin, ['capacitor']).filter(isDecoupling).map(q => dist(q, pin)));
+      if (!near.some(d => d <= NEAR)) out.push(`${part.label} : aucun condensateur de découplage (10 nF à 1 µF) à moins de ${mm(NEAR)} mm d'une broche.`);
+    }
+  }
+
+  for (const part of c.parts.filter(p => p.type === 'connector4' && p.views.pcb)) {
+    const pins = P.filter(p => p.part === part);
+    if (!pins.some(p => net(p.key) === gn)) out.push(`${part.label} : aucune broche de masse sur le connecteur (retour du câble).`);
+    for (const pin of pins) {
+      if (net(pin.key) === gn || size.get(net(pin.key))! < 2) continue;
+      const prot = toGround(pin, ['capacitor', 'diode'])[0];
+      if (!prot) out.push(`${name(pin)} : ni protection ni filtrage vers la masse (diode TVS ou condensateur au connecteur).`);
+      else if (dist(prot, pin) > NEAR) out.push(`${name(pin)} : protection ${prot.part.label} à ${mm(dist(prot, pin))} mm, placez-la contre le connecteur.`);
+    }
+  }
+
+  if (B.plane === 'FB') {
+    const V = viasOf(c), g = V.filter(v => v.gnd);
+    if (!g.length) out.push('Les deux plans de masse ne sont reliés par aucun via : lancez la couture auto.');
+    else for (const v of V) if (!v.gnd && !g.some(q => dist(v, q) <= VIA_NEAR)) out.push(`Via ${v.id} : pas de via de masse à moins de ${mm(VIA_NEAR)} mm (retour du signal qui change de face).`);
+  }
+  return [...new Set(out)];
+}

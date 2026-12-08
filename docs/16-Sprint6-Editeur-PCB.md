@@ -82,3 +82,12 @@ Schéma, circuit imprimé, Gerber, perçage et exports KiCad. Barrette au pas de
 Export `.kicad_sch` : dès qu'un circuit ou un connecteur est présent (ou qu'une pièce a été déplacée après câblage), les liaisons sont écrites en **étiquettes** et non en fils, pour éviter courts-circuits et liaisons perdues.
 Vérifié : `test-multi.ts` ; netlist relue par KiCad 10 identique au schéma ; 32 cartes au DRC KiCad 10 (seule alerte : la liaison non routée ci-dessous) ; cuivre des Gerbers à moins de 0,3 % de celui de KiCad ; essai dans le navigateur.
 Limites : le circuit intégré n'est pas simulé et ces pièces ne vont pas sur la plaque d'essai ; brochage générique 1 à 8 (pas de noms de broches ni d'autres tailles) ; à l'écran, un fil du schéma peut passer par-dessus un boîtier ; le routeur ne défait pas une piste posée (1 liaison non routée sur 32 cartes d'essai, signalée par le DRC).
+
+## Contrôles CEM
+Bouton **Vérifier CEM** (`core/cem.ts`, test `scripts/test-cem.ts`), séparé du DRC. Alertes :
+- pas de masse ou pas de plan de masse ;
+- DIP-8 : découplage (10 nF à 1 µF vers la masse) absent ou à plus de 10 mm ; la broche d'alimentation n'est identifiée que si une pile y est reliée, sinon un découplage près d'une broche quelconque suffit ;
+- connecteur : pas de broche de masse, signal sans condensateur ni diode vers la masse à moins de 10 mm ;
+- plans sur les deux faces : aucun via de masse, ou via de signal sans via de masse à moins de 3,8 mm.
+
+Limites : distances mesurées en ligne droite (pas le long des pistes) ; une diode ordinaire compte comme protection (une TVS n'est pas distinguée) ; ni longueur de piste, ni boucles, ni fentes du plan. Ne prouve pas la conformité.

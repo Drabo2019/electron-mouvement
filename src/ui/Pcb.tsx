@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
 import { FOOT, PAD_D, TRACK_W, VIA_D, VIA_DRILL, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, planeFaces, planeNet, PLANE_EDGE, ratsnest, schNet, stitchVias, THERMAL_GAP, THERMAL_W, tracks, unstitch, viasOf } from '../core/pcb';
+import { cemCheck } from '../core/cem';
 import type { Dict } from '../i18n';
 
 type Pt = [number, number];
@@ -39,6 +40,7 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
   const flip = (id: number) => commit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? { ...p, views: { ...p.views, pcb: { ...p.views.pcb!, flip: !p.views.pcb!.flip } } } : p) });
   const rotate = (id: number) => commit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? { ...p, views: { ...p.views, pcb: { ...p.views.pcb!, rot: (((p.views.pcb!.rot ?? 0) + 90) % 360) } } } : p) });
   const doDrc = () => { const m = drc(circuit); setMsgs(m.length ? m.map(x => ({ ok: false, m: x })) : [{ ok: true, m: t.pcb_ok }]); };
+  const doCem = () => { const m = cemCheck(circuit); setMsgs([...(m.length ? m.map(x => ({ ok: false, m: x })) : [{ ok: true, m: t.pcb_cem_ok }]), { ok: false, m: t.pcb_cem_note }]); };
   const place = () => commit(fitBoard(autoPlace(circuit)));
   const route = () => { const r = autoRoute(circuit); commit(r.circuit, true); setMsgs([{ ok: r.failed === 0, m: `${t.pcb_routed}: ${r.routed} · ${t.pcb_failed}: ${r.failed} · ${t.pcb_vias}: ${r.vias}` }]); };
   const gerber = async () => { const m = await import('../export/gerber'); const z = m.zip(m.gerberFiles(circuit)); save((circuit.title || 'circuit') + '-gerber.zip', z as unknown as BlobPart, 'application/zip'); };
@@ -54,6 +56,7 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
       <button onClick={place} disabled={!unplaced && circuit.board !== undefined}>{t.pcb_place}{unplaced ? ` (${unplaced})` : ''}</button>
       <button onClick={route} disabled={!rats.length}>{t.pcb_route}{rats.length ? ` (${rats.length})` : ''}</button>
       <button onClick={doDrc}>{t.pcb_drc}</button>
+      <button onClick={doCem} disabled={!P.length}>{t.pcb_cem}</button>
       <button disabled={!undo.current.length} onClick={() => { const c = undo.current.pop(); if (c) setCircuit(c); setMsgs(null); }}>↶ {t.ed_undo}</button>
     </div>
     <div className="row">
