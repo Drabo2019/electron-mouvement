@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/build-modules.mjs && node scripts/budget.mjs",
     "preview": "vite preview",
-    "test": "tsx scripts/test.ts && tsx scripts/test-sim.ts && tsx scripts/test-hw.ts && tsx scripts/test-kicad.ts && tsx scripts/test-easyeda.ts && tsx scripts/test-kicad-export.ts && tsx scripts/test-breadboard.ts && tsx scripts/test-pcb.ts && tsx scripts/test-pcb-dense.ts && tsx scripts/test-pcb-mixed.ts && tsx scripts/test-pcb-rotated.ts && tsx scripts/test-pcb-plane.ts && tsx scripts/test-multi.ts && tsx scripts/test-cem.ts && tsx scripts/test-sample555.ts && tsx scripts/test-button.ts"
+    "test": "tsx scripts/test.ts && tsx scripts/test-sim.ts && tsx scripts/test-hw.ts && tsx scripts/test-kicad.ts && tsx scripts/test-easyeda.ts && tsx scripts/test-kicad-export.ts && tsx scripts/test-breadboard.ts && tsx scripts/test-pcb.ts && tsx scripts/test-pcb-dense.ts && tsx scripts/test-pcb-mixed.ts && tsx scripts/test-pcb-rotated.ts && tsx scripts/test-pcb-plane.ts && tsx scripts/test-multi.ts && tsx scripts/test-cem.ts && tsx scripts/test-sample555.ts && tsx scripts/test-button.ts && tsx scripts/test-kicad-pads.ts"
   },
   "dependencies": {
     "react": "^19.3.1",
