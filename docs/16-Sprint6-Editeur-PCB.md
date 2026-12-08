@@ -109,4 +109,8 @@ Cartes : exemple NE555, exemple relais, et relais avec plans sur les deux faces,
 - Masque de soudure : ouverture plus large que celle de KiCad (0,1 mm de marge par côté contre 0), choix normal.
 - Corrigé : le contour du relais en sérigraphie mordait sur la pastille COM.
 - Le lecteur signale « G90 après la fin d'en-tête » dans le fichier de perçage, comme dans celui de KiCad : sans effet.
-- Restent : aucune marque de polarité en sérigraphie (diode, LED, pile) ; aucune carte réellement fabriquée ; l'aperçu du fabricant reste à vérifier avant commande.
+- Restent : aucune carte réellement fabriquée ; l'aperçu du fabricant reste à vérifier avant commande.
+
+## Marques de polarité
+`polarity()` (pcb.ts), à l'écran, dans les Gerber et dans le `.kicad_pcb` : double bande côté cathode de la diode ; « + » côté anode de la LED et côté + de la pile ; « + » sur un condensateur d'au moins 1 µF dont exactement une broche est à la masse (le + est l'autre).
+Limites : le schéma n'a pas de condensateur polarisé : un chimique entre deux points hors masse n'est pas marqué, et un condensateur non polarisé de 1 µF ou plus vers la masse reçoit un « + » sans objet. Test : `test-polarity.ts`.

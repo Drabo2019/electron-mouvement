@@ -54,7 +54,7 @@ La carte de l'exemple mesure 53 × 48 mm, avec un plan de masse dessous.
 2. Poser les vrais composants sur une impression à l'échelle 1:1 : le relais surtout, car il existe d'autres boîtiers.
 3. **Export Gerber** et faire vérifier les fichiers par le fabricant.
 
-**La sérigraphie n'indique pas les polarités.** Carte vue de dessus, comme à l'écran :
+**Polarités.** La sérigraphie marque un « + » près de V1 et de LED1, une double bande côté cathode de D1 et le côté plat de Q1. Carte vue de dessus, comme à l'écran :
 - V1 : + sur la pastille du haut ;
 - D1 : bande vers le bas ;
 - LED1 : anode à gauche ;

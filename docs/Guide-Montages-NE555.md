@@ -78,7 +78,7 @@ La carte de l'exemple mesure 53 × 41 mm, avec des pistes sur les deux faces et 
 2. Imprimer ou ouvrir le `.kicad_pcb` et poser les vrais composants dessus : pas des pattes, taille des boîtiers. Un chimique de 10 µF a souvent un pas de 2 à 2,5 mm pour des pastilles à 5,08 mm : écarter ses pattes.
 3. Commander chez un fabricant (**Export Gerber**). Faites-lui vérifier les fichiers. La gravure maison est difficile ici : deux faces, trous non métallisés.
 
-**La sérigraphie n'indique pas les polarités.** Sur la carte de l'exemple, vue de dessus : + de la pile en haut du bornier V1 ; + de C1 à gauche ; anode de LED1 à gauche.
+**Polarités.** La sérigraphie marque un « + » près de V1, de C1 et de LED1. Sur la carte de l'exemple, vue de dessus : + de la pile en haut du bornier V1 ; + de C1 à gauche ; anode de LED1 à gauche.
 
 ### Soudure
 - Ordre : résistances, support DIP-8, condensateurs céramiques, chimique, LED, bornier.

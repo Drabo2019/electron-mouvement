@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { FOOT, TRACK_W, VIA_D, VIA_DRILL, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, planeFaces, planeNet, PLANE_EDGE, ratsnest, schNet, stitchVias, THERMAL_GAP, THERMAL_W, tracks, unstitch, viasOf } from '../core/pcb';
+import { FOOT, TRACK_W, VIA_D, VIA_DRILL, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, planeFaces, planeNet, polarity, PLANE_EDGE, ratsnest, schNet, stitchVias, THERMAL_GAP, THERMAL_W, tracks, unstitch, viasOf } from '../core/pcb';
 import { cemCheck } from '../core/cem';
 import type { Dict } from '../i18n';
 
@@ -80,6 +80,7 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
         return <g key={p.id} transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0})`} onPointerDown={e => down(e, p)} style={{ cursor: mode === 'move' ? 'grab' : 'crosshair' }}>
           {f.body.kind === 'rect' ? <rect x={-f.body.w / 2} y={-f.body.h / 2} width={f.body.w} height={f.body.h} fill="#ffffff10" stroke={s ? '#fff' : v.flip ? '#6fb3ff' : '#e8f0ff'} strokeWidth={8} strokeDasharray={v.flip ? '24 14' : undefined} /> : <circle r={f.body.r} fill="#ffffff10" stroke={s ? '#fff' : v.flip ? '#6fb3ff' : '#e8f0ff'} strokeWidth={8} strokeDasharray={v.flip ? '24 14' : undefined} />}
           {f.mark && <polyline points={f.mark.map(([a, b]) => [v.flip ? -a : a, b]).join(' ')} fill="none" stroke={s ? '#fff' : v.flip ? '#6fb3ff' : '#e8f0ff'} strokeWidth={8} />}
+          {polarity(circuit, p).map((m, i) => <polyline key={i} points={m.map(([a, b]) => [v.flip ? -a : a, b]).join(' ')} fill="none" stroke={s ? '#fff' : v.flip ? '#6fb3ff' : '#e8f0ff'} strokeWidth={8} />)}
           <g transform={`rotate(${-(v.rot ?? 0)})`}><text y={-(f.body.kind === 'rect' ? f.body.h / 2 : f.body.r) - 25} textAnchor="middle" fontSize={56} fontWeight={700} fill="#e8f0ff" pointerEvents="none">{p.label}</text></g></g>; })}
       {viasOf(circuit).map(v => <g key={v.id} onPointerDown={e => { if (mode !== 'move') return; e.stopPropagation(); setSel({ k: 'via', id: v.id }); }}><circle cx={v.x} cy={v.y} r={VIA_D / 2} fill={sel?.k === 'via' && sel.id === v.id ? '#fff' : '#d4a72c'} stroke={v.gnd && B.plane ? col(B.plane) : '#8a6a10'} strokeWidth={v.gnd && B.plane ? 8 : 3} /><circle cx={v.x} cy={v.y} r={VIA_DRILL / 2} fill="#0e3b2f" /></g>)}
       {gndPads.map(q => { const O = q.d / 2 + THERMAL_GAP; return <g key={'th' + q.key} pointerEvents="none"><circle cx={q.x} cy={q.y} r={O} fill="#0e3b2f" /><path d={`M${q.x - O} ${q.y}H${q.x + O}M${q.x} ${q.y - O}V${q.y + O}`} stroke={col(B.plane![0])} strokeWidth={THERMAL_W} /></g>; })}

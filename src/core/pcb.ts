@@ -1,6 +1,6 @@
 // Circuit imprimé : empreintes à trous traversants, réseaux, chevelu, placement, routage auto (A*), DRC. Unités : mils, y vers le bas.
 import type { Circuit, Part, Wire } from './circuit';
-import { LIB, canonPin, npnOf } from './library';
+import { LIB, canonPin, npnOf, parseValue } from './library';
 
 export const PAD_D = 60, DRILL = 32, CLEAR = 8, TRACK_W = 16, GRID = 25, VIA_D = 32, VIA_DRILL = 16, VIA_COST = 10;
 export interface Via { id: number; x: number; y: number; gnd?: boolean; stitch?: boolean } // gnd : via de masse, relié au plan ; stitch : posé par la couture auto
@@ -42,6 +42,19 @@ export function pads(c: Circuit): Pad[] {
   const out: Pad[] = [];
   for (const p of c.parts) { const v = p.views.pcb, f = footOf(p); if (!v || !f) continue; for (const [pin, o] of Object.entries(f.pads)) { const [dx, dy] = rot(v.flip ? [-o[0], o[1]] : o, v.rot ?? 0); out.push({ key: `${p.id}.${pin}`, part: p, pin: pin.replace(/b$/, ''), x: v.at[0] + dx, y: v.at[1] + dy, d: f.d ?? PAD_D, drill: f.drill ?? DRILL }); } }
   return out;
+}
+// Marques de polarité en sérigraphie (traits en repère de l'empreinte, avant retournement et rotation) :
+// bande côté cathode de la diode ; « + » côté anode de la LED, côté + de la pile et des condensateurs d'au moins 1 µF.
+// Un condensateur n'a pas de sens dans le schéma : le + n'est marqué que si exactement une de ses broches est à la masse.
+export function polarity(c: Circuit, p: Part): Pt[][] {
+  const plus = (x: number, y: number): Pt[][] => [[[x - 15, y], [x + 15, y]], [[x, y - 15], [x, y + 15]]];
+  if (p.type === 'diode') return [[[105, -45], [105, 45]], [[120, -45], [120, 45]]];
+  if (p.type === 'led') return plus(-50, -70);
+  if (p.type === 'battery') return plus(-100, -58);
+  if (p.type !== 'capacitor' || parseValue(p.props.capacitance || LIB.capacitor.def) < 0.99e-6) return [];
+  const gn = planeNet(c); if (!gn) return [];
+  const net = schNet(c), [a, b] = ['1', '2'].map(pin => net(`${p.id}.${pin}`) === gn);
+  return a === b ? [] : plus(a ? 100 : -100, -60);
 }
 export const tracks = (c: Circuit) => c.wires.filter(w => w.view === 'pcb' && w.points.length >= 2);
 class U { p = new Map<string, string>(); f(a: string): string { if (!this.p.has(a)) this.p.set(a, a); let r = a; while (this.p.get(r) !== r) r = this.p.get(r)!; this.p.set(a, r); return r; } u(a: string, b: string) { this.p.set(this.f(a), this.f(b)); } }

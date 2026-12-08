@@ -1,6 +1,6 @@
 // Export de fabrication : Gerber RS-274X (cuivre, masque, contour, sérigraphie) + perçage Excellon, dans une archive ZIP. Unités : mm.
 import type { Circuit } from '../core/circuit';
-import { CLEAR, DRILL, FOOT, PLANE_EDGE, THERMAL_GAP, THERMAL_W, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, pads, planeFaces, planeGroups, planeNet, schNet, tracks, viasOf } from '../core/pcb';
+import { CLEAR, DRILL, FOOT, PLANE_EDGE, THERMAL_GAP, THERMAL_W, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, pads, planeFaces, polarity, planeGroups, planeNet, schNet, tracks, viasOf } from '../core/pcb';
 
 const MM = 0.0254; const mm = (v: number) => v * MM;
 const gx = (v: number) => String(Math.round(mm(v) * 1e6)).replace(/^-/, '-');
@@ -78,6 +78,7 @@ export function gerberFiles(c: Circuit): { name: string; text: string }[] {
     const SG = v.flip ? SB : S;
     if (f.body.kind === 'rect') { const w = f.body.w / 2, h = f.body.h / 2; SG.g.line([[-w, -h], [w, -h], [w, h], [-w, h], [-w, -h]].map(q => rotp(q as Pt)), 8); } else SG.g.line(circle(f.body.r).map(q => rotp(q)), 8);
     if (f.mark) SG.g.line(f.mark.map(([a, b]) => rotp([v.flip ? -a : a, b])), 8);
+    for (const m of polarity(c, p)) SG.g.line(m.map(([a, b]) => rotp([v.flip ? -a : a, b])), 8);
     const lb = LB.get(p.id)!; strokeText(SG.g, p.label, lb.x, lb.y, 50, !!v.flip); }
   const files = [F, Bk, MF, MB, E, S, ...(c.parts.some(p => p.views.pcb?.flip && FOOT[p.type]) ? [SB] : [])].map(x => ({ name: x.name, text: x.g.text() }));
   // perçage Excellon (mm) : T1 pastilles courantes, T2 vias, puis les autres diamètres de pastille
