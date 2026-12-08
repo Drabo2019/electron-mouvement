@@ -102,6 +102,7 @@ export default {
   pcb_failed: "Échecs",
   pcb_gerber: "Export Gerber (.zip)",
   pcb_kpcb: "Export KiCad PCB",
+  pcb_mains: "Relais : contacts en très basse tension uniquement (24 V au plus). Cette carte et cette plaque n'ont pas l'isolement requis pour le secteur (230 V).",
   pcb_note: "Pastilles traversantes 1,5 mm / perçage 0,8 mm, piste 0,4 mm, isolement 0,2 mm. Connecteurs : perçage 1 mm. Vias 0,8 mm / perçage 0,4 mm. Les fichiers Gerber sont à faire vérifier par votre fabricant avant commande.",
   pcb_via: "Via + changer de couche",
   pcb_gvia: "Via de masse",

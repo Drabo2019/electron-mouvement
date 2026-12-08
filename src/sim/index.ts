@@ -21,6 +21,11 @@ export function live(c: Circuit): ((steps: number, pressed?: ReadonlySet<number>
 function result(c: Circuit, nl: Netlist, sol: Solution, base: string[]): SimResult {
   const warnings = [...base];
   for (const p of c.parts) if (p.type === 'led' && (sol.iElem[p.label] ?? 0) > LED_MAX) warnings.push(`${p.label} : ${(sol.iElem[p.label] * 1000).toFixed(0)} mA, la LED serait détruite (max ~30 mA). Ajoutez une résistance.`);
+  for (const k of nl.relays) {
+    const u = Math.abs(sol.v[k.a1] - sol.v[k.a2]);
+    if (u > 0.5 && u < 0.75 * k.volts) warnings.push(`${k.label} : ${u.toFixed(1)} V sur la bobine ${k.volts} V, collage non garanti.`);
+    if (u > 1.3 * k.volts) warnings.push(`${k.label} : ${u.toFixed(1)} V sur une bobine ${k.volts} V, elle va chauffer.`);
+  }
   for (const q of nl.bjts) {
     if (sol.iBase[q.label] > BASE_MAX) warnings.push(`${q.label} : ${(sol.iBase[q.label] * 1000).toFixed(0)} mA dans la base, le transistor serait détruit. Ajoutez une résistance de base.`);
     if (sol.iElem[q.label] > q.icMax) warnings.push(`${q.label} : ${(sol.iElem[q.label] * 1000).toFixed(0)} mA au collecteur, au-delà des ${q.icMax * 1000} mA admis.`);

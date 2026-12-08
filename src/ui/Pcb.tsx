@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { FOOT, PAD_D, TRACK_W, VIA_D, VIA_DRILL, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, planeFaces, planeNet, PLANE_EDGE, ratsnest, schNet, stitchVias, THERMAL_GAP, THERMAL_W, tracks, unstitch, viasOf } from '../core/pcb';
+import { FOOT, TRACK_W, VIA_D, VIA_DRILL, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, planeFaces, planeNet, PLANE_EDGE, ratsnest, schNet, stitchVias, THERMAL_GAP, THERMAL_W, tracks, unstitch, viasOf } from '../core/pcb';
 import { cemCheck } from '../core/cem';
 import type { Dict } from '../i18n';
 
@@ -23,7 +23,7 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
     if (draft.length >= 2) wires.push({ id: id++, view: 'pcb', points: draft, layer, width: TRACK_W });
     commit({ ...circuit, nextId: id + 1, wires, vias: [...viasOf(circuit), { id, x: p[0], y: p[1] }] }); setLayer(layer === 'F' ? 'B' : 'F'); setDraft([p]);
   };
-  const addGndVia = ([x, y]: Pt) => { if (viasOf(circuit).some(v => Math.hypot(v.x - x, v.y - y) < VIA_D) || P.some(q => Math.hypot(q.x - x, q.y - y) < (PAD_D + VIA_D) / 2)) return; commit({ ...circuit, nextId: circuit.nextId + 1, vias: [...viasOf(circuit), { id: circuit.nextId, x, y, gnd: true }] }); };
+  const addGndVia = ([x, y]: Pt) => { if (viasOf(circuit).some(v => Math.hypot(v.x - x, v.y - y) < VIA_D) || P.some(q => Math.hypot(q.x - x, q.y - y) < (q.d + VIA_D) / 2)) return; commit({ ...circuit, nextId: circuit.nextId + 1, vias: [...viasOf(circuit), { id: circuit.nextId, x, y, gnd: true }] }); };
   const canGndVia = !!B.plane && !!planeNet(circuit);
   const canStitch = B.plane === 'FB' && !!planeNet(circuit) && P.length > 0;
   const stitch = () => { const r = stitchVias(circuit); commit(r.circuit, true); setMsgs([{ ok: r.added > 0, m: `${t.pcb_stitched}: ${r.added}` }]); };
@@ -82,14 +82,15 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
           {f.mark && <polyline points={f.mark.map(([a, b]) => [v.flip ? -a : a, b]).join(' ')} fill="none" stroke={s ? '#fff' : v.flip ? '#6fb3ff' : '#e8f0ff'} strokeWidth={8} />}
           <g transform={`rotate(${-(v.rot ?? 0)})`}><text y={-(f.body.kind === 'rect' ? f.body.h / 2 : f.body.r) - 25} textAnchor="middle" fontSize={56} fontWeight={700} fill="#e8f0ff" pointerEvents="none">{p.label}</text></g></g>; })}
       {viasOf(circuit).map(v => <g key={v.id} onPointerDown={e => { if (mode !== 'move') return; e.stopPropagation(); setSel({ k: 'via', id: v.id }); }}><circle cx={v.x} cy={v.y} r={VIA_D / 2} fill={sel?.k === 'via' && sel.id === v.id ? '#fff' : '#d4a72c'} stroke={v.gnd && B.plane ? col(B.plane) : '#8a6a10'} strokeWidth={v.gnd && B.plane ? 8 : 3} /><circle cx={v.x} cy={v.y} r={VIA_DRILL / 2} fill="#0e3b2f" /></g>)}
-      {gndPads.map(q => { const O = PAD_D / 2 + THERMAL_GAP; return <g key={'th' + q.key} pointerEvents="none"><circle cx={q.x} cy={q.y} r={O} fill="#0e3b2f" /><path d={`M${q.x - O} ${q.y}H${q.x + O}M${q.x} ${q.y - O}V${q.y + O}`} stroke={col(B.plane![0])} strokeWidth={THERMAL_W} /></g>; })}
-      {P.map(q => <g key={q.key} pointerEvents="none"><circle cx={q.x} cy={q.y} r={PAD_D / 2} fill="#d4a72c" /><circle cx={q.x} cy={q.y} r={q.drill / 2} fill="#0e3b2f" /></g>)}
+      {gndPads.map(q => { const O = q.d / 2 + THERMAL_GAP; return <g key={'th' + q.key} pointerEvents="none"><circle cx={q.x} cy={q.y} r={O} fill="#0e3b2f" /><path d={`M${q.x - O} ${q.y}H${q.x + O}M${q.x} ${q.y - O}V${q.y + O}`} stroke={col(B.plane![0])} strokeWidth={THERMAL_W} /></g>; })}
+      {P.map(q => <g key={q.key} pointerEvents="none"><circle cx={q.x} cy={q.y} r={q.d / 2} fill="#d4a72c" /><circle cx={q.x} cy={q.y} r={q.drill / 2} fill="#0e3b2f" /></g>)}
       {rats.map((r, i) => <line key={i} x1={r.a.x} y1={r.a.y} x2={r.b.x} y2={r.b.y} stroke="#ffe27a" strokeWidth={6} strokeDasharray="14 12" pointerEvents="none" />)}
     </svg>
     {selPart && <div className="card"><div className="row"><strong>{selPart.label}</strong><button onClick={() => rotate(selPart.id)}>⟳ {t.ed_rotate}</button><button aria-pressed={!!selPart.views.pcb?.flip} onClick={() => flip(selPart.id)}>⇋ {t.pcb_flip}</button><button onClick={del}>🗑 {t.ed_delete}</button></div></div>}
     {(sel?.k === 'wire' || sel?.k === 'via') && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
     {msgs && <div className="card" role="status">{msgs.map((x, i) => <p key={i} className={x.ok ? '' : 'warn'} style={{ margin: '2px 0' }}>{x.ok ? '✓ ' : '⚠ '}{x.m}</p>)}</div>}
     <div className="row"><button onClick={gerber} disabled={!P.length}>{t.pcb_gerber}</button><button onClick={kpcb} disabled={!P.length}>{t.pcb_kpcb}</button></div>
+    {circuit.parts.some(p => p.type === 'relay') && <p className="warn" style={{ margin: '4px 0' }}>⚠ {t.pcb_mains}</p>}
     <p style={{ color: 'var(--muted)', margin: '4px 0' }}>{t.pcb_note}</p>
   </>;
 }

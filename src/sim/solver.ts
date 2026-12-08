@@ -1,5 +1,5 @@
 // Solveur MNA (analyse nodale modifiée) : point de fonctionnement DC (Newton pour diodes/LED) et transitoire (Euler arrière).
-import type { Element, Netlist, Timer } from './netlist';
+import type { Element, Netlist, Relay, Timer } from './netlist';
 
 const VT = 0.02585, GMIN = 1e-12;
 // NPN : modèle d'Ebers-Moll (forme « transport »), mêmes paramètres pour tous les modèles proposés.
@@ -83,23 +83,28 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
 // NE555 simplifié : bascule commandée par TRIG (< 1/3), THR (> 2/3) et RESET ; sortie et décharge remplacées par des résistances.
 const latch = (t: Timer, v: number[], q: boolean) => t.reset !== null && v[t.reset] - v[t.gnd] < 0.7 ? false : v[t.trig] < v[t.tn] ? true : v[t.thr] > v[t.ctrl] ? false : q;
 const NONE: ReadonlySet<number> = new Set();
-// Ajoute ce qui dépend de l'état : sorties des NE555 et boutons enfoncés (identifiants de pièces).
+// Relais : colle à 75 % de la tension nominale de la bobine, retombe sous 10 % (limites de la fiche technique).
+const pulled = (k: Relay, v: number[], on: boolean) => Math.abs(v[k.a1] - v[k.a2]) >= (on ? 0.1 : 0.75) * k.volts;
+// États : une case par NE555 puis une par relais.
+const states = (nl: Netlist, v: number[], q: boolean[]) => [...nl.timers.map((t, i) => latch(t, v, q[i])), ...nl.relays.map((k, i) => pulled(k, v, q[nl.timers.length + i]))];
+const rest = (nl: Netlist) => [...nl.timers, ...nl.relays].map(() => false);
+// Ajoute ce qui dépend de l'état : sorties des NE555, contacts des relais et boutons enfoncés (identifiants de pièces).
 function withState(nl: Netlist, q: boolean[], pressed: ReadonlySet<number>): Netlist {
   const R = (label: string, a: number, b: number, value: number): Element => ({ kind: 'R', label, partId: 0, a, b, value, hidden: true });
-  return { ...nl, elements: [...nl.elements, ...nl.switches.filter(s => pressed.has(s.partId)).map(s => R('s', s.a, s.b, 0.05)), ...nl.timers.flatMap((t, i) => q[i] ? [R('h', t.vcc, t.out, 100)] : [R('l', t.out, t.gnd, 10), R('d', t.dis, t.gnd, 10)])] };
+  return { ...nl, elements: [...nl.elements, ...nl.switches.filter(s => pressed.has(s.partId)).map(s => R('s', s.a, s.b, 0.05)), ...nl.timers.flatMap((t, i) => q[i] ? [R('h', t.vcc, t.out, 100)] : [R('l', t.out, t.gnd, 10), R('d', t.dis, t.gnd, 10)]), ...nl.relays.map((k, i) => R('k', k.com, q[nl.timers.length + i] ? k.no : k.nc, 0.1))] };
 }
 // Continu : les bascules sont itérées jusqu'à stabilité ; un oscillateur n'en a pas.
 export function solveDC(nl: Netlist, pressed = NONE): Solution & { unstable?: boolean } {
-  const zero = new Array(nl.nodes).fill(0); let q = nl.timers.map(() => false);
+  const zero = new Array(nl.nodes).fill(0); let q = rest(nl);
   for (let i = 0; ; i++) {
-    const s = solveStep(withState(nl, q, pressed), null, zero, zero); const next = nl.timers.map((t, k) => latch(t, s.v, q[k]));
+    const s = solveStep(withState(nl, q, pressed), null, zero, zero); const next = states(nl, s.v, q);
     if (next.every((x, k) => x === q[k])) return s; if (i === 6) return { ...s, unstable: true }; q = next;
   }
 }
 // Transitoire pas à pas (condensateurs déchargés au départ).
 export function stepper(nl: Netlist, h: number) {
-  let prev: number[] = new Array(nl.nodes).fill(0), q = nl.timers.map(() => false);
-  return (pressed = NONE) => { const s = solveStep(withState(nl, q, pressed), h, prev, prev); prev = s.v; q = nl.timers.map((t, k) => latch(t, s.v, q[k])); return { sol: s, q }; };
+  let prev: number[] = new Array(nl.nodes).fill(0), q = rest(nl);
+  return (pressed = NONE) => { const s = solveStep(withState(nl, q, pressed), h, prev, prev); prev = s.v; q = states(nl, s.v, q); return { sol: s, q }; };
 }
 
 export function solveTransient(nl: Netlist, tstop: number, steps = 400): { t: number[]; v: number[][] } {

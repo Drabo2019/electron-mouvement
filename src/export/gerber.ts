@@ -1,6 +1,6 @@
 // Export de fabrication : Gerber RS-274X (cuivre, masque, contour, sérigraphie) + perçage Excellon, dans une archive ZIP. Unités : mm.
 import type { Circuit } from '../core/circuit';
-import { CLEAR, DRILL, FOOT, PAD_D, PLANE_EDGE, THERMAL_GAP, THERMAL_W, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, pads, planeFaces, planeGroups, planeNet, schNet, tracks, viasOf } from '../core/pcb';
+import { CLEAR, DRILL, FOOT, PLANE_EDGE, THERMAL_GAP, THERMAL_W, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, pads, planeFaces, planeGroups, planeNet, schNet, tracks, viasOf } from '../core/pcb';
 
 const MM = 0.0254; const mm = (v: number) => v * MM;
 const gx = (v: number) => String(Math.round(mm(v) * 1e6)).replace(/^-/, '-');
@@ -41,7 +41,7 @@ export function labelPlacements(c: Circuit, naive = false): Label[] {
     const cands: [number, number][] = [[x, y - hh - 45], [x, y + hh + 45], [x + hw + w / 2 + 25, y], [x - hw - w / 2 - 25, y]];
     const score = ([cx, cy]: [number, number]) => { const r = { x0: cx - w / 2, y0: cy - H / 2, x1: cx + w / 2, y1: cy + H / 2 }; let s = 0, h = 0;
       if (r.x0 < 0 || r.y0 < 0 || r.x1 > B.w || r.y1 > B.h) s += 1000;
-      for (const q of P) { const nx = Math.max(r.x0, Math.min(q.x, r.x1)), ny = Math.max(r.y0, Math.min(q.y, r.y1)); if (Math.hypot(nx - q.x, ny - q.y) < PAD_D / 2 + 6) { s += 10; h++; } }
+      for (const q of P) { const nx = Math.max(r.x0, Math.min(q.x, r.x1)), ny = Math.max(r.y0, Math.min(q.y, r.y1)); if (Math.hypot(nx - q.x, ny - q.y) < q.d / 2 + 6) { s += 10; h++; } }
       for (const o of placed) if (!!o.flip === !!v.flip && hit(r, o)) { s += 10; h++; }
       for (const b of bodies) if (b.id !== p.id && hit(r, b)) s += 3;
       return { s, h, r }; };
@@ -55,20 +55,20 @@ export function gerberFiles(c: Circuit): { name: string; text: string }[] {
   const mk = (suffix: string, fun: string) => ({ g: new G(H, c.title, base + suffix, fun), name: `${base}-${suffix}` });
   const F = mk('F_Cu.gtl', 'Copper,L1,Top'), Bk = mk('B_Cu.gbl', 'Copper,L2,Bot'), MF = mk('F_Mask.gts', 'Soldermask,Top'), MB = mk('B_Mask.gbs', 'Soldermask,Bot'), E = mk('Edge_Cuts.gm1', 'Profile,NP'), S = mk('F_Silkscreen.gto', 'Legend,Top'), SB = mk('B_Silkscreen.gbo', 'Legend,Bot');
   if (B.plane && planeNet(c)) { // plan de masse : aplat, freins thermiques, dégagement autour du cuivre d'un autre réseau, puis cuivre redessiné par-dessus
-    const net = schNet(c), gp = P.filter(p => net(p.key) === planeNet(c)), O = PAD_D / 2 + THERMAL_GAP, lim = (v: number, max: number) => Math.max(PLANE_EDGE + THERMAL_W / 2, Math.min(max - PLANE_EDGE - THERMAL_W / 2, v));
+    const net = schNet(c), gp = P.filter(p => net(p.key) === planeNet(c)), O = (p: { d: number }) => p.d / 2 + THERMAL_GAP, lim = (v: number, max: number) => Math.max(PLANE_EDGE + THERMAL_W / 2, Math.min(max - PLANE_EDGE - THERMAL_W / 2, v));
     const { comp } = copper(c), pl = comp('plane'), e = PLANE_EDGE, { dead } = planeGroups(c);
     for (const face of planeFaces(B)) { const PL = face === 'B' ? Bk : F;
     PL.g.region([[e, e], [B.w - e, e], [B.w - e, B.h - e], [e, B.h - e], [e, e]]); PL.g.polar(true);
-    for (const p of gp) PL.g.flash([p.x, p.y], 2 * O); // fente autour des pastilles de masse…
+    for (const p of gp) PL.g.flash([p.x, p.y], 2 * O(p)); // fente autour des pastilles de masse…
     PL.g.polar(false);
-    for (const p of gp) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) PL.g.line([[p.x, p.y], [lim(p.x + dx * O, B.w), lim(p.y + dy * O, B.h)]], THERMAL_W); // …puis les 4 rayons, rognés par les dégagements qui suivent
+    for (const p of gp) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) PL.g.line([[p.x, p.y], [lim(p.x + dx * O(p), B.w), lim(p.y + dy * O(p), B.h)]], THERMAL_W); // …puis les 4 rayons, rognés par les dégagements qui suivent
     PL.g.polar(true);
-    for (const p of P) if (comp(p.key) !== pl) PL.g.flash([p.x, p.y], PAD_D + 2 * CLEAR);
+    for (const p of P) if (comp(p.key) !== pl) PL.g.flash([p.x, p.y], p.d + 2 * CLEAR);
     for (const v of V) if (comp(`v${v.id}`) !== pl) PL.g.flash([v.x, v.y], VIA_D + 2 * CLEAR);
     for (const w of T) if ((w.layer ?? 'F') === face && comp(`t${w.id}`) !== pl) PL.g.line(w.points, (w.width ?? TRACK_W) + 2 * CLEAR);
     for (const d of dead) if (d.face === face) PL.g.line([[d.x0, d.y], [d.x1, d.y]], 20); // cuivre flottant retiré
     PL.g.polar(false); } }
-  for (const p of P) { F.g.flash([p.x, p.y], PAD_D); Bk.g.flash([p.x, p.y], PAD_D); MF.g.flash([p.x, p.y], PAD_D + MASK_EXP); MB.g.flash([p.x, p.y], PAD_D + MASK_EXP); }
+  for (const p of P) { F.g.flash([p.x, p.y], p.d); Bk.g.flash([p.x, p.y], p.d); MF.g.flash([p.x, p.y], p.d + MASK_EXP); MB.g.flash([p.x, p.y], p.d + MASK_EXP); }
   for (const v of viasOf(c)) { F.g.flash([v.x, v.y], VIA_D); Bk.g.flash([v.x, v.y], VIA_D); }
   for (const w of T) (w.layer === 'B' ? Bk : F).g.line(w.points, w.width ?? TRACK_W);
   E.g.line([[0, 0], [B.w, 0], [B.w, B.h], [0, B.h], [0, 0]], 4);

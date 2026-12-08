@@ -20,6 +20,8 @@ export const GAP_Y = 800; // milieu de la rainure : un circuit DIP s'y pose à c
 function multiPins(p: Part): [string, number, number][] {
   // poussoir à cheval sur la rainure : les deux broches d'une même colonne sont reliées dans le boîtier
   if (p.type === 'button') return [['1', 0, -100], ['1', 0, 100], ['2', 200, -100], ['2', 200, 100]];
+  // relais : ses pattes ne sont pas au pas de la plaque, on le raccorde par 5 fils sur des colonnes voisines
+  if (p.type === 'relay') return Object.keys(LIB.relay.pins).map((pin, i) => [pin, (i - 2) * 100, 0]);
   const flip = ((((p.views.breadboard?.rot ?? 0) % 360) + 360) % 360) >= 180;
   // transistor : 3 colonnes voisines, dans l'ordre des pattes du modèle
   if (p.type === 'npn') return [...npnOf(p).order].map((pin, i) => [pin, (flip ? 1 - i : i - 1) * 100, 0]);
@@ -28,7 +30,7 @@ function multiPins(p: Part): [string, number, number][] {
 // Jambes d'une pièce sur la plaque : 1re broche à gauche, 2e à droite (rot 90 : verticales).
 export function partPins(p: Part): { pin: string; x: number; y: number; hole: string | null }[] {
   const v = p.views.breadboard, d = LIB[p.type]; if (!v || !onBreadboard(p)) return [];
-  if (d.kind === 'X' || d.kind === 'S' || d.kind === 'Q') return multiPins(p).map(([pin, x, y]) => { const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
+  if (d.kind === 'X' || d.kind === 'S' || d.kind === 'Q' || d.kind === 'K') return multiPins(p).map(([pin, x, y]) => { const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
   const names = Object.keys(d.pins); const r = (((v.rot ?? 0) % 360) + 360) % 360;
   return names.map((pin, i) => { let [x, y] = names.length === 1 ? [0, 0] : i === 0 ? [-200, 0] : [200, 0]; for (let k = 0; k < r / 90; k++) [x, y] = [-y, x]; const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
 }
@@ -89,20 +91,20 @@ export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } 
     if (!onBreadboard(p) || p.views.breadboard) return p;
     const set = occupied({ ...c, parts }), taken = strips();
     const clear = (q: Part) => partPins(q).every(x => x.hole && !set.has(x.hole) && !taken.has(strip(x.hole)));
-    if (LIB[p.type].kind === 'X' || LIB[p.type].kind === 'S' || LIB[p.type].kind === 'Q') {
+    if (LIB[p.type].kind === 'X' || LIB[p.type].kind === 'S' || LIB[p.type].kind === 'Q' || LIB[p.type].kind === 'K') {
       for (const r of p.type === 'dip8' || p.type === 'button' ? [GAP_Y] : [rowY('a'), rowY('j')]) for (let col = 1; col <= COLS - 3; col++) { const q = at(p, col * 100, r); if (clear(q)) return q; }
       warnings.push(`${p.label} : plus de place sur la plaque.`); return p;
     }
     if (p.type === 'ground') { for (let col = COLS - 2; col >= 0; col--) if (!set.has(`${col}:T-`)) return { ...p, views: { ...p.views, breadboard: { at: [col * 100, 100] as [number, number], rot: 0 } } }; return p; }
     // d'abord un emplacement dont les bandes sont libres ; sinon des trous libres, sans toucher aux bandes d'un circuit ou d'un connecteur
-    const multi = new Set(parts.flatMap(q => LIB[q.type]?.kind === 'X' || LIB[q.type]?.kind === 'S' || LIB[q.type]?.kind === 'Q' ? partPins(q).flatMap(x => x.hole ? [strip(x.hole)] : []) : []));
+    const multi = new Set(parts.flatMap(q => LIB[q.type]?.kind === 'X' || LIB[q.type]?.kind === 'S' || LIB[q.type]?.kind === 'Q' || LIB[q.type]?.kind === 'K' ? partPins(q).flatMap(x => x.hole ? [strip(x.hole)] : []) : []));
     const free = slots.map(([col, r]) => at(p, col * 100, rowY(r)));
     const q = free.find(clear) ?? free.find(q => partPins(q).every(x => x.hole && !set.has(x.hole) && !multi.has(strip(x.hole))) && !set.has(holeAt(...q.views.breadboard!.at)!));
     if (!q) { warnings.push(`${p.label} : plus de place sur la plaque.`); return p; }
     return q;
   };
   // circuits puis connecteurs d'abord : ce sont eux qui ont le moins d'emplacements possibles
-  const rank = (p: Part) => p.type === 'dip8' ? 0 : LIB[p.type]?.kind === 'X' || p.type === 'button' || p.type === 'npn' ? 1 : 2;
+  const rank = (p: Part) => p.type === 'dip8' ? 0 : LIB[p.type]?.kind === 'X' || p.type === 'button' || p.type === 'npn' || p.type === 'relay' ? 1 : 2;
   for (const i of parts.map((_, i) => i).sort((a, b) => rank(parts[a]) - rank(parts[b]))) parts[i] = place(parts[i]);
   return { circuit: { ...c, parts }, warnings };
 }

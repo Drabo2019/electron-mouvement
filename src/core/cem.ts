@@ -53,6 +53,32 @@ export function cemCheck(c: Circuit): string[] {
     }
   }
 
+  // Charges inductives (moteur, bobine de relais) : diode de roue libre, et condensateur sur le moteur.
+  for (const part of c.parts.filter(p => (p.type === 'motor' || p.type === 'relay') && p.views.pcb)) {
+    const [a, b] = (part.type === 'motor' ? ['1', '2'] : ['A1', 'A2']).map(n => P.find(p => p.part === part && p.pin === n)!);
+    const na = net(a.key), nb = net(b.key); if (na === nb || size.get(na)! < 2 || size.get(nb)! < 2) continue;
+    // pièces posées entre les deux bornes : [pièce, pastille côté a, pastille côté b]
+    const across = (type: string) => c.parts.filter(p => p.type === type && p.views.pcb).flatMap(p => { const q = P.filter(x => x.part === p), x = q.find(x => net(x.key) === na), y = q.find(x => net(x.key) === nb); return x && y ? [[p, x, y] as const] : []; });
+    const far = (x: Pad, y: Pad) => Math.max(dist(x, a), dist(y, b));
+    const best = (type: string) => across(type).sort((m, n) => far(m[1], m[2]) - far(n[1], n[2]))[0];
+    const direct = (plus.has(na) && nb === gn) || (plus.has(nb) && na === gn); // branchée en permanence sur la pile : rien ne la coupe
+    const d = best('diode');
+    if (!d) { if (!direct) out.push(`${part.label} : pas de diode de roue libre aux bornes (1N4007 ou 1N4148, cathode côté +) : à la coupure, la surtension détruit le transistor (ou use le contact) et parasite le montage.`); }
+    else {
+      const collectors = new Set(P.filter(p => p.part.type === 'npn' && p.pin === 'C').map(p => net(p.key)));
+      // côté + : la pile, sinon l'opposé de la masse ou du collecteur
+      const hi = plus.has(na) ? na : plus.has(nb) ? nb : na === gn ? nb : nb === gn ? na : collectors.has(na) ? nb : collectors.has(nb) ? na : null;
+      const k = d[1].pin === 'K' ? na : nb;
+      if (hi !== null && k !== hi) out.push(`${d[0].label} : diode de roue libre à l'envers (la cathode va côté +), elle court-circuite l'alimentation.`);
+      else if (far(d[1], d[2]) > NEAR) out.push(`${d[0].label} : diode de roue libre à ${mm(far(d[1], d[2]))} mm de ${part.label}, rapprochez-la (${mm(NEAR)} mm au plus).`);
+    }
+    if (part.type === 'motor') {
+      const k = across('capacitor').filter(([, x]) => isDecoupling(x)).sort((m, n) => far(m[1], m[2]) - far(n[1], n[2]))[0];
+      if (!k) out.push(`${part.label} : pas de condensateur (100 nF) entre ses bornes contre les parasites des balais.`);
+      else if (far(k[1], k[2]) > NEAR) out.push(`${part.label} : condensateur ${k[0].label} à ${mm(far(k[1], k[2]))} mm des bornes, rapprochez-le.`);
+    }
+  }
+
   if (B.plane === 'FB') {
     const V = viasOf(c), g = V.filter(v => v.gnd);
     if (!g.length) out.push('Les deux plans de masse ne sont reliés par aucun via : lancez la couture auto.');

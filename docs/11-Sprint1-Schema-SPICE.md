@@ -41,3 +41,13 @@ Pièce **Transistor NPN** (BC547, 2N3904, PN2222A) : schéma, simulation, plaque
 - **CEM et protection** : résistance de base près du transistor ; résistance base-émetteur (100 kΩ) pour qu'il reste bloqué quand l'entrée est en l'air ; pour un relais ou un moteur, diode en roue libre aux bornes de la charge, au plus près, et boucle de courant courte vers la masse.
 - Vérifié : `test-npn.ts` ; KiCad 10 sur 24 cartes (3 modèles, 8 orientations) : netlists schéma et carte identiques, DRC sans autre avis que la bibliothèque d'empreintes ; essai dans le navigateur.
 - Limites : pas de PNP ni de MOSFET ; pas de capacités internes ni de temps de commutation ; pas de montage réel essayé ; l'import EasyEDA ignore les transistors ; le contrôle CEM ne vérifie pas la diode de roue libre.
+
+## Moteur et relais
+Pièces **Moteur CC** (résistance d'enroulement, 100 Ω par défaut) et **Relais** (SRD à un inverseur, bobine 5, 9 ou 12 V : 70, 225, 400 Ω).
+- Relais simulé : colle à 75 % de la tension nominale, retombe sous 10 % ; avertissement si la bobine est sous-alimentée ou surchargée.
+- Carte : empreinte du relais aux cotes de la bibliothèque KiCad (pastilles de 2,5 mm, perçage 1,3 mm) ; le moteur reste hors carte, deux bornes au pas de 5,08 mm percées à 1 mm.
+- Plaque d'essai : les pattes du relais ne sont pas au pas de 2,54 mm, il est dessiné raccordé par 5 fils.
+- **Vérifier CEM** : diode de roue libre absente, à l'envers ou à plus de 10 mm de la bobine ou du moteur ; condensateur de 100 nF absent des bornes du moteur.
+- **Sécurité** : contacts du relais en très basse tension (24 V au plus). Les isolements de la carte (0,2 mm) ne permettent pas le secteur.
+- Vérifié : `test-loads.ts` ; KiCad 10 sur 10 cartes (avec et sans plans, remplissage des zones) : netlists identiques, aucune erreur ; essai dans le navigateur.
+- Limites : ni inductance (la surtension à la coupure n'est pas simulée), ni courant de démarrage ou de blocage du moteur ; un relais auto-maintenu n'est pas simulé en continu ; contacts non exportés en SPICE ; la polarité de la diode n'est pas jugée si le côté + ne peut pas être déduit ; aucun montage réel essayé.

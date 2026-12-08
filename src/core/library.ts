@@ -1,6 +1,6 @@
 // Bibliothèque minimale de pièces (unités : mils, grille 100). Les pièces .dez inconnues restent affichées comme boîtes.
 import type { Part } from './circuit';
-export type Kind = 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'X'; // S : bouton poussoir ; Q : transistor ; X : pièce à plusieurs broches
+export type Kind = 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'K' | 'X'; // S : bouton poussoir ; Q : transistor ; K : relais ; X : pièce à plusieurs broches
 export interface PartDef { type: string; kind: Kind; prefix: string; pins: Record<string, [number, number]>; prop: string; def: string; name: string }
 export const LIB: Record<string, PartDef> = {
   resistor: { type: 'resistor', kind: 'R', prefix: 'R', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'resistance', def: '1k', name: 'Résistance' },
@@ -12,6 +12,8 @@ export const LIB: Record<string, PartDef> = {
   dip8: { type: 'dip8', kind: 'X', prefix: 'U', pins: { '1': [-200, -100], '2': [-200, 0], '3': [-200, 100], '4': [-200, 200], '5': [200, 200], '6': [200, 100], '7': [200, 0], '8': [200, -100] }, prop: 'model', def: 'DIP-8', name: 'Circuit DIP-8' },
   button: { type: 'button', kind: 'S', prefix: 'SW', pins: { '1': [-200, 0], '2': [200, 0] }, prop: '', def: '', name: 'Bouton poussoir' },
   npn: { type: 'npn', kind: 'Q', prefix: 'Q', pins: { B: [-200, 0], C: [100, -200], E: [100, 200] }, prop: 'model', def: 'BC547', name: 'Transistor NPN' },
+  motor: { type: 'motor', kind: 'R', prefix: 'M', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'resistance', def: '100', name: 'Moteur CC' },
+  relay: { type: 'relay', kind: 'K', prefix: 'K', pins: { A1: [-200, -100], A2: [-200, 100], NC: [200, -100], NO: [200, 0], COM: [200, 100] }, prop: 'coil', def: '5V', name: 'Relais' },
   ground: { type: 'ground', kind: 'G', prefix: 'GND', pins: { G: [0, 0] }, prop: '', def: '', name: 'Masse' },
 };
 // Circuits intégrés DIP-8 courants (brochages des fiches techniques). names : broches 1 à 8 ; vcc : broche d'alimentation ;
@@ -31,6 +33,9 @@ export const NPNS: Record<string, { order: 'CBE' | 'EBC'; icMax: number }> = {
   PN2222A: { order: 'EBC', icMax: 0.6 },
 };
 export const npnOf = (p: Part) => NPNS[p.props.model] ?? NPNS.BC547;
+// Relais SRD (boîtier courant à 1 contact inverseur) : résistance de la bobine selon sa tension nominale (fiche technique).
+export const COILS: Record<string, number> = { '5V': 70, '9V': 225, '12V': 400 };
+export const coilOf = (p: Part) => { const v = p.props.coil in COILS ? p.props.coil : '5V'; return { volts: parseFloat(v), ohms: COILS[v] }; };
 // Tolère les noms de broches d'autres sources (pin1, anode, plus...).
 export function canonPin(type: string, pin: string): string {
   const p = pin.toLowerCase(); const d = LIB[type]; if (!d) return pin;

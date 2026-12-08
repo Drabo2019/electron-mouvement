@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { ICS, LIB, NPNS, fmt, icOf, pinPos } from '../core/library';
+import { COILS, ICS, LIB, NPNS, coilOf, fmt, icOf, pinPos } from '../core/library';
 import { usePress, useSim } from './useSim';
 import { buildNetlist, toSpice } from '../sim/netlist';
 import { solveTransient } from '../sim/solver';
@@ -20,6 +20,9 @@ function Symbol({ p, glow, iec, held }: { p: Part; glow: number; iec: boolean; h
     case 'battery': return <g {...s}><path d="M0-200V-40M0 40V200M-90-40H90M-50 40H50" /><text x={110} y={-60} fill="var(--text)" stroke="none" fontSize={70}>+</text></g>;
     case 'button': { const y = held ? -22 : -70; return <g {...s}><path d={`M-200 0H-90M90 0H200M-100 ${y}H100M0 ${y}V${y - 70}`} /><circle cx={-70} r={18} /><circle cx={70} r={18} /></g>; }
     case 'npn': return <g {...s}><path d="M-200 0H-40M-40-80V80M-40-35L100-120V-200M-40 35L100 120V200" /><path d="M93 116L38 111L67 64Z" fill="var(--text)" stroke="none" />{['B', 'C', 'E'].map((k, i) => <text key={k} x={[-110, 140, 140][i]} y={[-30, -110, 150][i]} fontSize={48} fill="var(--muted)" stroke="none">{k}</text>)}</g>;
+    case 'motor': return <g {...s}><path d="M-200 0H-90M90 0H200" /><circle r={90} fill={glow > 0.2 ? 'var(--spark)' : 'var(--surface)'} /><text y={28} textAnchor="middle" fontSize={80} fill="var(--text)" stroke="none">M</text></g>;
+    case 'relay': return <g {...s}><path d="M-200-100H-100V-50M-200 100H-100V50M200-100H80V-55M200 0H80M200 100H30" /><rect x={-140} y={-50} width={80} height={100} fill="var(--surface)" /><path d={glow > 0.2 ? 'M30 100L80 0' : 'M30 100L80-55'} /><path d="M-60 0H30" strokeDasharray="14 22" strokeWidth={8} />
+      {[['A1', -150, -62], ['A2', -150, 140], ['NC', 140, -62], ['NO', 140, 40], ['COM', 140, 140]].map(([k, x, y]) => <text key={k} x={x as number} y={y as number} textAnchor="middle" fontSize={40} fill="var(--muted)" stroke="none">{k}</text>)}</g>;
     case 'ground': return <g {...s}><path d="M0 0V40M-80 40H80M-50 90H50M-20 140H20" /></g>;
     case 'connector4': case 'dip8': { const d = LIB[p.type]; return <g {...s}><rect x={-120} y={-170} width={p.type === 'dip8' ? 240 : 150} height={440} fill="var(--surface)" />
       {Object.entries(d.pins).map(([k, [x, y]]) => { const name = icOf(p)?.names[+k - 1]; return <g key={k}><path d={`M${x} ${y}H${x < 0 ? -120 : 120}`} /><text x={x < 0 ? (name ? -108 : -90) : (name ? 108 : 90)} y={y + (name ? 15 : 20)} fontSize={name ? 42 : 56} textAnchor={x < 0 ? 'start' : 'end'} fill="var(--text)" stroke="none">{name ?? k}</text>
@@ -105,7 +108,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
         return <g key={p.id}>
           <g transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0})`} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>
             <rect x={-230} y={-230} width={460} height={tall ? 530 : 460} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} />
-            <Symbol p={p} glow={Math.min(1, cur / 0.015)} iec={iec} held={pressed.has(p.id)} />
+            <Symbol p={p} glow={p.type === 'relay' && r ? +(Math.abs((r.pinV[`${p.id}.A1`] ?? 0) - (r.pinV[`${p.id}.A2`] ?? 0)) >= 0.75 * coilOf(p).volts) : Math.min(1, Math.abs(cur) / 0.015)} iec={iec} held={pressed.has(p.id)} />
           </g>
           <text x={v.at[0] + (p.type === 'battery' ? -130 : p.type === 'npn' ? -130 : 0)} y={v.at[1] - (p.type === 'battery' ? 0 : tall ? 200 : 150)} textAnchor={p.type === 'battery' ? 'end' : 'middle'} fontSize={64} fontWeight={700} fill="var(--text)" pointerEvents="none">{p.label}</text>
           {d?.prop && <text x={v.at[0] + (p.type === 'npn' ? -130 : 0)} y={v.at[1] + (tall ? 350 : 230)} textAnchor="middle" fontSize={52} fill="var(--muted)" pointerEvents="none">{p.props[d.prop]}</text>}
@@ -118,6 +121,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
     {selPart && sd && <div className="card"><div className="row">
       <div><label>{t.ed_label}</label><input value={selPart.label} onChange={e => patchPart(selPart.id, p => ({ ...p, label: e.target.value }))} /></div>
       {sd.prop && <div><label>{t.ed_value}</label>{selPart.type === 'led' ? <select value={selPart.props.color} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, color: e.target.value } }))}>{COLORS.map(c => <option key={c}>{c}</option>)}</select>
+        : selPart.type === 'relay' ? <select value={selPart.props.coil} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, coil: e.target.value } }))}>{Object.keys(COILS).map(m => <option key={m}>{m}</option>)}</select>
         : selPart.type === 'npn' ? <select value={selPart.props.model} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, model: e.target.value } }))}>{Object.keys(NPNS).map(m => <option key={m}>{m}</option>)}</select>
         : selPart.type === 'dip8' ? <select value={selPart.props.model} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, model: e.target.value } }))}>{[...new Set([sd.def, ...Object.keys(ICS), selPart.props.model ?? sd.def])].map(m => <option key={m}>{m}</option>)}</select>
         : <input value={selPart.props[sd.prop] ?? ''} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, [sd.prop]: e.target.value } }))} />}</div>}

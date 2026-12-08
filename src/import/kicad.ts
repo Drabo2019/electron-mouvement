@@ -7,7 +7,7 @@ import { all, find, num, parseSexpr, str, type Node } from './sexpr';
 export type { ImportResult };
 interface LibPin { unit: number; style: number; x: number; y: number; name: string; number: string }
 interface LibSym { pins: LibPin[]; power: boolean }
-type Cls = 'resistor' | 'capacitor' | 'led' | 'diode' | 'battery' | 'connector4' | 'dip8' | 'button' | 'npn' | 'GND' | 'PWR' | null;
+type Cls = 'resistor' | 'capacitor' | 'led' | 'diode' | 'battery' | 'connector4' | 'dip8' | 'button' | 'npn' | 'motor' | 'relay' | 'GND' | 'PWR' | null;
 
 const MIL = 1 / 0.0254;
 const key = (x: number, y: number) => `p:${Math.round(x * 1000)},${Math.round(y * 1000)}`;
@@ -22,6 +22,8 @@ function classify(libId: string, power: boolean, value: string): Cls {
   if (/^(Battery|Battery_Cell|Cell|VDC|V_DC)$/.test(n)) return 'battery';
   if (/^Conn_01x04/.test(n)) return 'connector4';
   if (n === 'DIP8') return 'dip8';
+  if (/^Motor(_DC)?$/.test(n)) return 'motor';
+  if (/^(Relay_SRD|SANYOU_SRD_Form_C)$/.test(n)) return 'relay';
   if (/^SW_Push/.test(n)) return 'button';
   if (/^(Q_NPN(_[BCE]{3})?|BC54[6-9][ABC]?|2N3904|PN2222A?)$/.test(n)) return 'npn';
   return null;
@@ -82,6 +84,7 @@ export function importKicadSch(text: string, title = 'Import KiCad'): ImportResu
       const order = /Q_NPN_([BCE]{3})$/.exec(libId)?.[1]; // anciens symboles : broches sans nom, l'ordre est dans le nom du symbole
       for (const [i, pin] of ['B', 'C', 'E'].entries()) map[pin] = byName(new RegExp(`^${pin}$`, 'i')) ?? sorted[order ? order.indexOf(pin) : i];
     }
+    else if (cls === 'relay') ['COM', 'A1', 'NO', 'NC', 'A2'].forEach((pin, i) => { map[pin] = sorted[i]; });
     else sorted.forEach((kp, i) => { map[String(i + 1)] = kp; });
     if (/Zener/.test(libId)) warnings.push(`${ref} : diode Zener approximée par une diode normale.`);
     // propriétés
