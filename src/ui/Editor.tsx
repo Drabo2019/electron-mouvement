@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { ICS, LIB, fmt, icOf, pinPos } from '../core/library';
+import { ICS, LIB, NPNS, fmt, icOf, pinPos } from '../core/library';
 import { usePress, useSim } from './useSim';
 import { buildNetlist, toSpice } from '../sim/netlist';
 import { solveTransient } from '../sim/solver';
@@ -19,6 +19,7 @@ function Symbol({ p, glow, iec, held }: { p: Part; glow: number; iec: boolean; h
       {p.type === 'led' && <><circle r={150} cx={0} cy={0} fill={String(p.props.color ?? 'red').toLowerCase()} stroke="none" opacity={glow * 0.6} /><path d="M-10-100L40-170M30-80L80-150" strokeWidth={9} /></>}</g>;
     case 'battery': return <g {...s}><path d="M0-200V-40M0 40V200M-90-40H90M-50 40H50" /><text x={110} y={-60} fill="var(--text)" stroke="none" fontSize={70}>+</text></g>;
     case 'button': { const y = held ? -22 : -70; return <g {...s}><path d={`M-200 0H-90M90 0H200M-100 ${y}H100M0 ${y}V${y - 70}`} /><circle cx={-70} r={18} /><circle cx={70} r={18} /></g>; }
+    case 'npn': return <g {...s}><path d="M-200 0H-40M-40-80V80M-40-35L100-120V-200M-40 35L100 120V200" /><path d="M93 116L38 111L67 64Z" fill="var(--text)" stroke="none" />{['B', 'C', 'E'].map((k, i) => <text key={k} x={[-110, 140, 140][i]} y={[-30, -110, 150][i]} fontSize={48} fill="var(--muted)" stroke="none">{k}</text>)}</g>;
     case 'ground': return <g {...s}><path d="M0 0V40M-80 40H80M-50 90H50M-20 140H20" /></g>;
     case 'connector4': case 'dip8': { const d = LIB[p.type]; return <g {...s}><rect x={-120} y={-170} width={p.type === 'dip8' ? 240 : 150} height={440} fill="var(--surface)" />
       {Object.entries(d.pins).map(([k, [x, y]]) => { const name = icOf(p)?.names[+k - 1]; return <g key={k}><path d={`M${x} ${y}H${x < 0 ? -120 : 120}`} /><text x={x < 0 ? (name ? -108 : -90) : (name ? 108 : 90)} y={y + (name ? 15 : 20)} fontSize={name ? 42 : 56} textAnchor={x < 0 ? 'start' : 'end'} fill="var(--text)" stroke="none">{name ?? k}</text>
@@ -106,8 +107,8 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
             <rect x={-230} y={-230} width={460} height={tall ? 530 : 460} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} />
             <Symbol p={p} glow={Math.min(1, cur / 0.015)} iec={iec} held={pressed.has(p.id)} />
           </g>
-          <text x={v.at[0] + (p.type === 'battery' ? -130 : 0)} y={v.at[1] - (p.type === 'battery' ? 0 : tall ? 200 : 150)} textAnchor={p.type === 'battery' ? 'end' : 'middle'} fontSize={64} fontWeight={700} fill="var(--text)" pointerEvents="none">{p.label}</text>
-          {d?.prop && <text x={v.at[0]} y={v.at[1] + (tall ? 350 : 230)} textAnchor="middle" fontSize={52} fill="var(--muted)" pointerEvents="none">{p.props[d.prop]}</text>}
+          <text x={v.at[0] + (p.type === 'battery' ? -130 : p.type === 'npn' ? -130 : 0)} y={v.at[1] - (p.type === 'battery' ? 0 : tall ? 200 : 150)} textAnchor={p.type === 'battery' ? 'end' : 'middle'} fontSize={64} fontWeight={700} fill="var(--text)" pointerEvents="none">{p.label}</text>
+          {d?.prop && <text x={v.at[0] + (p.type === 'npn' ? -130 : 0)} y={v.at[1] + (tall ? 350 : 230)} textAnchor="middle" fontSize={52} fill="var(--muted)" pointerEvents="none">{p.props[d.prop]}</text>}
           {d && Object.keys(d.pins).map(k => { const q = pos(p, k)!; const act = pending?.part === p.id && pending.pin === k; const volt = r?.pinV[`${p.id}.${k}`];
             return <g key={k} onPointerDown={e => { e.stopPropagation(); clickPin(p.id, k); }} style={{ cursor: 'crosshair' }}>
               <circle cx={q[0]} cy={q[1]} r={75} fill="transparent" /><circle cx={q[0]} cy={q[1]} r={act ? 45 : 28} fill={act ? 'var(--primary)' : 'var(--accent)'} />
@@ -117,6 +118,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
     {selPart && sd && <div className="card"><div className="row">
       <div><label>{t.ed_label}</label><input value={selPart.label} onChange={e => patchPart(selPart.id, p => ({ ...p, label: e.target.value }))} /></div>
       {sd.prop && <div><label>{t.ed_value}</label>{selPart.type === 'led' ? <select value={selPart.props.color} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, color: e.target.value } }))}>{COLORS.map(c => <option key={c}>{c}</option>)}</select>
+        : selPart.type === 'npn' ? <select value={selPart.props.model} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, model: e.target.value } }))}>{Object.keys(NPNS).map(m => <option key={m}>{m}</option>)}</select>
         : selPart.type === 'dip8' ? <select value={selPart.props.model} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, model: e.target.value } }))}>{[...new Set([sd.def, ...Object.keys(ICS), selPart.props.model ?? sd.def])].map(m => <option key={m}>{m}</option>)}</select>
         : <input value={selPart.props[sd.prop] ?? ''} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, [sd.prop]: e.target.value } }))} />}</div>}
       <button onClick={() => patchPart(selPart.id, p => ({ ...p, views: { ...p.views, schematic: { ...p.views.schematic!, rot: ((p.views.schematic!.rot ?? 0) + 90) % 360 } } }))}>⟳ {t.ed_rotate}</button>

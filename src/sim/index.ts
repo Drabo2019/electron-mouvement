@@ -2,7 +2,7 @@ import type { Circuit } from '../core/circuit';
 import { buildNetlist, type Netlist } from './netlist';
 import { solveDC, stepper, type Solution } from './solver';
 export interface SimResult { pinV: Record<string, number>; sol: Solution; warnings: string[] }
-const LED_MAX = 0.03;
+const LED_MAX = 0.03, BASE_MAX = 0.02;
 export function simulate(c: Circuit, pressed?: ReadonlySet<number>): SimResult {
   const nl = buildNetlist(c); const sol = solveDC(nl, pressed);
   return result(c, nl, sol, sol.unstable ? [...nl.warnings, 'Le circuit oscille : pas de point de repos.'] : nl.warnings);
@@ -21,6 +21,10 @@ export function live(c: Circuit): ((steps: number, pressed?: ReadonlySet<number>
 function result(c: Circuit, nl: Netlist, sol: Solution, base: string[]): SimResult {
   const warnings = [...base];
   for (const p of c.parts) if (p.type === 'led' && (sol.iElem[p.label] ?? 0) > LED_MAX) warnings.push(`${p.label} : ${(sol.iElem[p.label] * 1000).toFixed(0)} mA, la LED serait détruite (max ~30 mA). Ajoutez une résistance.`);
+  for (const q of nl.bjts) {
+    if (sol.iBase[q.label] > BASE_MAX) warnings.push(`${q.label} : ${(sol.iBase[q.label] * 1000).toFixed(0)} mA dans la base, le transistor serait détruit. Ajoutez une résistance de base.`);
+    if (sol.iElem[q.label] > q.icMax) warnings.push(`${q.label} : ${(sol.iElem[q.label] * 1000).toFixed(0)} mA au collecteur, au-delà des ${q.icMax * 1000} mA admis.`);
+  }
   const pinV: Record<string, number> = {}; nl.pinNode.forEach((n, k) => { pinV[k] = sol.v[n] ?? 0; });
   return { pinV, sol, warnings };
 }

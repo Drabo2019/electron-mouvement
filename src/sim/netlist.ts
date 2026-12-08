@@ -1,11 +1,12 @@
 import type { Circuit } from '../core/circuit';
-import { LIB, canonPin, parseValue } from '../core/library';
+import { LIB, canonPin, npnOf, parseValue } from '../core/library';
 
 export interface Element { kind: 'R' | 'C' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
 export interface Timer { label: string; gnd: number; trig: number; out: number; reset: number | null; ctrl: number; thr: number; dis: number; vcc: number; tn: number }
 export interface Switch { partId: number; a: number; b: number } // bouton poussoir, ouvert au repos
-export interface Netlist { nodes: number; elements: Element[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
+export interface Bjt { label: string; partId: number; c: number; b: number; e: number; icMax: number }
+export interface Netlist { nodes: number; elements: Element[]; bjts: Bjt[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
 
 const VF: Record<string, number> = { red: 2, green: 2.1, yellow: 2.1, orange: 2, blue: 3, white: 3 };
 export function diodeModel(type: string, prop: string) {
@@ -28,7 +29,7 @@ export function buildNetlist(c: Circuit): Netlist {
   const ids = new Map<string, number>(); let n = 0; if (groot) ids.set(groot, 0);
   const node = (k: string) => { const r = find(k); if (!ids.has(r)) ids.set(r, ++n + (groot ? 0 : 0)); return ids.get(r)!; };
   if (!groot) { n = 0; }
-  const pinNode = new Map<string, number>(); const elements: Element[] = []; const switches: Switch[] = [];
+  const pinNode = new Map<string, number>(); const elements: Element[] = []; const switches: Switch[] = []; const bjts: Bjt[] = [];
   const ne555: { id: number; label: string; used: (pin: string) => boolean }[] = [];
   for (const p of c.parts) {
     const d = LIB[p.type]; if (!d) continue;
@@ -36,6 +37,11 @@ export function buildNetlist(c: Circuit): Netlist {
     if (d.kind === 'G') continue;
     const used = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));
     if (d.kind === 'X') { if (p.type === 'dip8') { if (p.props.model === 'NE555') ne555.push({ id: p.id, label: p.label, used }); else warnings.push(`${p.label} : circuit intégré non simulé.`); } continue; }
+    if (d.kind === 'Q') {
+      const at = (pin: string) => pinNode.get(`${p.id}.${pin}`)!;
+      for (const pin of Object.keys(d.pins)) if (!used(pin)) warnings.push(`${p.label}.${pin} n'est pas reliée.`);
+      bjts.push({ label: p.label, partId: p.id, c: at('C'), b: at('B'), e: at('E'), icMax: npnOf(p).icMax }); continue;
+    }
     const [pa, pb] = Object.keys(d.pins); const a = pinNode.get(`${p.id}.${pa}`)!, b = pinNode.get(`${p.id}.${pb}`)!;
     if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
     for (const pin of Object.keys(d.pins)) if (!used(pin)) warnings.push(`${p.label}.${pin} n'est pas reliée.`);
@@ -56,7 +62,7 @@ export function buildNetlist(c: Circuit): Netlist {
     if (T.reset === null) warnings.push(`${t.label}.4 (RST) en l'air : à relier à VCC sur le montage réel.`);
     return T;
   });
-  return { nodes: n + 1, elements, switches, timers, pinNode, warnings };
+  return { nodes: n + 1, elements, bjts, switches, timers, pinNode, warnings };
 }
 
 // Export texte SPICE (ngspice/LTspice/KiCad le lisent).
@@ -70,5 +76,6 @@ export function toSpice(c: Circuit, nl = buildNetlist(c)): string {
     else if (e.kind === 'V') L.push(`V${e.label} ${e.a} ${e.b} DC ${e.value}`);
     else L.push(`${e.kind}${e.label} ${e.a} ${e.b} ${e.value}`);
   }
+  for (const q of nl.bjts) { models.add('.model QNPN NPN(IS=1e-14 BF=200 BR=2)'); L.push(`Q${q.label} ${q.c} ${q.b} ${q.e} QNPN`); }
   return [...L, ...models, '.op', '.end', ''].join('\n');
 }

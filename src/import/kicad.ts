@@ -1,13 +1,13 @@
 // Import d'un schéma KiCad 6/7/8 (.kicad_sch) vers le modèle du noyau. Les formats sont lus d'après leur spécification publique ; aucun code KiCad (GPL) n'est utilisé.
 import type { Circuit, Part, Wire } from '../core/circuit';
 import { DSU, bestRotation, railVoltage, snap, type ImportResult } from './common';
-import { LIB, parseValue, pinPos } from '../core/library';
+import { LIB, NPNS, parseValue, pinPos } from '../core/library';
 import { all, find, num, parseSexpr, str, type Node } from './sexpr';
 
 export type { ImportResult };
 interface LibPin { unit: number; style: number; x: number; y: number; name: string; number: string }
 interface LibSym { pins: LibPin[]; power: boolean }
-type Cls = 'resistor' | 'capacitor' | 'led' | 'diode' | 'battery' | 'connector4' | 'dip8' | 'button' | 'GND' | 'PWR' | null;
+type Cls = 'resistor' | 'capacitor' | 'led' | 'diode' | 'battery' | 'connector4' | 'dip8' | 'button' | 'npn' | 'GND' | 'PWR' | null;
 
 const MIL = 1 / 0.0254;
 const key = (x: number, y: number) => `p:${Math.round(x * 1000)},${Math.round(y * 1000)}`;
@@ -23,6 +23,7 @@ function classify(libId: string, power: boolean, value: string): Cls {
   if (/^Conn_01x04/.test(n)) return 'connector4';
   if (n === 'DIP8') return 'dip8';
   if (/^SW_Push/.test(n)) return 'button';
+  if (/^(Q_NPN(_[BCE]{3})?|BC54[6-9][ABC]?|2N3904|PN2222A?)$/.test(n)) return 'npn';
   return null;
 }
 
@@ -77,11 +78,20 @@ export function importKicadSch(text: string, title = 'Import KiCad'): ImportResu
     const map: Record<string, typeof pinsAbs[number]> = {};
     if (cls === 'led' || cls === 'diode') { map.A = byName(/^A$/i) ?? sorted[1]; map.K = byName(/^K$/i) ?? sorted[0]; if (map.A === map.K) { map.A = sorted[1]; map.K = sorted[0]; } }
     else if (cls === 'battery') { map['+'] = byName(/^\+$/) ?? sorted[0]; map['-'] = byName(/^-$/) ?? sorted[1]; if (map['+'] === map['-']) { map['+'] = sorted[0]; map['-'] = sorted[1]; } }
+    else if (cls === 'npn') {
+      const order = /Q_NPN_([BCE]{3})$/.exec(libId)?.[1]; // anciens symboles : broches sans nom, l'ordre est dans le nom du symbole
+      for (const [i, pin] of ['B', 'C', 'E'].entries()) map[pin] = byName(new RegExp(`^${pin}$`, 'i')) ?? sorted[order ? order.indexOf(pin) : i];
+    }
     else sorted.forEach((kp, i) => { map[String(i + 1)] = kp; });
     if (/Zener/.test(libId)) warnings.push(`${ref} : diode Zener approximée par une diode normale.`);
     // propriétés
     const d = LIB[cls]; const p: Record<string, string> = {};
     if (cls === 'led') p.color = ['Green', 'Yellow', 'Orange', 'Blue', 'White'].find(c => value.toLowerCase().includes(c.toLowerCase())) ?? 'Red';
+    else if (cls === 'npn') {
+      const order = ['B', 'C', 'E'].sort((a, b) => map[a].number.localeCompare(map[b].number)).join('');
+      p.model = NPNS[value]?.order === order ? value : order === 'EBC' ? '2N3904' : 'BC547';
+      if (NPNS[value]?.order !== order) warnings.push(`${ref} : transistor « ${value} » traité comme ${p.model} ; vérifiez le brochage avant de câbler.`);
+    }
     else if (!d.prop) { /* bouton : aucune valeur */ }
     else if (d.prop === 'model') p.model = value || d.def;
     else { if (Number.isNaN(parseValue(value))) { warnings.push(`${ref} : valeur « ${value} » illisible, ${d.def} utilisée.`); p[d.prop] = d.def; } else p[d.prop] = value; }

@@ -18,7 +18,7 @@ Diviseur 9 V (6 V), LED + 470 Ω (14,9 mA, Vf ≈ 2 V), diode inverse (≈ 0 A),
 Placer, déplacer (grille 100 mils), pivoter, supprimer, annuler (50 niveaux), tracer des fils broche à broche, modifier valeurs, simulation en direct (tensions sur les broches, LED qui s'allume, courants, avertissements), courbe transitoire avec sonde.
 
 ## Limites connues
-Pas de transistor/ampli-op/inductance/AC ; sources DC seulement ; pas de zoom/pan ; sur `.dez` externes seules les pièces de la bibliothèque sont simulées ; précision Euler arrière ~1 %.
+Pas de transistor (sauf NPN, voir plus bas)/ampli-op/inductance/AC ; sources DC seulement ; pas de zoom/pan ; sur `.dez` externes seules les pièces de la bibliothèque sont simulées ; précision Euler arrière ~1 %.
 
 Suite : [[05-Materiel-et-protocoles]] (sprint 2).
 
@@ -31,3 +31,13 @@ Limites : sortie haute plus optimiste que le composant réel, pas de consommatio
 ## Exemple « clignotant NE555 »
 Bouton **Exemple NE555** (`core/sample555.ts`, test `scripts/test-sample555.ts`) : schéma, plaque d'essai et circuit imprimé (53 × 41 mm, plan de masse B.Cu) déjà prêts. C2 100 nF au plus près des alimentations, C3 10 nF sur CTRL. Le test vérifie le clignotement (schéma et plaque), la plaque conforme, DRC et CEM sans alerte.
 Le schéma garde désormais les coudes enregistrés des fils tant que les pièces n'ont pas bougé.
+
+## Transistor NPN
+Pièce **Transistor NPN** (BC547, 2N3904, PN2222A) : schéma, simulation, plaque d'essai, circuit imprimé, Gerber, exports SPICE et KiCad, import KiCad. Cette section remplace la limite « pas de transistor » ci-dessus.
+- **Brochage** (face plate vers soi, pattes 1 à 3) : BC547 = C B E ; 2N3904 et PN2222A = E B C. Une erreur de modèle inverse collecteur et émetteur : lire le marquage du composant. Le **P2N2222A** est en C B E : choisir BC547 pour le brochage.
+- **Modèle** : Ebers-Moll, gain 200 pour les trois. Le gain réel varie d'un exemplaire à l'autre (environ 100 à 600) : en commutation, calculer la résistance de base avec un gain de 10.
+- Avertissements : plus de 20 mA dans la base, ou collecteur au-delà du maximum (100 / 200 / 600 mA).
+- Empreinte TO-92 aux pattes écartées à 2,54 mm ; le trait de sérigraphie est le côté plat.
+- **CEM et protection** : résistance de base près du transistor ; résistance base-émetteur (100 kΩ) pour qu'il reste bloqué quand l'entrée est en l'air ; pour un relais ou un moteur, diode en roue libre aux bornes de la charge, au plus près, et boucle de courant courte vers la masse.
+- Vérifié : `test-npn.ts` ; KiCad 10 sur 24 cartes (3 modèles, 8 orientations) : netlists schéma et carte identiques, DRC sans autre avis que la bibliothèque d'empreintes ; essai dans le navigateur.
+- Limites : pas de PNP ni de MOSFET ; pas de capacités internes ni de temps de commutation ; pas de montage réel essayé ; l'import EasyEDA ignore les transistors ; le contrôle CEM ne vérifie pas la diode de roue libre.

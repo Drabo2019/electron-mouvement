@@ -1,6 +1,6 @@
 // Bibliothèque minimale de pièces (unités : mils, grille 100). Les pièces .dez inconnues restent affichées comme boîtes.
 import type { Part } from './circuit';
-export type Kind = 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'X'; // S : bouton poussoir ; X : pièce à plusieurs broches
+export type Kind = 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'X'; // S : bouton poussoir ; Q : transistor ; X : pièce à plusieurs broches
 export interface PartDef { type: string; kind: Kind; prefix: string; pins: Record<string, [number, number]>; prop: string; def: string; name: string }
 export const LIB: Record<string, PartDef> = {
   resistor: { type: 'resistor', kind: 'R', prefix: 'R', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'resistance', def: '1k', name: 'Résistance' },
@@ -11,6 +11,7 @@ export const LIB: Record<string, PartDef> = {
   connector4: { type: 'connector4', kind: 'X', prefix: 'J', pins: { '1': [-200, -100], '2': [-200, 0], '3': [-200, 100], '4': [-200, 200] }, prop: 'model', def: 'Conn_4', name: 'Connecteur 4 broches' },
   dip8: { type: 'dip8', kind: 'X', prefix: 'U', pins: { '1': [-200, -100], '2': [-200, 0], '3': [-200, 100], '4': [-200, 200], '5': [200, 200], '6': [200, 100], '7': [200, 0], '8': [200, -100] }, prop: 'model', def: 'DIP-8', name: 'Circuit DIP-8' },
   button: { type: 'button', kind: 'S', prefix: 'SW', pins: { '1': [-200, 0], '2': [200, 0] }, prop: '', def: '', name: 'Bouton poussoir' },
+  npn: { type: 'npn', kind: 'Q', prefix: 'Q', pins: { B: [-200, 0], C: [100, -200], E: [100, 200] }, prop: 'model', def: 'BC547', name: 'Transistor NPN' },
   ground: { type: 'ground', kind: 'G', prefix: 'GND', pins: { G: [0, 0] }, prop: '', def: '', name: 'Masse' },
 };
 // Circuits intégrés DIP-8 courants (brochages des fiches techniques). names : broches 1 à 8 ; vcc : broche d'alimentation ;
@@ -23,6 +24,13 @@ export const ICS: Record<string, IC> = {
   ATtiny85: { names: ['PB5', 'PB3', 'PB4', 'GND', 'PB0', 'PB1', 'PB2', 'VCC'], vcc: '8', gnd: '4' },
 };
 export const icOf = (p: Part): IC | undefined => p.type === 'dip8' ? ICS[p.props.model] : undefined;
+// Transistors NPN en boîtier TO-92. order : pattes 1 à 3 de gauche à droite, face plate vers soi (fiches techniques) ; icMax en A.
+export const NPNS: Record<string, { order: 'CBE' | 'EBC'; icMax: number }> = {
+  BC547: { order: 'CBE', icMax: 0.1 },
+  '2N3904': { order: 'EBC', icMax: 0.2 },
+  PN2222A: { order: 'EBC', icMax: 0.6 },
+};
+export const npnOf = (p: Part) => NPNS[p.props.model] ?? NPNS.BC547;
 // Tolère les noms de broches d'autres sources (pin1, anode, plus...).
 export function canonPin(type: string, pin: string): string {
   const p = pin.toLowerCase(); const d = LIB[type]; if (!d) return pin;
@@ -30,6 +38,7 @@ export function canonPin(type: string, pin: string): string {
   if (d.kind === 'X') return /\d+/.exec(pin)?.[0] ?? pin;
   if (d.kind === 'R' || d.kind === 'C' || d.kind === 'S') return /1|a$/.test(p) ? '1' : '2';
   if (d.kind === 'D') return /^a|anode|\+/.test(p) ? 'A' : 'K';
+  if (d.kind === 'Q') return /^b/.test(p) ? 'B' : /^c/.test(p) ? 'C' : 'E';
   if (d.kind === 'V') return /\+|plus|pos|vcc|vin/.test(p) ? '+' : '-';
   return 'G';
 }

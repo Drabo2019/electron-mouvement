@@ -1,6 +1,6 @@
 // Circuit imprimé : empreintes à trous traversants, réseaux, chevelu, placement, routage auto (A*), DRC. Unités : mils, y vers le bas.
 import type { Circuit, Part, Wire } from './circuit';
-import { LIB, canonPin } from './library';
+import { LIB, canonPin, npnOf } from './library';
 
 export const PAD_D = 60, DRILL = 32, CLEAR = 8, TRACK_W = 16, GRID = 25, VIA_D = 32, VIA_DRILL = 16, VIA_COST = 10;
 export interface Via { id: number; x: number; y: number; gnd?: boolean; stitch?: boolean } // gnd : via de masse, relié au plan ; stitch : posé par la couture auto
@@ -26,13 +26,17 @@ export const FOOT: Record<string, FP> = {
   // DIP-8 : pas 2,54 mm, rangées à 7,62 mm ; broche 1 en bas à gauche, encoche à gauche
   dip8: { pads: { '1': [-150, 150], '2': [-50, 150], '3': [50, 150], '4': [150, 150], '5': [150, -150], '6': [50, -150], '7': [-50, -150], '8': [-150, -150] }, body: { kind: 'rect', w: 400, h: 220 }, mark: [[-200, -35], [-170, -25], [-160, 0], [-170, 25], [-200, 35]] },
 };
+// TO-92 aux pattes écartées à 2,54 mm, face plate vers le bas (repère). L'ordre des pastilles 1 à 3 dépend du modèle.
+const to92 = (order: string): FP => ({ pads: Object.fromEntries([...order].map((pin, i) => [pin, [(i - 1) * 100, 0] as Pt])), body: { kind: 'rect', w: 300, h: 180 }, mark: [[-150, 60], [150, 60]] });
+FOOT.npn = to92('CBE');
+export const footOf = (p: Part): FP | undefined => p.type === 'npn' ? to92(npnOf(p).order) : FOOT[p.type];
 export const hasFoot = (p: Part) => !!FOOT[p.type];
 export const boardOf = (c: Circuit): Board => (c.board as Board | undefined) ?? { w: 2400, h: 1400 };
 const rot = ([x, y]: Pt, r: number): Pt => { r = ((r % 360) + 360) % 360; for (let i = 0; i < r / 90; i++) [x, y] = [-y, x]; return [x, y]; };
 export interface Pad { key: string; part: Part; pin: string; x: number; y: number; drill: number }
 export function pads(c: Circuit): Pad[] {
   const out: Pad[] = [];
-  for (const p of c.parts) { const v = p.views.pcb, f = FOOT[p.type]; if (!v || !f) continue; for (const [pin, o] of Object.entries(f.pads)) { const [dx, dy] = rot(v.flip ? [-o[0], o[1]] : o, v.rot ?? 0); out.push({ key: `${p.id}.${pin}`, part: p, pin: pin.replace(/b$/, ''), x: v.at[0] + dx, y: v.at[1] + dy, drill: f.drill ?? DRILL }); } }
+  for (const p of c.parts) { const v = p.views.pcb, f = footOf(p); if (!v || !f) continue; for (const [pin, o] of Object.entries(f.pads)) { const [dx, dy] = rot(v.flip ? [-o[0], o[1]] : o, v.rot ?? 0); out.push({ key: `${p.id}.${pin}`, part: p, pin: pin.replace(/b$/, ''), x: v.at[0] + dx, y: v.at[1] + dy, drill: f.drill ?? DRILL }); } }
   return out;
 }
 export const tracks = (c: Circuit) => c.wires.filter(w => w.view === 'pcb' && w.points.length >= 2);

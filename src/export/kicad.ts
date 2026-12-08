@@ -1,6 +1,6 @@
 // Export vers KiCad 8 (.kicad_sch). Format écrit d'après sa spécification publique ; symboles dessinés ici (aucun code ni symbole KiCad).
 import type { Circuit, Wire } from '../core/circuit';
-import { LIB, pinPos } from '../core/library';
+import { LIB, npnOf, pinPos } from '../core/library';
 
 const MM = 0.0254; // 1 mil
 const n = (v: number) => String(+(v * MM).toFixed(4));
@@ -20,10 +20,17 @@ const SYM: Record<string, { id: string; ref: string; body: string; pins: Record<
   dip8: { id: 'EM:DIP8', ref: 'U', body: '(rectangle (start -2.54 3.81) (end 2.54 -6.35) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { '1': ['1', '1', 0], '2': ['2', '2', 0], '3': ['3', '3', 0], '4': ['4', '4', 0], '5': ['5', '5', 180], '6': ['6', '6', 180], '7': ['7', '7', 180], '8': ['8', '8', 180] } },
   ground: { id: 'EM:GND', ref: '#PWR', body: '(polyline (pts (xy 0 0) (xy 0 -1.27) (xy 1.27 -1.27) (xy 0 -2.54) (xy -1.27 -1.27) (xy 0 -1.27)) (stroke (width 0.152) (type default)) (fill (type none)))', pins: { G: ['GND', '1', 270] }, power: true },
 };
+// Transistor : les numéros de broches suivent le boîtier du modèle, d'où un symbole par brochage.
+for (const order of ['CBE', 'EBC']) {
+  const num = (pin: string) => String(order.indexOf(pin) + 1);
+  const line = (pts: string) => `(polyline (pts ${pts}) (stroke (width 0.254) (type default)) (fill (type none)))`;
+  SYM['npn_' + order] = { id: 'EM:Q_NPN_' + order, ref: 'Q', body: [line('(xy -2.54 0) (xy 0 0)'), line('(xy 0 -2.032) (xy 0 2.032)'), line('(xy 0 0.762) (xy 2.54 2.54)'), line('(xy 0 -0.762) (xy 2.54 -2.54)'), line('(xy 2.286 -1.524) (xy 2.54 -2.54) (xy 1.524 -2.54)')].join(' '), pins: { B: ['B', num('B'), 0], C: ['C', num('C'), 270], E: ['E', num('E'), 90] } };
+}
+const symOf = (p: Circuit['parts'][number]) => p.type === 'npn' ? 'npn_' + npnOf(p).order : p.type;
 const prop = (name: string, val: string, x: number, y: number, hide = false) => `(property ${q(name)} ${q(val)} (at ${x} ${y} 0) (effects (font (size 1.27 1.27))${hide ? ' (hide yes)' : ''}))`;
 
-function libSymbol(type: string): string {
-  const s = SYM[type], d = LIB[type]; const short = s.id.split(':')[1];
+function libSymbol(key: string): string {
+  const s = SYM[key], d = LIB[key.split('_')[0]]; const short = s.id.split(':')[1];
   const pins = Object.entries(s.pins).map(([k, [name, num, ang]]) => {
     const [x, y] = d.pins[k]; // mils, y vers le bas → y vers le haut dans la bibliothèque
     const len = s.power ? 0 : 2.54;
@@ -39,13 +46,13 @@ function libSymbol(type: string): string {
 
 export function exportKicadSch(c: Circuit): { text: string; warnings: string[] } {
   seq = 1; const warnings: string[] = [];
-  const parts = c.parts.filter(p => p.views.schematic && SYM[p.type]);
+  const parts = c.parts.filter(p => p.views.schematic && SYM[symOf(p)]);
   const skipped = c.parts.length - parts.length;
   if (skipped) warnings.push(`${skipped} pièce(s) hors bibliothèque non exportée(s).`);
-  const used = [...new Set(parts.map(p => p.type))];
+  const used = [...new Set(parts.map(symOf))];
   const rootId = uuid(); let pwr = 0; const inst: string[] = [];
   for (const p of parts) {
-    const s = SYM[p.type], d = LIB[p.type], v = p.views.schematic!; const [x, y] = v.at;
+    const s = SYM[symOf(p)], d = LIB[p.type], v = p.views.schematic!; const [x, y] = v.at;
     const ang = (360 - (((v.rot ?? 0) % 360) + 360) % 360) % 360;
     const ref = s.power ? `#PWR0${String(++pwr).padStart(2, '0')}` : p.label;
     const val = s.power ? 'GND' : (d.prop && p.props[d.prop]) || d.def || s.id.split(':')[1];
@@ -60,7 +67,7 @@ export function exportKicadSch(c: Circuit): { text: string; warnings: string[] }
   // dans ces deux cas, chaque réseau est exporté par des étiquettes posées sur les broches au lieu de fils.
   const ends = (w: Wire) => [w.from, w.to].map(e => { const p = e && parts.find(x => x.id === e.part); return p ? pinPos(p, e!.pin) : null; });
   const sw = c.wires.filter(w => w.view === 'schematic');
-  const labelled = parts.some(p => LIB[p.type].kind === 'X') || sw.some(w => { const [a, b] = ends(w); const s = w.points[0], t = w.points[w.points.length - 1]; return !!a && !!b && (a[0] !== s[0] || a[1] !== s[1] || b[0] !== t[0] || b[1] !== t[1]); });
+  const labelled = parts.some(p => LIB[p.type].kind === 'X' || LIB[p.type].kind === 'Q') || sw.some(w => { const [a, b] = ends(w); const s = w.points[0], t = w.points[w.points.length - 1]; return !!a && !!b && (a[0] !== s[0] || a[1] !== s[1] || b[0] !== t[0] || b[1] !== t[1]); });
   const labels: string[] = [];
   if (labelled) {
     const par = new Map<string, string>(); const root = (k: string): string => { const p = par.get(k); return p === undefined || p === k ? k : root(p); }; const at = new Map<string, [number, number]>();

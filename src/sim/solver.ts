@@ -2,7 +2,10 @@
 import type { Element, Netlist, Timer } from './netlist';
 
 const VT = 0.02585, GMIN = 1e-12;
-export interface Solution { v: number[]; iSrc: Record<string, number>; iElem: Record<string, number>; iterations: number }
+// NPN : modèle d'Ebers-Moll (forme « transport »), mêmes paramètres pour tous les modèles proposés.
+const IS = 1e-14, BF = 200, BR = 2;
+const junction = (x: number) => IS * (Math.exp(Math.min(x / VT, 40)) - 1); // plafond (vers 1 V) : garde la matrice résoluble si la base est reliée à la pile
+export interface Solution { v: number[]; iSrc: Record<string, number>; iElem: Record<string, number>; iBase: Record<string, number>; iterations: number }
 
 function gauss(A: number[][], b: number[]): number[] {
   const n = b.length;
@@ -26,6 +29,7 @@ const limit = (vn: number, vo: number, nvt: number, is: number) => {
 function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: number[]): Solution {
   const N = nl.nodes - 1; const vs = nl.elements.filter(e => e.kind === 'V'); const M = N + vs.length;
   let v = vGuess.slice(); const vd = new Map<Element, number>(nl.elements.filter(e => e.kind === 'D').map(e => [e, (v[e.a] ?? 0) - (v[e.b] ?? 0)]));
+  const vq = nl.bjts.map(q => [(v[q.b] ?? 0) - (v[q.e] ?? 0), (v[q.b] ?? 0) - (v[q.c] ?? 0)]); // [Vbe, Vbc] linéarisés
   for (let it = 1; it <= 150; it++) {
     const A = Array.from({ length: M }, () => new Array(M).fill(0)); const z = new Array(M).fill(0);
     const g = (a: number, b: number, G: number) => { if (a) A[a - 1][a - 1] += G; if (b) A[b - 1][b - 1] += G; if (a && b) { A[a - 1][b - 1] -= G; A[b - 1][a - 1] -= G; } };
@@ -40,12 +44,25 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
         const id = is * (ex - 1), gd = is / nvt * ex + GMIN; g(e.a, e.b, gd); inj(e.b, e.a, id - gd * x) ; // i = gd*v + Ieq (a→b)
       } else { const r = N + k++; if (e.a) { A[e.a - 1][r] += 1; A[r][e.a - 1] += 1; } if (e.b) { A[e.b - 1][r] -= 1; A[r][e.b - 1] -= 1; } z[r] = e.value; }
     }
+    nl.bjts.forEach((q, i) => {
+      const [vbe, vbc] = vq[i]; const If = junction(vbe), Ir = junction(vbc);
+      const gf = (If + IS) / VT + GMIN, gr = (Ir + IS) / VT + GMIN;
+      // courant entrant dans la borne t : i0, de pente dbe selon Vbe et dbc selon Vbc
+      const stamp = (t: number, i0: number, dbe: number, dbc: number) => {
+        if (!t) return;
+        for (const [node, G] of [[q.b, dbe + dbc], [q.e, -dbe], [q.c, -dbc]]) if (node) A[t - 1][node - 1] += G;
+        z[t - 1] -= i0 - dbe * vbe - dbc * vbc;
+      };
+      const ic = If - Ir * (1 + 1 / BR), ib = If / BF + Ir / BR;
+      stamp(q.c, ic, gf, -gr * (1 + 1 / BR)); stamp(q.b, ib, gf / BF, gr / BR); stamp(q.e, -ic - ib, -gf * (1 + 1 / BF), gr);
+    });
     const x = gauss(A, z); const nv = [0, ...x.slice(0, N)];
     let dmax = 0; for (let i = 0; i < nv.length; i++) dmax = Math.max(dmax, Math.abs(nv[i] - (v[i] ?? 0)));
     v = nv;
     let nonlin = false;
     for (const e of nl.elements) if (e.kind === 'D') { const { is, n } = e.model!; const nvt = n * VT; const raw = v[e.a] - v[e.b]; const old = vd.get(e)!; const lim = limit(raw, old, nvt, is); if (Math.abs(lim - raw) > 1e-9 || Math.abs(lim - old) > 1e-7) nonlin = true; vd.set(e, lim); }
-    const hasD = nl.elements.some(e => e.kind === 'D');
+    nl.bjts.forEach((q, i) => [v[q.b] - v[q.e], v[q.b] - v[q.c]].forEach((raw, k) => { const old = vq[i][k]; const lim = limit(raw, old, VT, IS); if (Math.abs(lim - raw) > 1e-9 || Math.abs(lim - old) > 1e-7) nonlin = true; vq[i][k] = lim; }));
+    const hasD = nl.bjts.length > 0 || nl.elements.some(e => e.kind === 'D');
     if (!hasD || (!nonlin && dmax < 1e-6)) {
       const iSrc: Record<string, number> = {}, iElem: Record<string, number> = {}; k = 0;
       for (const e of nl.elements) {
@@ -55,7 +72,9 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
         else if (e.kind === 'C') iElem[e.label] = h ? e.value / h * ((v[e.a] - v[e.b]) - (vPrev[e.a] - vPrev[e.b])) : 0;
         else { const { is, n } = e.model!; iElem[e.label] = is * (Math.exp(Math.min((v[e.a] - v[e.b]) / (n * VT), 80)) - 1); }
       }
-      return { v, iSrc, iElem, iterations: it };
+      const iBase: Record<string, number> = {};
+      for (const q of nl.bjts) { const If = junction(v[q.b] - v[q.e]), Ir = junction(v[q.b] - v[q.c]); iElem[q.label] = If - Ir * (1 + 1 / BR); iBase[q.label] = If / BF + Ir / BR; }
+      return { v, iSrc, iElem, iBase, iterations: it };
     }
   }
   throw new Error('Pas de convergence (circuit non linéaire instable).');
