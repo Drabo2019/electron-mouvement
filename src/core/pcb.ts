@@ -26,7 +26,7 @@ export const FOOT: Record<string, FP> = {
   // moteur : deux bornes au pas de 5,08 mm pour ses fils (le moteur reste hors carte)
   motor: { pads: { '1': [-100, 0], '2': [100, 0] }, drill: 40, body: { kind: 'rect', w: 340, h: 160 } },
   // relais SRD à 1 inverseur (cotes de l'empreinte KiCad) : pastilles 1 à 5 = COM, bobine, NO, NC, bobine
-  relay: { pads: { COM: [-335, 0], A1: [-258, 238], NO: [222, 238], NC: [224, -236], A2: [-258, -234] }, d: 100, drill: 51, body: { kind: 'rect', w: 772, h: 606 } },
+  relay: { pads: { COM: [-335, 0], A1: [-258, 238], NO: [222, 238], NC: [224, -236], A2: [-258, -234] }, d: 100, drill: 51, body: { kind: 'rect', w: 800, h: 606 } },
   // DIP-8 : pas 2,54 mm, rangées à 7,62 mm ; broche 1 en bas à gauche, encoche à gauche
   dip8: { pads: { '1': [-150, 150], '2': [-50, 150], '3': [50, 150], '4': [150, 150], '5': [150, -150], '6': [50, -150], '7': [-50, -150], '8': [-150, -150] }, body: { kind: 'rect', w: 400, h: 220 }, mark: [[-200, -35], [-170, -25], [-160, 0], [-170, 25], [-200, 35]] },
 };

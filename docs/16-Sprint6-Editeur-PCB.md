@@ -20,7 +20,7 @@ Code : `app/src/core/pcb.ts` (empreintes, réseaux, chevelu, placement, routage 
 ## Limites honnêtes
 - Pas de plans de masse, pas de texte en sérigraphie, pastilles rondes seulement, pièces à 2 broches.
 - Le routeur ne fait que des angles droits et peut échouer sur des cartes denses.
-- **Faire vérifier les Gerber par le fabricant avant toute commande** : aucun visualiseur Gerber indépendant n'a été utilisé ici.
+- **Faire vérifier les Gerber par le fabricant avant toute commande** (contrôle par un lecteur indépendant : voir plus bas).
 
 ## Vias (ajout)
 - Via 0,8 mm / perçage 0,4 mm. Le routeur auto passe sur 2 couches et pose un via quand il le faut (coût élevé : il préfère rester sur une couche). En tracé manuel, le bouton **Via + changer de couche** pose un via au dernier point et bascule la couche.
@@ -100,3 +100,13 @@ Limites : le circuit n'est toujours pas simulé ; pas de noms sur la carte ni da
 Poussoir 6 × 6 mm (broches à 6,5 × 4,5 mm, perçage 1,1 mm), reliées deux à deux dans le boîtier. Maintenir le doigt ou la souris dessus pendant la simulation (schéma et plaque d'essai). Sur la plaque, il est à cheval sur la rainure ; sur la carte, les deux pastilles de chaque borne sont routées. Test `scripts/test-button.ts` ; 8 orientations au DRC KiCad 10 = 0 pastille non connectée (seul avis : bibliothèque d'empreintes).
 Limites : pas d'actionnement au clavier ; pas d'interrupteur à position fixe ; pas de rebonds simulés ; « Tracer » le considère ouvert ; vérifier l'empreinte avec le bouton réel avant fabrication.
 CEM : un bouton relié par un câble ou accessible à la main reçoit des décharges et des parasites : prévoir une résistance de tirage et un condensateur (10 à 100 nF) près de l'entrée.
+
+## Contrôle des Gerber par un lecteur indépendant (gerbonara 1.6.3)
+Cartes : exemple NE555, exemple relais, et relais avec plans sur les deux faces, 89 vias de couture et une pièce retournée.
+- Couches et perçages reconnus d'après les noms de fichiers.
+- Test électrique depuis les seuls Gerber et Excellon : 0 coupure, 0 court-circuit, aucun écart entre réseaux sous 0,15 mm. Le test détecte bien une faute introduite exprès.
+- Comparaison avec les fichiers de KiCad 10 : tous les perçages concordent (24, 26, 115) ; cuivre identique hors minuscules pointes des plans (moins de 0,15 mm de large).
+- Masque de soudure : ouverture plus large que celle de KiCad (0,1 mm de marge par côté contre 0), choix normal.
+- Corrigé : le contour du relais en sérigraphie mordait sur la pastille COM.
+- Le lecteur signale « G90 après la fin d'en-tête » dans le fichier de perçage, comme dans celui de KiCad : sans effet.
+- Restent : aucune marque de polarité en sérigraphie (diode, LED, pile) ; aucune carte réellement fabriquée ; l'aperçu du fabricant reste à vérifier avant commande.
