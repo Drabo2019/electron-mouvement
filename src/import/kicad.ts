@@ -7,7 +7,7 @@ import { all, find, num, parseSexpr, str, type Node } from './sexpr';
 export type { ImportResult };
 interface LibPin { unit: number; style: number; x: number; y: number; name: string; number: string }
 interface LibSym { pins: LibPin[]; power: boolean }
-type Cls = 'resistor' | 'capacitor' | 'led' | 'diode' | 'battery' | 'connector4' | 'dip8' | 'GND' | 'PWR' | null;
+type Cls = 'resistor' | 'capacitor' | 'led' | 'diode' | 'battery' | 'connector4' | 'dip8' | 'button' | 'GND' | 'PWR' | null;
 
 const MIL = 1 / 0.0254;
 const key = (x: number, y: number) => `p:${Math.round(x * 1000)},${Math.round(y * 1000)}`;
@@ -22,6 +22,7 @@ function classify(libId: string, power: boolean, value: string): Cls {
   if (/^(Battery|Battery_Cell|Cell|VDC|V_DC)$/.test(n)) return 'battery';
   if (/^Conn_01x04/.test(n)) return 'connector4';
   if (n === 'DIP8') return 'dip8';
+  if (/^SW_Push/.test(n)) return 'button';
   return null;
 }
 
@@ -81,6 +82,7 @@ export function importKicadSch(text: string, title = 'Import KiCad'): ImportResu
     // propriétés
     const d = LIB[cls]; const p: Record<string, string> = {};
     if (cls === 'led') p.color = ['Green', 'Yellow', 'Orange', 'Blue', 'White'].find(c => value.toLowerCase().includes(c.toLowerCase())) ?? 'Red';
+    else if (!d.prop) { /* bouton : aucune valeur */ }
     else if (d.prop === 'model') p.model = value || d.def;
     else { if (Number.isNaN(parseValue(value))) { warnings.push(`${ref} : valeur « ${value} » illisible, ${d.def} utilisée.`); p[d.prop] = d.def; } else p[d.prop] = value; }
     // position / rotation : on choisit la rotation dont les broches collent à celles de KiCad

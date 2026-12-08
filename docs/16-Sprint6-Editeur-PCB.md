@@ -95,3 +95,8 @@ Limites : distances mesurées en ligne droite (pas le long des pistes) ; une dio
 ## Modèles de circuits DIP-8
 Menu « Valeur » du DIP-8 : générique, **NE555, LM358, LM741, ATtiny85** (`ICS` dans `core/library.ts`). Les broches sont nommées sur le schéma. Le contrôle CEM vérifie l'alimentation, la masse (555, ATtiny85) et le découplage ; sur un ampli-op à double alimentation, aussi la broche V−. Cette section remplace la limite « sans noms de broches ».
 Limites : le circuit n'est toujours pas simulé ; pas de noms sur la carte ni dans le symbole KiCad exporté (seule la valeur) ; pas d'autres tailles de boîtier.
+
+## Bouton poussoir
+Poussoir 6 × 6 mm (broches à 6,5 × 4,5 mm, perçage 1,1 mm), reliées deux à deux dans le boîtier. Maintenir le doigt ou la souris dessus pendant la simulation (schéma et plaque d'essai). Sur la plaque, il est à cheval sur la rainure ; sur la carte, les deux pastilles de chaque borne sont routées. Test `scripts/test-button.ts` ; 8 orientations au DRC KiCad 10 = 0 pastille non connectée (seul avis : bibliothèque d'empreintes).
+Limites : pas d'actionnement au clavier ; pas d'interrupteur à position fixe ; pas de rebonds simulés ; « Tracer » le considère ouvert ; vérifier l'empreinte avec le bouton réel avant fabrication.
+CEM : un bouton relié par un câble ou accessible à la main reçoit des décharges et des parasites : prévoir une résistance de tirage et un condensateur (10 à 100 nF) près de l'entrée.

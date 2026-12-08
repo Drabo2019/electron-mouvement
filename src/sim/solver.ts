@@ -63,22 +63,24 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
 
 // NE555 simplifié : bascule commandée par TRIG (< 1/3), THR (> 2/3) et RESET ; sortie et décharge remplacées par des résistances.
 const latch = (t: Timer, v: number[], q: boolean) => t.reset !== null && v[t.reset] - v[t.gnd] < 0.7 ? false : v[t.trig] < v[t.tn] ? true : v[t.thr] > v[t.ctrl] ? false : q;
-function withTimers(nl: Netlist, q: boolean[]): Netlist {
+const NONE: ReadonlySet<number> = new Set();
+// Ajoute ce qui dépend de l'état : sorties des NE555 et boutons enfoncés (identifiants de pièces).
+function withState(nl: Netlist, q: boolean[], pressed: ReadonlySet<number>): Netlist {
   const R = (label: string, a: number, b: number, value: number): Element => ({ kind: 'R', label, partId: 0, a, b, value, hidden: true });
-  return { ...nl, elements: [...nl.elements, ...nl.timers.flatMap((t, i) => q[i] ? [R('h', t.vcc, t.out, 100)] : [R('l', t.out, t.gnd, 10), R('d', t.dis, t.gnd, 10)])] };
+  return { ...nl, elements: [...nl.elements, ...nl.switches.filter(s => pressed.has(s.partId)).map(s => R('s', s.a, s.b, 0.05)), ...nl.timers.flatMap((t, i) => q[i] ? [R('h', t.vcc, t.out, 100)] : [R('l', t.out, t.gnd, 10), R('d', t.dis, t.gnd, 10)])] };
 }
 // Continu : les bascules sont itérées jusqu'à stabilité ; un oscillateur n'en a pas.
-export function solveDC(nl: Netlist): Solution & { unstable?: boolean } {
+export function solveDC(nl: Netlist, pressed = NONE): Solution & { unstable?: boolean } {
   const zero = new Array(nl.nodes).fill(0); let q = nl.timers.map(() => false);
   for (let i = 0; ; i++) {
-    const s = solveStep(withTimers(nl, q), null, zero, zero); const next = nl.timers.map((t, k) => latch(t, s.v, q[k]));
+    const s = solveStep(withState(nl, q, pressed), null, zero, zero); const next = nl.timers.map((t, k) => latch(t, s.v, q[k]));
     if (next.every((x, k) => x === q[k])) return s; if (i === 6) return { ...s, unstable: true }; q = next;
   }
 }
 // Transitoire pas à pas (condensateurs déchargés au départ).
 export function stepper(nl: Netlist, h: number) {
   let prev: number[] = new Array(nl.nodes).fill(0), q = nl.timers.map(() => false);
-  return () => { const s = solveStep(withTimers(nl, q), h, prev, prev); prev = s.v; q = nl.timers.map((t, k) => latch(t, s.v, q[k])); return { sol: s, q }; };
+  return (pressed = NONE) => { const s = solveStep(withState(nl, q, pressed), h, prev, prev); prev = s.v; q = nl.timers.map((t, k) => latch(t, s.v, q[k])); return { sol: s, q }; };
 }
 
 export function solveTransient(nl: Netlist, tstop: number, steps = 400): { t: number[]; v: number[][] } {

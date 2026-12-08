@@ -66,6 +66,7 @@ const de: typeof en = {
   pcb_place: "Auto-Platzieren",
   pcb_route: "Auto-Routing",
   pcb_drc: "Prüfen (DRC)",
+  sim_press: "Zum Drücken Finger oder Maus auf dem Taster halten.",
   pcb_cem: "EMV prüfen",
   pcb_cem_ok: "Keine EMV-Warnung bei den geprüften Punkten.",
   pcb_cem_note: "Nur ein Anhaltspunkt (Entkopplung, Stecker, Massefläche und Vias): kein Nachweis der EMV-Konformität.",

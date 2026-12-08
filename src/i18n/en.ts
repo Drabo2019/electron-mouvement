@@ -86,6 +86,7 @@ export default {
   pcb_place: "Auto-place",
   pcb_route: "Auto-route",
   pcb_drc: "Check (DRC)",
+  sim_press: "Hold your finger or mouse on the push button to press it.",
   pcb_cem: "Check EMC",
   pcb_cem_ok: "No EMC warning on the points checked.",
   pcb_cem_note: "Indicative check only (decoupling, connectors, ground plane and vias): it does not prove EMC compliance.",

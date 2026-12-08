@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
 import { ICS, LIB, fmt, icOf, pinPos } from '../core/library';
-import { useSim } from './useSim';
+import { usePress, useSim } from './useSim';
 import { buildNetlist, toSpice } from '../sim/netlist';
 import { solveTransient } from '../sim/solver';
 import type { Dict } from '../i18n';
@@ -10,7 +10,7 @@ type Sel = { k: 'part' | 'wire'; id: number } | null;
 const snap = (n: number) => Math.round(n / 100) * 100;
 const COLORS = ['Red', 'Green', 'Yellow', 'Orange', 'Blue', 'White'];
 
-function Symbol({ p, glow, iec }: { p: Part; glow: number; iec: boolean }) {
+function Symbol({ p, glow, iec, held }: { p: Part; glow: number; iec: boolean; held: boolean }) {
   const s = { fill: 'none', stroke: 'var(--text)', strokeWidth: 14, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
   switch (p.type) {
     case 'resistor': return iec ? <g {...s}><path d="M-200 0H-120M120 0H200" /><rect x={-120} y={-45} width={240} height={90} /></g> : <g {...s}><path d="M-200 0H-120L-90-50-30 50 30-50 90 50 120 0H200" /></g>;
@@ -18,6 +18,7 @@ function Symbol({ p, glow, iec }: { p: Part; glow: number; iec: boolean }) {
     case 'led': case 'diode': return <g {...s}><path d="M-200 0H-60M60 0H200M60-70V70" /><path d="M-60-70V70L60 0Z" fill="var(--surface)" />
       {p.type === 'led' && <><circle r={150} cx={0} cy={0} fill={String(p.props.color ?? 'red').toLowerCase()} stroke="none" opacity={glow * 0.6} /><path d="M-10-100L40-170M30-80L80-150" strokeWidth={9} /></>}</g>;
     case 'battery': return <g {...s}><path d="M0-200V-40M0 40V200M-90-40H90M-50 40H50" /><text x={110} y={-60} fill="var(--text)" stroke="none" fontSize={70}>+</text></g>;
+    case 'button': { const y = held ? -22 : -70; return <g {...s}><path d={`M-200 0H-90M90 0H200M-100 ${y}H100M0 ${y}V${y - 70}`} /><circle cx={-70} r={18} /><circle cx={70} r={18} /></g>; }
     case 'ground': return <g {...s}><path d="M0 0V40M-80 40H80M-50 90H50M-20 140H20" /></g>;
     case 'connector4': case 'dip8': { const d = LIB[p.type]; return <g {...s}><rect x={-120} y={-170} width={p.type === 'dip8' ? 240 : 150} height={440} fill="var(--surface)" />
       {Object.entries(d.pins).map(([k, [x, y]]) => { const name = icOf(p)?.names[+k - 1]; return <g key={k}><path d={`M${x} ${y}H${x < 0 ? -120 : 120}`} /><text x={x < 0 ? (name ? -108 : -90) : (name ? 108 : 90)} y={y + (name ? 15 : 20)} fontSize={name ? 42 : 56} textAnchor={x < 0 ? 'start' : 'end'} fill="var(--text)" stroke="none">{name ?? k}</text>
@@ -51,7 +52,8 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
   }, [circuit.parts.length, drag.current === null && circuit]);
   const view = frozen.current ?? vb;
 
-  const res = useSim(on, circuit);
+  const [pressed, press] = usePress();
+  const res = useSim(on, circuit, pressed);
   const toLocal = (e: React.PointerEvent) => { const s = svg.current!; const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM()!.inverse()); return [q.x, q.y]; };
 
   const add = (type: string) => {
@@ -70,7 +72,8 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
     commit({ ...circuit, nextId: circuit.nextId + 1, wires: [...circuit.wires, w] }); setPending(null);
   };
   const down = (e: React.PointerEvent, p: Part) => {
-    e.stopPropagation(); setSel({ k: 'part', id: p.id }); const [x, y] = toLocal(e); const at = p.views.schematic!.at;
+    e.stopPropagation(); if (on && p.type === 'button') return press(p.id); // en simulation, on appuie au lieu de déplacer
+    setSel({ k: 'part', id: p.id }); const [x, y] = toLocal(e); const at = p.views.schematic!.at;
     undo.current = [...undo.current.slice(-49), circuit]; frozen.current = vb; drag.current = { id: p.id, dx: x - at[0], dy: y - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId);
   };
   const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [x, y] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, schematic: { ...p.views.schematic!, at: [snap(x - d.dx), snap(y - d.dy)] } } } : p) }); };
@@ -92,7 +95,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
       <button onClick={exportKicad}>{t.ed_kicad}</button>
       {pending && <span className="warn">{t.ed_wire_hint}</span>}
     </div>
-    <svg ref={svg} className="canvas" viewBox={view} onPointerMove={move} onPointerUp={up} onPointerDown={() => { setSel(null); setPending(null); }} role="img" aria-label={circuit.title}>
+    <svg ref={svg} className="canvas" viewBox={view} onPointerMove={move} onPointerUp={up} onPointerDown={() => { setSel(null); setPending(null); }} onContextMenu={e => e.preventDefault()} role="img" aria-label={circuit.title}>
       <defs><pattern id="g" width={100} height={100} patternUnits="userSpaceOnUse"><circle cx={0} cy={0} r={5} fill="var(--line)" /></pattern></defs>
       <rect x={-5000} y={-5000} width={10000} height={10000} fill="url(#g)" />
       {circuit.wires.filter(w => w.view === 'schematic').map(w => { const pts = wirePts(w).map(p => p.join(',')).join(' '); const s = sel?.k === 'wire' && sel.id === w.id; return <g key={w.id} onPointerDown={e => { e.stopPropagation(); setSel({ k: 'wire', id: w.id }); }}>
@@ -101,7 +104,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
         return <g key={p.id}>
           <g transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0})`} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>
             <rect x={-230} y={-230} width={460} height={tall ? 530 : 460} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} />
-            <Symbol p={p} glow={Math.min(1, cur / 0.015)} iec={iec} />
+            <Symbol p={p} glow={Math.min(1, cur / 0.015)} iec={iec} held={pressed.has(p.id)} />
           </g>
           <text x={v.at[0] + (p.type === 'battery' ? -130 : 0)} y={v.at[1] - (p.type === 'battery' ? 0 : tall ? 200 : 150)} textAnchor={p.type === 'battery' ? 'end' : 'middle'} fontSize={64} fontWeight={700} fill="var(--text)" pointerEvents="none">{p.label}</text>
           {d?.prop && <text x={v.at[0]} y={v.at[1] + (tall ? 350 : 230)} textAnchor="middle" fontSize={52} fill="var(--muted)" pointerEvents="none">{p.props[d.prop]}</text>}
@@ -120,6 +123,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
       <button onClick={del}>🗑 {t.ed_delete}</button></div></div>}
     {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
     {on && <div className="card" role="status">
+      {circuit.parts.some(p => p.type === 'button') && <p style={{ margin: '0 0 6px' }}>{t.sim_press}</p>}
       {res?.e && <p className="err">{res.e}</p>}
       {r && <>{r.warnings.map((w, i) => <p key={i} className="warn">⚠ {w}</p>)}
         <p style={{ margin: 0 }}>{Object.entries(r.sol.iElem).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></>}

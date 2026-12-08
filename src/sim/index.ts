@@ -3,18 +3,18 @@ import { buildNetlist, type Netlist } from './netlist';
 import { solveDC, stepper, type Solution } from './solver';
 export interface SimResult { pinV: Record<string, number>; sol: Solution; warnings: string[] }
 const LED_MAX = 0.03;
-export function simulate(c: Circuit): SimResult {
-  const nl = buildNetlist(c); const sol = solveDC(nl);
+export function simulate(c: Circuit, pressed?: ReadonlySet<number>): SimResult {
+  const nl = buildNetlist(c); const sol = solveDC(nl, pressed);
   return result(c, nl, sol, sol.unstable ? [...nl.warnings, 'Le circuit oscille : pas de point de repos.'] : nl.warnings);
 }
 export const LIVE_STEP = 0.001; // s
 // Simulation animée, seulement s'il y a un NE555 : chaque appel avance de « steps » pas.
-export function live(c: Circuit): ((steps: number) => SimResult) | null {
+export function live(c: Circuit): ((steps: number, pressed?: ReadonlySet<number>) => SimResult) | null {
   const nl = buildNetlist(c); if (!nl.timers.length) return null;
   const next = stepper(nl, LIVE_STEP); let q = nl.timers.map(() => false);
-  return steps => {
+  return (steps, pressed) => {
     let sol!: Solution, toggles = 0;
-    for (let i = 0; i < steps; i++) { const r = next(); sol = r.sol; if (r.q.some((x, k) => x !== q[k])) toggles++; q = r.q; }
+    for (let i = 0; i < steps; i++) { const r = next(pressed); sol = r.sol; if (r.q.some((x, k) => x !== q[k])) toggles++; q = r.q; }
     return result(c, nl, sol, toggles > 5 ? [...nl.warnings, 'Oscillation trop rapide pour l\'animation : utilisez le tracé en fonction du temps.'] : nl.warnings);
   };
 }

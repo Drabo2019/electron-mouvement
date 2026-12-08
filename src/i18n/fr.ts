@@ -86,6 +86,7 @@ export default {
   pcb_place: "Placer auto",
   pcb_route: "Router auto",
   pcb_drc: "Vérifier (DRC)",
+  sim_press: "Maintenez le doigt ou la souris sur le bouton poussoir pour l'actionner.",
   pcb_cem: "Vérifier CEM",
   pcb_cem_ok: "Aucune alerte CEM parmi les points contrôlés.",
   pcb_cem_note: "Contrôle indicatif (découplage, connecteurs, plan et vias de masse) : il ne prouve pas la conformité CEM.",

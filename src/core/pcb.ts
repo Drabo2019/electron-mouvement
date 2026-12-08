@@ -19,6 +19,8 @@ export const FOOT: Record<string, FP> = {
   led: { pads: { A: [-50, 0], K: [50, 0] }, body: { kind: 'circle', r: 120 } },
   diode: { pads: { A: [-200, 0], K: [200, 0] }, body: { kind: 'rect', w: 300, h: 90 } },
   battery: { pads: { '+': [-100, 0], '-': [100, 0] }, body: { kind: 'rect', w: 340, h: 160 } },
+  // poussoir 6 × 6 mm : 4 broches à 6,5 × 4,5 mm, reliées deux à deux dans le boîtier (« 1b » est la jumelle de « 1 ») ; chaque paire est aussi routée
+  button: { pads: { '1': [-128, -89], '2': [-128, 89], '1b': [128, -89], '2b': [128, 89] }, drill: 43, body: { kind: 'rect', w: 180, h: 240 } },
   // barrette 2,54 mm : perçage 1 mm (une broche carrée de 0,64 mm ne passe pas dans 0,8 mm)
   connector4: { pads: { '1': [-150, 0], '2': [-50, 0], '3': [50, 0], '4': [150, 0] }, drill: 40, body: { kind: 'rect', w: 400, h: 100 }, mark: [[-100, -50], [-100, 50]] },
   // DIP-8 : pas 2,54 mm, rangées à 7,62 mm ; broche 1 en bas à gauche, encoche à gauche
@@ -30,7 +32,7 @@ const rot = ([x, y]: Pt, r: number): Pt => { r = ((r % 360) + 360) % 360; for (l
 export interface Pad { key: string; part: Part; pin: string; x: number; y: number; drill: number }
 export function pads(c: Circuit): Pad[] {
   const out: Pad[] = [];
-  for (const p of c.parts) { const v = p.views.pcb, f = FOOT[p.type]; if (!v || !f) continue; for (const [pin, o] of Object.entries(f.pads)) { const [dx, dy] = rot(v.flip ? [-o[0], o[1]] : o, v.rot ?? 0); out.push({ key: `${p.id}.${pin}`, part: p, pin, x: v.at[0] + dx, y: v.at[1] + dy, drill: f.drill ?? DRILL }); } }
+  for (const p of c.parts) { const v = p.views.pcb, f = FOOT[p.type]; if (!v || !f) continue; for (const [pin, o] of Object.entries(f.pads)) { const [dx, dy] = rot(v.flip ? [-o[0], o[1]] : o, v.rot ?? 0); out.push({ key: `${p.id}.${pin}`, part: p, pin: pin.replace(/b$/, ''), x: v.at[0] + dx, y: v.at[1] + dy, drill: f.drill ?? DRILL }); } }
   return out;
 }
 export const tracks = (c: Circuit) => c.wires.filter(w => w.view === 'pcb' && w.points.length >= 2);
@@ -40,6 +42,7 @@ export function schNet(c: Circuit): (key: string) => string {
   const u = new U(); const type = (id: number) => c.parts.find(p => p.id === id)?.type ?? '';
   const k = (id: number, pin: string) => `${id}.${canonPin(type(id), pin)}`;
   for (const w of c.wires) if (w.view === 'schematic' && w.from && w.to) u.u(k(w.from.part, w.from.pin), k(w.to.part, w.to.pin));
+  for (const p of c.parts) if (p.type === 'button') for (const pin of ['1', '2']) u.u(`${p.id}.${pin}`, `${p.id}.${pin}b`);
   const g = c.parts.filter(p => p.type === 'ground').map(p => `${p.id}.G`); for (let i = 1; i < g.length; i++) u.u(g[0], g[i]);
   return key => u.f(key);
 }

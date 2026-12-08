@@ -4,7 +4,8 @@ import { LIB, canonPin, parseValue } from '../core/library';
 export interface Element { kind: 'R' | 'C' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
 export interface Timer { label: string; gnd: number; trig: number; out: number; reset: number | null; ctrl: number; thr: number; dis: number; vcc: number; tn: number }
-export interface Netlist { nodes: number; elements: Element[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
+export interface Switch { partId: number; a: number; b: number } // bouton poussoir, ouvert au repos
+export interface Netlist { nodes: number; elements: Element[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
 
 const VF: Record<string, number> = { red: 2, green: 2.1, yellow: 2.1, orange: 2, blue: 3, white: 3 };
 export function diodeModel(type: string, prop: string) {
@@ -27,7 +28,7 @@ export function buildNetlist(c: Circuit): Netlist {
   const ids = new Map<string, number>(); let n = 0; if (groot) ids.set(groot, 0);
   const node = (k: string) => { const r = find(k); if (!ids.has(r)) ids.set(r, ++n + (groot ? 0 : 0)); return ids.get(r)!; };
   if (!groot) { n = 0; }
-  const pinNode = new Map<string, number>(); const elements: Element[] = [];
+  const pinNode = new Map<string, number>(); const elements: Element[] = []; const switches: Switch[] = [];
   const ne555: { id: number; label: string; used: (pin: string) => boolean }[] = [];
   for (const p of c.parts) {
     const d = LIB[p.type]; if (!d) continue;
@@ -38,7 +39,8 @@ export function buildNetlist(c: Circuit): Netlist {
     const [pa, pb] = Object.keys(d.pins); const a = pinNode.get(`${p.id}.${pa}`)!, b = pinNode.get(`${p.id}.${pb}`)!;
     if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
     for (const pin of Object.keys(d.pins)) if (!used(pin)) warnings.push(`${p.label}.${pin} n'est pas reliée.`);
-    if (d.kind === 'D') elements.push({ kind: 'D', label: p.label, partId: p.id, a, b, value: 0, model: diodeModel(p.type, p.props[d.prop] ?? d.def) });
+    if (d.kind === 'S') switches.push({ partId: p.id, a, b });
+    else if (d.kind === 'D') elements.push({ kind: 'D', label: p.label, partId: p.id, a, b, value: 0, model: diodeModel(p.type, p.props[d.prop] ?? d.def) });
     else {
       const v = parseValue(p.props[d.prop], parseValue(d.def));
       if (!(v > 0)) { warnings.push(`${p.label} : valeur invalide.`); continue; }
@@ -54,13 +56,14 @@ export function buildNetlist(c: Circuit): Netlist {
     if (T.reset === null) warnings.push(`${t.label}.4 (RST) en l'air : à relier à VCC sur le montage réel.`);
     return T;
   });
-  return { nodes: n + 1, elements, timers, pinNode, warnings };
+  return { nodes: n + 1, elements, switches, timers, pinNode, warnings };
 }
 
 // Export texte SPICE (ngspice/LTspice/KiCad le lisent).
 export function toSpice(c: Circuit, nl = buildNetlist(c)): string {
   const L = [`* ${c.title} — exporté par Électron Mouvement`];
   const models = new Set<string>();
+  if (nl.switches.length) L.push('* Boutons poussoirs ouverts : non exportés.');
   for (const t of nl.timers) L.push(`* ${t.label} (NE555) non exporté : ajoutez son modèle SPICE.`);
   for (const e of nl.elements.filter(e => !e.hidden)) {
     if (e.kind === 'D') { const m = `M${e.label.replace(/\W/g, '')}`; models.add(`.model ${m} D(IS=${e.model!.is.toExponential(3)} N=${e.model!.n})`); L.push(`D${e.label} ${e.a} ${e.b} ${m}`); }

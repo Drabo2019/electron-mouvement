@@ -1,6 +1,6 @@
 // Bibliothèque minimale de pièces (unités : mils, grille 100). Les pièces .dez inconnues restent affichées comme boîtes.
 import type { Part } from './circuit';
-export type Kind = 'R' | 'C' | 'D' | 'V' | 'G' | 'X'; // X : pièce à plusieurs broches, non simulée
+export type Kind = 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'X'; // S : bouton poussoir ; X : pièce à plusieurs broches
 export interface PartDef { type: string; kind: Kind; prefix: string; pins: Record<string, [number, number]>; prop: string; def: string; name: string }
 export const LIB: Record<string, PartDef> = {
   resistor: { type: 'resistor', kind: 'R', prefix: 'R', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'resistance', def: '1k', name: 'Résistance' },
@@ -10,6 +10,7 @@ export const LIB: Record<string, PartDef> = {
   battery: { type: 'battery', kind: 'V', prefix: 'VCC', pins: { '+': [0, -200], '-': [0, 200] }, prop: 'voltage', def: '9V', name: 'Pile / source' },
   connector4: { type: 'connector4', kind: 'X', prefix: 'J', pins: { '1': [-200, -100], '2': [-200, 0], '3': [-200, 100], '4': [-200, 200] }, prop: 'model', def: 'Conn_4', name: 'Connecteur 4 broches' },
   dip8: { type: 'dip8', kind: 'X', prefix: 'U', pins: { '1': [-200, -100], '2': [-200, 0], '3': [-200, 100], '4': [-200, 200], '5': [200, 200], '6': [200, 100], '7': [200, 0], '8': [200, -100] }, prop: 'model', def: 'DIP-8', name: 'Circuit DIP-8' },
+  button: { type: 'button', kind: 'S', prefix: 'SW', pins: { '1': [-200, 0], '2': [200, 0] }, prop: '', def: '', name: 'Bouton poussoir' },
   ground: { type: 'ground', kind: 'G', prefix: 'GND', pins: { G: [0, 0] }, prop: '', def: '', name: 'Masse' },
 };
 // Circuits intégrés DIP-8 courants (brochages des fiches techniques). names : broches 1 à 8 ; vcc : broche d'alimentation ;
@@ -27,7 +28,7 @@ export function canonPin(type: string, pin: string): string {
   const p = pin.toLowerCase(); const d = LIB[type]; if (!d) return pin;
   if (pin in d.pins) return pin;
   if (d.kind === 'X') return /\d+/.exec(pin)?.[0] ?? pin;
-  if (d.kind === 'R' || d.kind === 'C') return /1|a$/.test(p) ? '1' : '2';
+  if (d.kind === 'R' || d.kind === 'C' || d.kind === 'S') return /1|a$/.test(p) ? '1' : '2';
   if (d.kind === 'D') return /^a|anode|\+/.test(p) ? 'A' : 'K';
   if (d.kind === 'V') return /\+|plus|pos|vcc|vin/.test(p) ? '+' : '-';
   return 'G';
