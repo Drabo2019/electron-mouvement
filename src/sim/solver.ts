@@ -1,5 +1,5 @@
 // Solveur MNA (analyse nodale modifiée) : point de fonctionnement DC (Newton pour diodes/LED) et transitoire (Euler arrière).
-import type { Element, Netlist } from './netlist';
+import type { Element, Netlist, Timer } from './netlist';
 
 const VT = 0.02585, GMIN = 1e-12;
 export interface Solution { v: number[]; iSrc: Record<string, number>; iElem: Record<string, number>; iterations: number }
@@ -49,6 +49,7 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
     if (!hasD || (!nonlin && dmax < 1e-6)) {
       const iSrc: Record<string, number> = {}, iElem: Record<string, number> = {}; k = 0;
       for (const e of nl.elements) {
+        if (e.hidden) continue;
         if (e.kind === 'V') iSrc[e.label] = -x[N + k++], iElem[e.label] = iSrc[e.label];
         else if (e.kind === 'R') iElem[e.label] = (v[e.a] - v[e.b]) / e.value;
         else if (e.kind === 'C') iElem[e.label] = h ? e.value / h * ((v[e.a] - v[e.b]) - (vPrev[e.a] - vPrev[e.b])) : 0;
@@ -60,11 +61,29 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
   throw new Error('Pas de convergence (circuit non linéaire instable).');
 }
 
-export const solveDC = (nl: Netlist): Solution => solveStep(nl, null, new Array(nl.nodes).fill(0), new Array(nl.nodes).fill(0));
+// NE555 simplifié : bascule commandée par TRIG (< 1/3), THR (> 2/3) et RESET ; sortie et décharge remplacées par des résistances.
+const latch = (t: Timer, v: number[], q: boolean) => t.reset !== null && v[t.reset] - v[t.gnd] < 0.7 ? false : v[t.trig] < v[t.tn] ? true : v[t.thr] > v[t.ctrl] ? false : q;
+function withTimers(nl: Netlist, q: boolean[]): Netlist {
+  const R = (label: string, a: number, b: number, value: number): Element => ({ kind: 'R', label, partId: 0, a, b, value, hidden: true });
+  return { ...nl, elements: [...nl.elements, ...nl.timers.flatMap((t, i) => q[i] ? [R('h', t.vcc, t.out, 100)] : [R('l', t.out, t.gnd, 10), R('d', t.dis, t.gnd, 10)])] };
+}
+// Continu : les bascules sont itérées jusqu'à stabilité ; un oscillateur n'en a pas.
+export function solveDC(nl: Netlist): Solution & { unstable?: boolean } {
+  const zero = new Array(nl.nodes).fill(0); let q = nl.timers.map(() => false);
+  for (let i = 0; ; i++) {
+    const s = solveStep(withTimers(nl, q), null, zero, zero); const next = nl.timers.map((t, k) => latch(t, s.v, q[k]));
+    if (next.every((x, k) => x === q[k])) return s; if (i === 6) return { ...s, unstable: true }; q = next;
+  }
+}
+// Transitoire pas à pas (condensateurs déchargés au départ).
+export function stepper(nl: Netlist, h: number) {
+  let prev: number[] = new Array(nl.nodes).fill(0), q = nl.timers.map(() => false);
+  return () => { const s = solveStep(withTimers(nl, q), h, prev, prev); prev = s.v; q = nl.timers.map((t, k) => latch(t, s.v, q[k])); return { sol: s, q }; };
+}
 
 export function solveTransient(nl: Netlist, tstop: number, steps = 400): { t: number[]; v: number[][] } {
   if (!(tstop > 0)) throw new Error('Durée invalide');
-  const h = tstop / steps; let prev = new Array(nl.nodes).fill(0); const t = [0], v = [prev];
-  for (let s = 1; s <= steps; s++) { prev = solveStep(nl, h, prev, prev).v; t.push(s * h); v.push(prev); }
+  const h = tstop / steps; const next = stepper(nl, h); const t = [0], v: number[][] = [new Array(nl.nodes).fill(0)];
+  for (let s = 1; s <= steps; s++) { t.push(s * h); v.push(next().sol.v); }
   return { t, v };
 }

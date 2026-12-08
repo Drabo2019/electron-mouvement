@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
 import { ICS, LIB, fmt, icOf, pinPos } from '../core/library';
-import { simulate } from '../sim';
+import { useSim } from './useSim';
 import { buildNetlist, toSpice } from '../sim/netlist';
 import { solveTransient } from '../sim/solver';
 import type { Dict } from '../i18n';
@@ -49,7 +49,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
   }, [circuit.parts.length, drag.current === null && circuit]);
   const view = frozen.current ?? vb;
 
-  const res = useMemo(() => { if (!on) return null; try { return { r: simulate(circuit) }; } catch (e) { return { e: (e as Error).message }; } }, [on, circuit]);
+  const res = useSim(on, circuit);
   const toLocal = (e: React.PointerEvent) => { const s = svg.current!; const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM()!.inverse()); return [q.x, q.y]; };
 
   const add = (type: string) => {
@@ -79,7 +79,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
   const exportKicad = async () => { const { exportKicadSch } = await import('../export/kicad'); const r = exportKicadSch(circuit); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text], { type: 'text/plain' })); a.download = (circuit.title || 'circuit') + '.kicad_sch'; a.click(); URL.revokeObjectURL(a.href); };
   const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toSpice(circuit)], { type: 'text/plain' })); a.download = (circuit.title || 'circuit') + '.cir'; a.click(); URL.revokeObjectURL(a.href); };
   const runTr = () => { try { const nl = buildNetlist(circuit); const n = nl.pinNode.get(probe || pins[0]); if (n === undefined) throw new Error('sonde'); const r = solveTransient(nl, parseFloat(ms) / 1000); setPlot({ t: r.t, v: r.v.map(x => x[n]) }); setErr(''); } catch (e) { setErr((e as Error).message); } };
-  const r = res && 'r' in res ? res.r : null;
+  const r = res?.r ?? null;
 
   return <>
     <div className="row">{Object.values(LIB).map(d => <button key={d.type} onClick={() => add(d.type)} title={d.name}>+ {d.name}</button>)}</div>
@@ -118,7 +118,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
       <button onClick={del}>🗑 {t.ed_delete}</button></div></div>}
     {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
     {on && <div className="card" role="status">
-      {res && 'e' in res && <p className="err">{res.e}</p>}
+      {res?.e && <p className="err">{res.e}</p>}
       {r && <>{r.warnings.map((w, i) => <p key={i} className="warn">⚠ {w}</p>)}
         <p style={{ margin: 0 }}>{Object.entries(r.sol.iElem).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></>}
       {circuit.parts.some(p => p.type === 'capacitor') && <div className="row" style={{ marginTop: 8 }}>

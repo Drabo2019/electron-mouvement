@@ -1,8 +1,10 @@
 import type { Circuit } from '../core/circuit';
 import { LIB, canonPin, parseValue } from '../core/library';
 
-export interface Element { kind: 'R' | 'C' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number } }
-export interface Netlist { nodes: number; elements: Element[]; pinNode: Map<string, number>; warnings: string[] }
+export interface Element { kind: 'R' | 'C' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean } // hidden : élément interne d'un circuit intégré
+// NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
+export interface Timer { label: string; gnd: number; trig: number; out: number; reset: number | null; ctrl: number; thr: number; dis: number; vcc: number; tn: number }
+export interface Netlist { nodes: number; elements: Element[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
 
 const VF: Record<string, number> = { red: 2, green: 2.1, yellow: 2.1, orange: 2, blue: 3, white: 3 };
 export function diodeModel(type: string, prop: string) {
@@ -26,14 +28,15 @@ export function buildNetlist(c: Circuit): Netlist {
   const node = (k: string) => { const r = find(k); if (!ids.has(r)) ids.set(r, ++n + (groot ? 0 : 0)); return ids.get(r)!; };
   if (!groot) { n = 0; }
   const pinNode = new Map<string, number>(); const elements: Element[] = [];
+  const ne555: { id: number; label: string; used: (pin: string) => boolean }[] = [];
   for (const p of c.parts) {
     const d = LIB[p.type]; if (!d) continue;
     for (const pin of Object.keys(d.pins)) pinNode.set(`${p.id}.${pin}`, node(`${p.id}.${pin}`));
     if (d.kind === 'G') continue;
-    if (d.kind === 'X') { if (p.type === 'dip8') warnings.push(`${p.label} : circuit intégré non simulé.`); continue; }
+    const used = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));
+    if (d.kind === 'X') { if (p.type === 'dip8') { if (p.props.model === 'NE555') ne555.push({ id: p.id, label: p.label, used }); else warnings.push(`${p.label} : circuit intégré non simulé.`); } continue; }
     const [pa, pb] = Object.keys(d.pins); const a = pinNode.get(`${p.id}.${pa}`)!, b = pinNode.get(`${p.id}.${pb}`)!;
     if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
-    const used = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));
     for (const pin of Object.keys(d.pins)) if (!used(pin)) warnings.push(`${p.label}.${pin} n'est pas reliée.`);
     if (d.kind === 'D') elements.push({ kind: 'D', label: p.label, partId: p.id, a, b, value: 0, model: diodeModel(p.type, p.props[d.prop] ?? d.def) });
     else {
@@ -42,14 +45,24 @@ export function buildNetlist(c: Circuit): Netlist {
       elements.push({ kind: d.kind as 'R' | 'C' | 'V', label: p.label, partId: p.id, a, b, value: v });
     }
   }
-  return { nodes: groot ? n + 1 : n + 1, elements, pinNode, warnings };
+  const timers: Timer[] = ne555.map(t => {
+    const at = (pin: number) => pinNode.get(`${t.id}.${pin}`)!;
+    const T: Timer = { label: t.label, gnd: at(1), trig: at(2), out: at(3), reset: t.used('4') ? at(4) : null, ctrl: at(5), thr: at(6), dis: at(7), vcc: at(8), tn: ++n };
+    [[T.vcc, T.ctrl], [T.ctrl, T.tn], [T.tn, T.gnd]].forEach(([a, b], i) => elements.push({ kind: 'R', label: `${t.label}.r${i}`, partId: t.id, a, b, value: 5000, hidden: true }));
+    warnings.push(`${t.label} : NE555 simulé par un modèle simplifié.`);
+    for (const [pin, name] of [['1', 'GND'], ['2', 'TRIG'], ['6', 'THR'], ['8', 'VCC']]) if (!t.used(pin)) warnings.push(`${t.label}.${pin} (${name}) n'est pas reliée.`);
+    if (T.reset === null) warnings.push(`${t.label}.4 (RST) en l'air : à relier à VCC sur le montage réel.`);
+    return T;
+  });
+  return { nodes: n + 1, elements, timers, pinNode, warnings };
 }
 
 // Export texte SPICE (ngspice/LTspice/KiCad le lisent).
 export function toSpice(c: Circuit, nl = buildNetlist(c)): string {
   const L = [`* ${c.title} — exporté par Électron Mouvement`];
   const models = new Set<string>();
-  for (const e of nl.elements) {
+  for (const t of nl.timers) L.push(`* ${t.label} (NE555) non exporté : ajoutez son modèle SPICE.`);
+  for (const e of nl.elements.filter(e => !e.hidden)) {
     if (e.kind === 'D') { const m = `M${e.label.replace(/\W/g, '')}`; models.add(`.model ${m} D(IS=${e.model!.is.toExponential(3)} N=${e.model!.n})`); L.push(`D${e.label} ${e.a} ${e.b} ${m}`); }
     else if (e.kind === 'V') L.push(`V${e.label} ${e.a} ${e.b} DC ${e.value}`);
     else L.push(`${e.kind}${e.label} ${e.a} ${e.b} ${e.value}`);

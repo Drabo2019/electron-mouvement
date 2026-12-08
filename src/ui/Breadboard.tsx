@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
 import { COLS, GAP_Y, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeAt, holeXY, partPins, onBreadboard } from '../core/breadboard';
 import { LIB, fmt, icOf } from '../core/library';
-import { simulate } from '../sim';
+import { useSim } from './useSim';
 import type { Dict } from '../i18n';
 
 const JC = ['#e5484d', '#3b82f6', '#f5a524', '#22c55e', '#a855f7', '#06b6d4'];
@@ -29,7 +29,8 @@ export default function Breadboard({ t, circuit, setCircuit }: { t: Dict; circui
   const svg = useRef<SVGSVGElement>(null); const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
   const commit = (c: Circuit) => { undo.current = [...undo.current.slice(-49), circuit]; setCircuit(c); setMsgs(null); };
   const toLocal = (e: React.PointerEvent) => { const s = svg.current!; const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM()!.inverse()); return [q.x, q.y]; };
-  const res = useMemo(() => { if (!on) return null; try { return simulate(deriveFromBoard(circuit)); } catch { return null; } }, [on, circuit]);
+  const wired = useMemo(() => deriveFromBoard(circuit), [circuit]);
+  const res = useSim(on, wired)?.r ?? null;
   const unplaced = circuit.parts.filter(p => onBreadboard(p) && !p.views.breadboard).length;
 
   const add = (type: string) => {

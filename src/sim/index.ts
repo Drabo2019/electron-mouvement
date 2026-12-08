@@ -1,10 +1,25 @@
 import type { Circuit } from '../core/circuit';
-import { buildNetlist } from './netlist';
-import { solveDC, type Solution } from './solver';
+import { buildNetlist, type Netlist } from './netlist';
+import { solveDC, stepper, type Solution } from './solver';
 export interface SimResult { pinV: Record<string, number>; sol: Solution; warnings: string[] }
 const LED_MAX = 0.03;
 export function simulate(c: Circuit): SimResult {
-  const nl = buildNetlist(c); const sol = solveDC(nl); const warnings = [...nl.warnings];
+  const nl = buildNetlist(c); const sol = solveDC(nl);
+  return result(c, nl, sol, sol.unstable ? [...nl.warnings, 'Le circuit oscille : pas de point de repos.'] : nl.warnings);
+}
+export const LIVE_STEP = 0.001; // s
+// Simulation animée, seulement s'il y a un NE555 : chaque appel avance de « steps » pas.
+export function live(c: Circuit): ((steps: number) => SimResult) | null {
+  const nl = buildNetlist(c); if (!nl.timers.length) return null;
+  const next = stepper(nl, LIVE_STEP); let q = nl.timers.map(() => false);
+  return steps => {
+    let sol!: Solution, toggles = 0;
+    for (let i = 0; i < steps; i++) { const r = next(); sol = r.sol; if (r.q.some((x, k) => x !== q[k])) toggles++; q = r.q; }
+    return result(c, nl, sol, toggles > 5 ? [...nl.warnings, 'Oscillation trop rapide pour l\'animation : utilisez le tracé en fonction du temps.'] : nl.warnings);
+  };
+}
+function result(c: Circuit, nl: Netlist, sol: Solution, base: string[]): SimResult {
+  const warnings = [...base];
   for (const p of c.parts) if (p.type === 'led' && (sol.iElem[p.label] ?? 0) > LED_MAX) warnings.push(`${p.label} : ${(sol.iElem[p.label] * 1000).toFixed(0)} mA, la LED serait détruite (max ~30 mA). Ajoutez une résistance.`);
   const pinV: Record<string, number> = {}; nl.pinNode.forEach((n, k) => { pinV[k] = sol.v[n] ?? 0; });
   return { pinV, sol, warnings };

@@ -3,7 +3,7 @@ import { parseDez, type Circuit } from '../src/core/circuit';
 import { parseValue } from '../src/core/library';
 import { buildNetlist, toSpice } from '../src/sim/netlist';
 import { solveDC, solveTransient } from '../src/sim/solver';
-import { simulate } from '../src/sim';
+import { live, simulate } from '../src/sim';
 
 const P = (id: number, type: string, label: string, props: Record<string, string>, at: [number, number] = [0, 0], rot = 0) => ({ id, type, label, props, views: { schematic: { at, rot } } });
 const W = (id: number, a: string, b: string) => { const [pa, pina] = a.split('.'), [pb, pinb] = b.split('.'); return { id, view: 'schematic' as const, points: [[0, 0], [0, 0]] as [number, number][], from: { part: +pa, pin: pina }, to: { part: +pb, pin: pinb } }; };
@@ -46,4 +46,16 @@ const sp = toSpice(led); assert.match(sp, /^VV1 \d+ \d+ DC 9/m); assert.match(sp
 // 8) Compat .dez : broches alternatives
 const alt = JSON.parse(JSON.stringify(div)); alt.wires[1].to.pin = 'pin1'; alt.wires[1].from.pin = 'pin2';
 near(simulate(alt).pinV['2.2'], 6, 1e-6, 'alias pins');
+// 9) NE555 astable : T = 0,693 (Ra + 2 Rb) C ≈ 0,72 s, la LED clignote
+const astable = (extra: any[] = []) => mk([P(1, 'battery', 'V1', { voltage: '9V' }), P(2, 'dip8', 'U1', { model: 'NE555' }), P(3, 'resistor', 'Ra', { resistance: '10k' }), P(4, 'resistor', 'Rb', { resistance: '47k' }), P(5, 'capacitor', 'C1', { capacitance: '10u' }), P(6, 'resistor', 'R1', { resistance: '470' }), P(7, 'led', 'LED1', { color: 'Red' }), P(8, 'ground', 'G1', {})],
+  [W(10, '1.-', '8.G'), W(11, '2.1', '8.G'), W(12, '1.+', '2.8'), W(13, '2.4', '2.8'), W(14, '1.+', '3.1'), W(15, '3.2', '2.7'), W(16, '2.7', '4.1'), W(17, '4.2', '2.6'), W(18, '2.6', '2.2'), W(19, '2.6', '5.1'), W(20, '5.2', '8.G'), W(21, '2.3', '6.1'), W(22, '6.2', '7.A'), W(23, '7.K', '8.G'), ...extra]);
+const next = live(astable())!; const lit: boolean[] = []; for (let i = 0; i < 4000; i++) lit.push(next(1).sol.iElem['LED1'] > 0.005);
+const rises = lit.flatMap((x, i) => i && x && !lit[i - 1] ? [i] : []); assert.ok(rises.length >= 4, 'la LED clignote');
+near((rises[3] - rises[1]) / 2 * 0.001, 0.693 * (10e3 + 2 * 47e3) * 10e-6, 0.02, 'période');
+const on = lit.slice(rises[1], rises[2]).filter(Boolean).length / (rises[2] - rises[1]); near(on, 57 / 104, 0.02, 'rapport cyclique');
+assert.ok(!Object.keys(next(1).sol.iElem).some(k => k.startsWith('U1')), 'éléments internes masqués');
+const dc = simulate(astable()); assert.ok(dc.warnings.some(w => w.includes('oscille'))); assert.ok(!dc.warnings.some(w => w.includes('non simulé')));
+const held = astable(); held.wires = held.wires.filter(w => w.id !== 13).concat(W(30, '2.4', '8.G')); const h = live(held)!; assert.ok(h(2000).sol.iElem['LED1'] < 0.001, 'RESET à la masse : sortie basse');
+assert.equal(live(led), null); assert.match(toSpice(astable()), /NE555\) non exporté/); assert.doesNotMatch(toSpice(astable()), /U1\.r/);
+const trace = solveTransient(buildNetlist(astable()), 2, 2000); const out = buildNetlist(astable()).pinNode.get('2.3')!; assert.ok(trace.v.some(v => v[out] > 7) && trace.v.slice(100).some(v => v[out] < 1), 'tracé temporel');
 console.log('tests simulation OK');
