@@ -23,4 +23,10 @@ assert.ok(has(drop(board('B'), 'GND1'), /Aucune masse/));
 const pile = near.parts.concat({ id: 8, type: 'battery', label: 'V1', props: {}, views: { pcb: { at: [400, 1500], rot: 0 } } });
 const powered = { ...near, parts: pile, wires: [...near.wires, { id: 500, view: 'schematic', points: [], from: { part: 8, pin: '+' }, to: { part: 1, pin: '8' } }] };
 assert.ok(has(drop(powered, 'C1'), /U1\.8 \(alimentation\)/));
+// modèle connu : la broche d'alimentation est identifiée sans pile
+const model = (c: any, m: string) => ({ ...c, parts: c.parts.map((p: any) => p.label === 'U1' ? { ...p, props: { model: m } } : p) });
+assert.ok(!has(model(near, 'NE555'), /U1.*(découplage|masse|non reliée)/), '555 découplé en 8, masse en 1');
+assert.ok(has(model(drop(near, 'C1'), 'NE555'), /U1\.8 \(alimentation\)/));
+assert.ok(has(model(near, 'LM741'), /U1\.7 \(alimentation\)/), '741 : alimentation en 7');
+assert.ok(has(model(near, 'ATtiny85'), /U1\.4 \(GND\)/), 'ATtiny85 : masse en 4');
 console.log('tests CEM OK');

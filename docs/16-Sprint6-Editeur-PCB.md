@@ -86,8 +86,12 @@ Limites : le circuit intégré n'est pas simulé et ces pièces ne vont pas sur 
 ## Contrôles CEM
 Bouton **Vérifier CEM** (`core/cem.ts`, test `scripts/test-cem.ts`), séparé du DRC. Alertes :
 - pas de masse ou pas de plan de masse ;
-- DIP-8 : découplage (10 nF à 1 µF vers la masse) absent ou à plus de 10 mm ; la broche d'alimentation n'est identifiée que si une pile y est reliée, sinon un découplage près d'une broche quelconque suffit ;
+- DIP-8 : découplage (10 nF à 1 µF vers la masse) absent ou à plus de 10 mm ; broches d'alimentation connues pour les modèles nommés ; en modèle générique, identifiées seulement si une pile y est reliée, sinon un découplage près d'une broche quelconque suffit ;
 - connecteur : pas de broche de masse, signal sans condensateur ni diode vers la masse à moins de 10 mm ;
 - plans sur les deux faces : aucun via de masse, ou via de signal sans via de masse à moins de 3,8 mm.
 
 Limites : distances mesurées en ligne droite (pas le long des pistes) ; une diode ordinaire compte comme protection (une TVS n'est pas distinguée) ; ni longueur de piste, ni boucles, ni fentes du plan. Ne prouve pas la conformité.
+
+## Modèles de circuits DIP-8
+Menu « Valeur » du DIP-8 : générique, **NE555, LM358, LM741, ATtiny85** (`ICS` dans `core/library.ts`). Les broches sont nommées sur le schéma. Le contrôle CEM vérifie l'alimentation, la masse (555, ATtiny85) et le découplage ; sur un ampli-op à double alimentation, aussi la broche V−. Cette section remplace la limite « sans noms de broches ».
+Limites : le circuit n'est toujours pas simulé ; pas de noms sur la carte ni dans le symbole KiCad exporté (seule la valeur) ; pas d'autres tailles de boîtier.

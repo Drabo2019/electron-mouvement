@@ -1,6 +1,6 @@
 // Contrôles CEM indicatifs de la carte (voir vault/Guide-CEM-PCB.md). Séparés du DRC : une alerte n'empêche pas de fabriquer, son absence ne prouve rien.
 import type { Circuit } from './circuit';
-import { LIB, parseValue } from './library';
+import { LIB, icOf, parseValue } from './library';
 import { Pad, boardOf, pads, planeNet, schNet, viasOf } from './pcb';
 
 export const NEAR = 400;     // mils (10 mm) : distance maximale d'un découplage ou d'une protection à sa broche, centre à centre
@@ -25,12 +25,18 @@ export function cemCheck(c: Circuit): string[] {
   for (const part of c.parts.filter(p => p.type === 'dip8' && p.views.pcb)) {
     const pins = P.filter(p => p.part === part), sig = pins.filter(p => net(p.key) !== gn && size.get(net(p.key))! > 1);
     if (!pins.some(p => net(p.key) === gn)) out.push(`${part.label} : aucune broche reliée à la masse.`);
-    const supply = sig.filter(p => plus.has(net(p.key)));
-    if (supply.length) for (const pin of supply) {
+    const ic = icOf(part), pin = (n?: string) => pins.find(p => p.pin === n);
+    if (ic) {
+      if (ic.gnd && net(pin(ic.gnd)!.key) !== gn) out.push(`${part.label}.${ic.gnd} (${ic.names[+ic.gnd - 1]}) : à relier à la masse.`);
+      const vcc = pin(ic.vcc)!; if (!sig.includes(vcc)) out.push(`${name(vcc)} (${ic.names[+ic.vcc - 1]}) : alimentation non reliée.`);
+    }
+    // modèle connu : ses broches d'alimentation ; sinon les broches reliées au + d'une pile
+    const supply = ic ? sig.filter(p => p.pin === ic.vcc || p.pin === ic.vee) : sig.filter(p => plus.has(net(p.key)));
+    if (ic || supply.length) for (const pin of supply) {
       const cap = toGround(pin, ['capacitor']).find(isDecoupling);
       if (!cap) out.push(`${name(pin)} (alimentation) : pas de condensateur de découplage (100 nF) vers la masse.`);
       else if (dist(cap, pin) > NEAR) out.push(`${name(pin)} : découplage ${cap.part.label} à ${mm(dist(cap, pin))} mm, rapprochez-le (${mm(NEAR)} mm au plus).`);
-    } else { // alimentation non identifiable (pas de pile) : on exige au moins un découplage proche d'une broche
+    } else { // alimentation non identifiable (modèle générique, pas de pile) : on exige au moins un découplage proche d'une broche
       const near = sig.flatMap(pin => toGround(pin, ['capacitor']).filter(isDecoupling).map(q => dist(q, pin)));
       if (!near.some(d => d <= NEAR)) out.push(`${part.label} : aucun condensateur de découplage (10 nF à 1 µF) à moins de ${mm(NEAR)} mm d'une broche.`);
     }

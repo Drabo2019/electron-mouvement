@@ -12,6 +12,16 @@ export const LIB: Record<string, PartDef> = {
   dip8: { type: 'dip8', kind: 'X', prefix: 'U', pins: { '1': [-200, -100], '2': [-200, 0], '3': [-200, 100], '4': [-200, 200], '5': [200, 200], '6': [200, 100], '7': [200, 0], '8': [200, -100] }, prop: 'model', def: 'DIP-8', name: 'Circuit DIP-8' },
   ground: { type: 'ground', kind: 'G', prefix: 'GND', pins: { G: [0, 0] }, prop: '', def: '', name: 'Masse' },
 };
+// Circuits intégrés DIP-8 courants (brochages des fiches techniques). names : broches 1 à 8 ; vcc : broche d'alimentation ;
+// gnd : broche à relier à la masse ; vee : alimentation négative, à la masse en alimentation simple.
+export interface IC { names: string[]; vcc: string; gnd?: string; vee?: string }
+export const ICS: Record<string, IC> = {
+  NE555: { names: ['GND', 'TRIG', 'OUT', 'RST', 'CTRL', 'THR', 'DIS', 'VCC'], vcc: '8', gnd: '1' },
+  LM358: { names: ['OUT1', 'IN1−', 'IN1+', 'V−', 'IN2+', 'IN2−', 'OUT2', 'V+'], vcc: '8', vee: '4' },
+  LM741: { names: ['OFS1', 'IN−', 'IN+', 'V−', 'OFS2', 'OUT', 'V+', 'NC'], vcc: '7', vee: '4' },
+  ATtiny85: { names: ['PB5', 'PB3', 'PB4', 'GND', 'PB0', 'PB1', 'PB2', 'VCC'], vcc: '8', gnd: '4' },
+};
+export const icOf = (p: Part): IC | undefined => p.type === 'dip8' ? ICS[p.props.model] : undefined;
 // Tolère les noms de broches d'autres sources (pin1, anode, plus...).
 export function canonPin(type: string, pin: string): string {
   const p = pin.toLowerCase(); const d = LIB[type]; if (!d) return pin;
