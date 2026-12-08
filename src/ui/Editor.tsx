@@ -37,6 +37,8 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
   const wirePts = (w: Wire): [number, number][] => {
     const a = w.from && circuit.parts.find(p => p.id === w.from!.part), b = w.to && circuit.parts.find(p => p.id === w.to!.part);
     const A = a && pos(a, w.from!.pin), B = b && pos(b, w.to!.pin); if (!A || !B) return w.points;
+    // coudes enregistrés (exemples, imports) tant que leurs extrémités touchent toujours les broches
+    const [s, e] = [w.points[0], w.points[w.points.length - 1]]; if (w.points.length > 2 && s[0] === A[0] && s[1] === A[1] && e[0] === B[0] && e[1] === B[1]) return w.points;
     // broches d'un circuit ou d'un connecteur : sortir sur le côté pour ne pas dessiner le fil par-dessus les broches voisines
     const side = LIB[a.type]?.kind === 'X' ? Math.sign(A[0] - a.views.schematic!.at[0]) : 0;
     if (side && A[0] === B[0]) { const x = A[0] + side * 100; return [A, [x, A[1]], [x, B[1]], B]; }

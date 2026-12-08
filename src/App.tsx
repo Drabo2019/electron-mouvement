@@ -64,7 +64,7 @@ export default function App() {
         <p style={{ margin: '0 0 8px', color: 'var(--muted)' }}>{t.tagline}</p>
         <div className="row">
           <label className="p" style={{ margin: 0 }}><input type="file" accept=".dez,.json,.kicad_sch" hidden onChange={e => openFile(e.target.files?.[0])} /><span role="button" tabIndex={0} className="card" style={{ padding: '8px 12px', margin: 0, display: 'inline-block', cursor: 'pointer' }}>{t.open}</span></label>
-          <button onClick={() => setCircuit(sample)}>{t.example}</button><button onClick={save}>{t.save}</button>
+          <button onClick={() => setCircuit(sample)}>{t.example}</button><button onClick={() => import('./core/sample555').then(m => setCircuit(m.sample555()))}>{t.example} NE555</button><button onClick={save}>{t.save}</button>
           <select aria-label={t.view} value={view} onChange={e => setView(e.target.value as View)} style={{ width: 'auto' }}>{([['schematic', t.view_schematic], ['breadboard', t.view_breadboard], ['pcb', t.view_pcb]] as const).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <span style={{ color: 'var(--muted)' }}>{circuit.title} · {circuit.parts.length} {t.parts} · {circuit.wires.filter(w => w.view === view).length} {t.wires}</span>
         </div>

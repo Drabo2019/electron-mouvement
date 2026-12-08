@@ -27,3 +27,7 @@ Un DIP-8 de modèle **NE555** est simulé ; le LED clignote avec **▶ Simuler**
 Modèle : diviseur 3 × 5 kΩ (CTRL à 2/3), bascule TRIG < 1/3, THR > 2/3, RESET < 0,7 V ; sortie = 100 Ω vers VCC ou 10 Ω vers la masse ; décharge = 10 Ω.
 Exemple astable : Ra 10 kΩ (VCC–DIS), Rb 47 kΩ (DIS–THR/TRIG), C 10 µF (THR–masse), RST à VCC → période 0,72 s.
 Limites : sortie haute plus optimiste que le composant réel, pas de consommation propre ni de temps de commutation, pas d'export SPICE du 555 ; au-delà d'environ 50 Hz l'animation n'est pas fiable (utiliser « Tracer » avec une durée adaptée). RST en l'air est considéré inactif (à relier à VCC en vrai). CEM : 100 nF entre VCC et masse au plus près, 10 nF sur CTRL.
+
+## Exemple « clignotant NE555 »
+Bouton **Exemple NE555** (`core/sample555.ts`, test `scripts/test-sample555.ts`) : schéma, plaque d'essai et circuit imprimé (53 × 41 mm, plan de masse B.Cu) déjà prêts. C2 100 nF au plus près des alimentations, C3 10 nF sur CTRL. Le test vérifie le clignotement (schéma et plaque), la plaque conforme, DRC et CEM sans alerte.
+Le schéma garde désormais les coudes enregistrés des fils tant que les pièces n'ont pas bougé.
