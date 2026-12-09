@@ -3,6 +3,7 @@ import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import type { Circuit, View } from '../core/circuit';
 import { LIB } from '../core/library';
 import { nextStep, type Act } from '../core/steps';
+import { clampK, pinch } from '../core/zoom';
 import type { Dict } from '../i18n';
 import MissionCard from './MissionCard';
 import { MissionCtx } from './missionContext';
@@ -36,11 +37,36 @@ export function Project({ t, circuit, setCircuit }: { t: Dict; circuit: Circuit;
     <label htmlFor="pnotes">{t.notes}</label><textarea id="pnotes" rows={5} value={circuit.notes ?? ''} onChange={e => setCircuit({ ...circuit, notes: e.target.value })} /></div>;
 }
 
-// Zoom (boutons, molette) et déplacement en faisant glisser le fond, par-dessus le cadrage calculé par la vue.
+// Zoom (boutons, molette, pincement) et déplacement en faisant glisser le fond, par-dessus le cadrage calculé par la vue.
 export function useZoom(base: string, ref: RefObject<SVGSVGElement | null>) {
   const [z, setZ] = useState({ k: 1, x: 0, y: 0 }); const from = useRef<[number, number] | null>(null);
   const [bx, by, bw, bh] = base.split(' ').map(Number); const w = bw / z.k, h = bh / z.k;
-  const zoom = (f: number) => setZ(s => ({ ...s, k: Math.min(8, Math.max(0.4, s.k * f)) }));
+  const zoom = (f: number) => setZ(s => ({ ...s, k: clampK(s.k * f) }));
+  const size = useRef<[number, number]>([bw, bh]); size.current = [bw, bh];
+  // Deux doigts : écoute en capture sur le dessin, pour que les pièces et les broches ne reçoivent pas le second doigt.
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const fingers = new Map<number, [number, number]>(); let pinching = false;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      if (e.isPrimary) { fingers.clear(); pinching = false; }
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size > 1) { pinching = true; from.current = null; e.stopPropagation(); }
+    };
+    const move = (e: PointerEvent) => {
+      if (!fingers.has(e.pointerId)) return;
+      const two = () => [...fingers.values()].slice(0, 2) as [[number, number], [number, number]];
+      const before = pinching && fingers.size > 1 ? two() : null;
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (!pinching) return;
+      e.stopPropagation(); // jusqu'à ce que tous les doigts soient levés : rien ne doit sauter
+      if (before) { const after = two(), box = el.getBoundingClientRect(); setZ(s => pinch(s, size.current, box, before, after)); }
+    };
+    const up = (e: PointerEvent) => { fingers.delete(e.pointerId); };
+    el.addEventListener('pointerdown', down, true); el.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    return () => { el.removeEventListener('pointerdown', down, true); el.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+  }, [ref]);
   useEffect(() => { const el = ref.current; const wheel = (e: WheelEvent) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }; el?.addEventListener('wheel', wheel, { passive: false }); return () => el?.removeEventListener('wheel', wheel); }, [ref]);
   return {
     viewBox: `${bx + (bw - w) / 2 + z.x} ${by + (bh - h) / 2 + z.y} ${w} ${h}`,
