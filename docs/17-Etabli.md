@@ -17,14 +17,15 @@ Inspiré de deux sites, sans reprendre leur code ni leurs images :
 - Téléphone : barres défilantes, dessin en premier, tiroir en bande.
 
 ## Missions guidées
-Menu « Missions » : allumer une LED, la commander par un bouton, la monter sur la plaque, dessiner la carte. Une question à la fin de chacune.
+Menu « Missions » : allumer une LED, la commander par un bouton, la monter sur la plaque, dessiner la carte, transistor en interrupteur, relais, clignotant NE555. Une question à la fin de chacune.
 - `core/missions.ts` : chaque étape se vérifie sur le circuit (réseaux, simulation, plaque, DRC), quelle que soit la façon de s'y prendre. Test : `test-missions.ts`.
 - Progression et « Montage précédent » gardés sur l'appareil.
 - Textes des missions en français seulement.
+- Les trois dernières enseignent aussi la CEM : résistance de tirage sur la base, diode de roue libre, découplage du 555 (déjà posé au départ).
+- NE555 : réussi si la LED clignote à un rythme visible, quelles que soient les valeurs choisies.
 
 
 ## Pas encore fait (vu sur les sites de référence)
-- Davantage de missions (transistor, relais, NE555).
 - Cartes Arduino / ESP32 sur l'établi, avec code exécuté dans le simulateur.
 - Davantage de pièces (référence : 178).
 - Noms de pièces et alertes encore en français quelle que soit la langue ; arabe et swahili reprennent l'anglais pour les nouveaux textes.

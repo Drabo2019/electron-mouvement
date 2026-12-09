@@ -2,10 +2,10 @@
 // (réseaux, simulation, plaque, carte), quelle que soit la façon dont l'apprenant s'y est pris. Textes en français.
 import { compare, onBreadboard } from './breadboard';
 import type { Circuit, Part, View } from './circuit';
-import { LIB } from './library';
+import { LIB, pinPos } from './library';
 import { drc, hasFoot, ratsnest, schNet } from './pcb';
 import { sample } from './sample';
-import { simulate } from '../sim';
+import { LIVE_STEP, live, simulate } from '../sim';
 import { TITLES } from '../ui/missionContext';
 
 export interface MStep { text: string; help?: string; done: (c: Circuit) => boolean }
@@ -31,6 +31,40 @@ const empty = (title: string): Circuit => ({ format: 'electronmouvement', versio
 const from = (title: string, notes: string) => (): Circuit => ({ ...structuredClone(sample), title, notes });
 const placed = (view: 'breadboard' | 'pcb', fits: (p: Part) => boolean) => (c: Circuit) => c.parts.some(fits) && c.parts.every(p => !fits(p) || !!p.views[view]);
 const wire = 'Pour relier deux broches, touchez la première puis la seconde.';
+// vrai si une pièce de ce type (2 broches) est branchée entre les deux groupes de broches
+const between = (c: Circuit, type: string, a: [Part[], string[]], b: [Part[], string[]]) => {
+  const [x, y] = Object.keys(LIB[type].pins);
+  return of(c, type).some(p => (linked(c, [[p], [x]], a) && linked(c, [[p], [y]], b)) || (linked(c, [[p], [y]], a) && linked(c, [[p], [x]], b)));
+};
+// courant de base du premier transistor, en mA
+function baseMa(c: Circuit, pressed: boolean): number {
+  const q = of(c, 'npn')[0]; if (!q) return 0;
+  try { return (simulate(c, new Set(pressed ? of(c, 'button').map(p => p.id) : [])).sol.iBase[q.label] ?? 0) * 1000; } catch { return 0; }
+}
+// vrai si la première LED clignote à un rythme visible (2 à 15 allumages en 3 s). Mémorisé : le calcul fait 3000 pas.
+const blinked = new WeakMap<Circuit, boolean>();
+export function blinks(c: Circuit): boolean {
+  let known = blinked.get(c); if (known !== undefined) return known;
+  const led = of(c, 'led')[0]; let n = 0;
+  try {
+    const next = led && live(c);
+    if (next) for (let t = 0, on = false; t < 3 / LIVE_STEP; t++) { const now = (next(1).sol.iElem[led.label] ?? 0) > 0.003; if (now !== on) n++; on = now; }
+  } catch { n = 0; }
+  known = n >= 4 && n <= 30; blinked.set(c, known); return known;
+}
+// Montage de départ : [type, nom, valeur, x, y, rotation] et liaisons [« pièce.broche », « pièce.broche », ...coudes].
+function build(title: string, notes: string, list: [string, string, string, number, number, number?][], links: [string, string, ...[number, number][]][]): Circuit {
+  const parts: Part[] = list.map(([type, label, value, x, y, rot = 0], i) => ({ id: i + 1, type, label, props: value ? { [LIB[type].prop]: value } : {}, views: { schematic: { at: [x, y], rot } } }));
+  const wires = links.map(([a, b, ...bends], i) => {
+    const [from, to] = [a, b].map(s => { const [label, pin] = s.split('.'); return { part: parts.find(p => p.label === label)!.id, pin }; });
+    return { id: 100 + i, view: 'schematic' as const, points: [pinPos(parts[from.part - 1], from.pin)!, ...bends, pinPos(parts[to.part - 1], to.pin)!], from, to };
+  });
+  return { format: 'electronmouvement', version: 1, title, notes, parts, wires, nextId: 200 };
+}
+// raccourcis vers les broches utilisées dans les vérifications
+const plus = (c: Circuit): [Part[], string[]] => [of(c, 'battery'), ['+']];
+const gnd = (c: Circuit): [Part[], string[]] => [of(c, 'ground'), ['G']];
+const pin = (c: Circuit, type: string, ...pins: string[]): [Part[], string[]] => [of(c, type), pins];
 
 export const MISSIONS: Mission[] = [
   {
@@ -77,6 +111,53 @@ export const MISSIONS: Mission[] = [
       { text: 'La carte doit passer la vérification (DRC).', help: '« Vérifier (DRC) » montre les erreurs.', done: c => drc(c).length === 0 },
     ],
     quiz: { q: 'À quoi sert surtout un plan de masse ?', options: ['à offrir un retour court au courant et réduire les parasites', 'à augmenter la tension de la pile', 'à rendre la carte plus jolie'], answer: 0, why: 'Un retour court sous chaque piste réduit la boucle de courant, donc ce que la carte rayonne et capte.' },
+  },
+  {
+    id: 'npn', title: TITLES.npn, goal: 'Un petit courant en commande un plus grand : le bouton pilote la LED à travers un transistor.', view: 'schematic',
+    start: from('Mission : le transistor', 'La LED est allumée en permanence. Un transistor NPN va la commander.'),
+    steps: [
+      { text: 'Ajoutez un transistor NPN.', done: has('npn') },
+      { text: 'Supprimez le fil entre la cathode (K) de la LED et la masse, puis reliez K au collecteur (C) et l\'émetteur (E) à la masse.', help: 'Touchez le fil puis « Supprimer ».', done: c => linked(c, pin(c, 'led', 'K'), pin(c, 'npn', 'C')) && linked(c, pin(c, 'npn', 'E'), gnd(c)) && !linked(c, pin(c, 'led', 'K'), gnd(c)) },
+      { text: 'Ajoutez un bouton poussoir.', done: has('button') },
+      { text: 'Ajoutez une deuxième résistance : elle protégera la base.', done: c => of(c, 'resistor').length >= 2 },
+      { text: 'Reliez pile + → bouton → résistance → base (B).', help: 'La LED doit être éteinte au repos et allumée bouton enfoncé. Jamais de bouton directement sur la base : le transistor grillerait.', done: c => lit(ledMa(c, true)) && ledMa(c, false) < 0.1 && baseMa(c, false) < 0.001 && baseMa(c, true) <= 20 },
+      { text: 'Ajoutez une résistance de 100 kΩ entre la base et la masse.', help: 'Sans elle, la base reste « en l\'air » bouton relâché et capte les parasites (CEM).', done: c => between(c, 'resistor', pin(c, 'npn', 'B'), gnd(c)) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Dans ce montage, le courant qui passe par le bouton est…', options: ['bien plus petit que celui de la LED', 'le même que celui de la LED', 'plus grand que celui de la LED'], answer: 0, why: 'Le bouton ne fournit que le courant de base ; le transistor laisse passer celui, plus grand, de la LED.' },
+  },
+  {
+    id: 'relay', title: TITLES.relay, goal: 'Commandez un relais, et protégez le transistor contre sa bobine.', view: 'schematic',
+    start: () => build('Mission : le relais', 'Le bouton commande déjà le transistor. Ajoutez le relais. Contacts en très basse tension uniquement.', [
+      ['battery', 'VCC1', '9V', 0, 900], ['button', 'SW1', '', 900, 900], ['resistor', 'R1', '2k2', 1300, 900], ['resistor', 'R2', '100k', 1800, 1300, 90], ['npn', 'Q1', 'BC547', 2100, 900], ['ground', 'GND1', '', 1200, 1800],
+    ], [
+      ['SW1.1', 'VCC1.+', [700, 0], [0, 0]], ['SW1.2', 'R1.1'], ['R1.2', 'Q1.B'], ['R2.1', 'Q1.B', [1800, 900]],
+      ['R2.2', 'GND1.G', [1800, 1800]], ['Q1.E', 'GND1.G', [2200, 1800]], ['VCC1.-', 'GND1.G', [0, 1800]],
+    ]),
+    steps: [
+      { text: 'Ajoutez un relais et réglez sa bobine sur 9 V.', done: c => of(c, 'relay').some(p => p.props.coil === '9V') },
+      { text: 'Branchez la bobine : A1 au + de la pile, A2 au collecteur (C).', help: wire, done: c => linked(c, pin(c, 'relay', 'A1', 'A2'), plus(c)) && linked(c, pin(c, 'relay', 'A1', 'A2'), pin(c, 'npn', 'C')) },
+      { text: 'Ajoutez une diode en travers de la bobine : cathode (K) au +, anode (A) au collecteur.', help: 'C\'est la diode de roue libre. Sans elle, la coupure de la bobine produit une pointe de tension qui abîme le transistor et rayonne des parasites.', done: c => linked(c, pin(c, 'diode', 'K'), plus(c)) && linked(c, pin(c, 'diode', 'A'), pin(c, 'npn', 'C')) },
+      { text: 'Sur le contact : pile + → COM, puis NO → résistance → LED → masse.', help: 'Ajoutez une résistance (1 kΩ) et une LED. Elle doit s\'allumer seulement bouton enfoncé.', done: c => linked(c, pin(c, 'relay', 'COM'), plus(c)) && linked(c, pin(c, 'relay', 'NO'), [[...of(c, 'resistor'), ...of(c, 'led')], ['1', '2', 'A']]) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'La diode en travers de la bobine sert à…', options: ['absorber la pointe de tension à la coupure', 'allumer le relais plus vite', 'empêcher la pile de se décharger'], answer: 0, why: 'Une bobine s\'oppose à l\'arrêt brutal du courant : la diode lui offre un chemin pour s\'éteindre sans surtension.' },
+  },
+  {
+    id: 'ne555', title: TITLES.ne555, goal: 'Faites clignoter une LED toute seule avec le circuit NE555.', view: 'schematic',
+    start: () => build('Mission : le clignotant', 'Alimentation (avec son condensateur de découplage C1) et LED déjà branchées. Il manque ce qui donne le rythme.', [
+      ['battery', 'VCC1', '9V', -200, 500], ['dip8', 'U1', 'NE555', 900, 500], ['capacitor', 'C1', '100n', 200, 500, 90], ['resistor', 'R1', '470', 600, 1100, 90], ['led', 'LED1', 'Red', 600, 1500, 90], ['ground', 'GND1', '', 900, 1800],
+    ], [
+      ['VCC1.+', 'U1.8', [-200, 0], [1200, 0], [1200, 400]], ['C1.1', 'U1.8', [200, 0], [1200, 0], [1200, 400]], ['U1.4', 'U1.8', [500, 700], [500, 0], [1200, 0], [1200, 400]],
+      ['U1.3', 'R1.1', [600, 600]], ['R1.2', 'LED1.A'],
+      ['VCC1.-', 'GND1.G', [-200, 1800]], ['C1.2', 'GND1.G', [200, 1800]], ['U1.1', 'GND1.G', [400, 400], [400, 1800]], ['LED1.K', 'GND1.G', [600, 1800]],
+    ]),
+    steps: [
+      { text: 'Reliez la broche 2 (TRIG) à la broche 6 (THR).', help: wire, done: c => linked(c, pin(c, 'dip8', '2'), pin(c, 'dip8', '6')) },
+      { text: 'Ajoutez une résistance de 10 kΩ entre le + de la pile et la broche 7 (DIS).', done: c => between(c, 'resistor', plus(c), pin(c, 'dip8', '7')) },
+      { text: 'Ajoutez une résistance de 47 kΩ entre la broche 7 et la broche 6.', done: c => between(c, 'resistor', pin(c, 'dip8', '7'), pin(c, 'dip8', '6')) },
+      { text: 'Ajoutez un condensateur de 10 µF entre la broche 6 et la masse.', help: 'Réglez bien la valeur : 10u.', done: c => between(c, 'capacitor', pin(c, 'dip8', '6'), gnd(c)) },
+      { text: 'La LED doit clignoter.', help: 'Si elle reste fixe, vérifiez les valeurs : 10 kΩ, 47 kΩ et 10 µF.', done: blinks },
+    ],
+    quiz: { q: 'Pour que la LED clignote plus lentement, on peut…', options: ['augmenter le condensateur de 10 µF', 'diminuer le condensateur de 10 µF', 'changer la couleur de la LED'], answer: 0, why: 'Un condensateur plus grand met plus de temps à se charger et à se décharger.' },
   },
 ];
 
