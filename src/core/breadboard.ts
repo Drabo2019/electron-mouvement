@@ -14,7 +14,7 @@ export function holeAt(x: number, y: number): string | null {
 export const strip = (h: string) => { const [c, r] = h.split(':'); return isRail(r) ? 'rail:' + r : `${c}:${'abcde'.includes(r) ? 't' : 'b'}`; };
 const stripHoles = (s: string): string[] => s.startsWith('rail:') ? Array.from({ length: COLS }, (_, c) => `${c}:${s.slice(5)}`) : (() => { const [c, h] = s.split(':'); return ('t' === h ? 'abcde' : 'fghij').split('').map(r => `${c}:${r}`); })();
 
-export const onBreadboard = (p: Part) => !!LIB[p.type];
+export const onBreadboard = (p: Part) => !!LIB[p.type] && LIB[p.type].kind !== 'M'; // les cartes restent à côté de la plaque
 export const GAP_Y = 800; // milieu de la rainure : un circuit DIP s'y pose à cheval (rangées e et f)
 // Pièces à plusieurs broches : 4 colonnes à partir de « at » (-100 à +200). DIP : 1 à 4 en bas, 5 à 8 en haut ; rot 180 : demi-tour.
 function multiPins(p: Part): [string, number, number][] {
@@ -72,7 +72,7 @@ function schNets(c: Circuit): U {
 export function compare(c: Circuit): string[] {
   const out: string[] = []; const bb = bbNets(c); const sch = schNets(c); const lab = (k: string) => { const p = c.parts.find(x => x.id === parseInt(k)); return `${p?.label ?? '?'}.${k.slice(k.indexOf('.') + 1)}`; };
   const placed: string[] = [];
-  for (const p of c.parts) { if (!LIB[p.type]) continue; if (!p.views.breadboard) { out.push(`${p.label} : non placée sur la plaque.`); continue; }
+  for (const p of c.parts) { if (!onBreadboard(p)) continue; if (!p.views.breadboard) { out.push(`${p.label} : non placée sur la plaque.`); continue; }
     for (const q of partPins(p)) if (!q.hole) out.push(`${p.label}.${q.pin} : hors de la plaque.`); else if (!placed.includes(keyOf(p.id, q.pin))) placed.push(keyOf(p.id, q.pin)); }
   const byS = new Map<string, string[]>(), byB = new Map<string, string[]>();
   for (const k of placed) { const s = sch.f(k), b = bb.get(k)!; byS.set(s, [...(byS.get(s) ?? []), k]); byB.set(b, [...(byB.get(b) ?? []), k]); }

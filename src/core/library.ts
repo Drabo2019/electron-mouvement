@@ -1,6 +1,7 @@
 // Bibliothèque minimale de pièces (unités : mils, grille 100). Les pièces .dez inconnues restent affichées comme boîtes.
+import { BOARDS, boardPins } from './boards';
 import type { Part } from './circuit';
-export type Kind = 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'K' | 'X'; // S : bouton poussoir ; Q : transistor ; K : relais ; X : pièce à plusieurs broches
+export type Kind = 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'K' | 'X' | 'M'; // S : bouton poussoir ; Q : transistor ; K : relais ; X : pièce à plusieurs broches ; M : carte programmable
 export interface PartDef { type: string; kind: Kind; prefix: string; pins: Record<string, [number, number]>; prop: string; def: string; name: string }
 export const LIB: Record<string, PartDef> = {
   resistor: { type: 'resistor', kind: 'R', prefix: 'R', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'resistance', def: '1k', name: 'Résistance' },
@@ -15,6 +16,7 @@ export const LIB: Record<string, PartDef> = {
   motor: { type: 'motor', kind: 'R', prefix: 'M', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'resistance', def: '100', name: 'Moteur CC' },
   relay: { type: 'relay', kind: 'K', prefix: 'K', pins: { A1: [-200, -100], A2: [-200, 100], NC: [200, -100], NO: [200, 0], COM: [200, 100] }, prop: 'coil', def: '5V', name: 'Relais' },
   ground: { type: 'ground', kind: 'G', prefix: 'GND', pins: { G: [0, 0] }, prop: '', def: '', name: 'Masse' },
+  ...Object.fromEntries(Object.entries(BOARDS).map(([type, b]): [string, PartDef] => [type, { type, kind: 'M', prefix: b.prefix, pins: boardPins(b), prop: '', def: '', name: b.name }])),
 };
 // Circuits intégrés DIP-8 courants (brochages des fiches techniques). names : broches 1 à 8 ; vcc : broche d'alimentation ;
 // gnd : broche à relier à la masse ; vee : alimentation négative, à la masse en alimentation simple.
@@ -39,7 +41,7 @@ export const coilOf = (p: Part) => { const v = p.props.coil in COILS ? p.props.c
 // Tolère les noms de broches d'autres sources (pin1, anode, plus...).
 export function canonPin(type: string, pin: string): string {
   const p = pin.toLowerCase(); const d = LIB[type]; if (!d) return pin;
-  if (pin in d.pins) return pin;
+  if (pin in d.pins || d.kind === 'M') return pin;
   if (d.kind === 'X') return /\d+/.exec(pin)?.[0] ?? pin;
   if (d.kind === 'R' || d.kind === 'C' || d.kind === 'S') return /1|a$/.test(p) ? '1' : '2';
   if (d.kind === 'D') return /^a|anode|\+/.test(p) ? 'A' : 'K';

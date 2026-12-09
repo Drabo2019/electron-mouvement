@@ -66,7 +66,7 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
     if (!hasD || (!nonlin && dmax < 1e-6)) {
       const iSrc: Record<string, number> = {}, iElem: Record<string, number> = {}; k = 0;
       for (const e of nl.elements) {
-        if (e.hidden) continue;
+        if (e.hidden) { if (e.kind === 'V') k++; continue; }
         if (e.kind === 'V') iSrc[e.label] = -x[N + k++], iElem[e.label] = iSrc[e.label];
         else if (e.kind === 'R') iElem[e.label] = (v[e.a] - v[e.b]) / e.value;
         else if (e.kind === 'C') iElem[e.label] = h ? e.value / h * ((v[e.a] - v[e.b]) - (vPrev[e.a] - vPrev[e.b])) : 0;

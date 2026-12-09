@@ -9,7 +9,7 @@ import MissionCard from './MissionCard';
 import { MissionCtx } from './missionContext';
 import PartArt from './PartArt';
 
-const CATS = [['cat_passive', ['resistor', 'capacitor']], ['cat_semi', ['led', 'diode', 'npn', 'dip8']], ['cat_power', ['battery', 'ground']], ['cat_act', ['button', 'motor', 'relay']], ['cat_conn', ['connector4']]] as const;
+const CATS = [['cat_mcu', ['esp32', 'uno', 'pico']], ['cat_passive', ['resistor', 'capacitor']], ['cat_semi', ['led', 'diode', 'npn', 'dip8']], ['cat_power', ['battery', 'ground']], ['cat_act', ['button', 'motor', 'relay']], ['cat_conn', ['connector4']]] as const;
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const CENTER: Record<string, number> = { dip8: 50, button: 100, connector4: 50 };
 

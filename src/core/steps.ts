@@ -15,7 +15,7 @@ export function loosePins(c: Circuit): string[] {
   for (const p of parts) for (const k of keys(p.id, p.type)) size.set(net(k), (size.get(net(k)) ?? 0) + 1);
   return parts.flatMap(p => {
     const all = keys(p.id, p.type); const free = all.filter(k => size.get(net(k)) === 1);
-    if (LIB[p.type].kind === 'X' || LIB[p.type].kind === 'K') return free.length === all.length ? [p.label] : [];
+    if (LIB[p.type].kind === 'X' || LIB[p.type].kind === 'K' || LIB[p.type].kind === 'M') return free.length === all.length ? [p.label] : [];
     return free.map(k => p.type === 'ground' ? p.label : `${p.label}.${k.slice(k.indexOf('.') + 1)}`);
   });
 }
@@ -23,8 +23,9 @@ export function loosePins(c: Circuit): string[] {
 export function nextStep(c: Circuit, view: View): Step {
   if (!c.parts.length) return { k: 'step_add' };
   if (view === 'schematic') {
-    if (!c.parts.some(p => p.type === 'battery')) return { k: 'step_power', act: 'battery' };
-    if (!c.parts.some(p => p.type === 'ground')) return { k: 'step_ground', act: 'ground' };
+    const board = c.parts.some(p => LIB[p.type]?.kind === 'M'); // une carte alimente le montage et fournit la masse
+    if (!board && !c.parts.some(p => p.type === 'battery')) return { k: 'step_power', act: 'battery' };
+    if (!board && !c.parts.some(p => p.type === 'ground')) return { k: 'step_ground', act: 'ground' };
     const free = loosePins(c);
     return free.length ? { k: 'step_pins', detail: free.slice(0, 6).join(', ') + (free.length > 6 ? '…' : '') } : { k: 'step_sim', act: 'sim' };
   }

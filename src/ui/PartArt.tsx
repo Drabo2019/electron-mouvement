@@ -17,6 +17,7 @@ export default function PartArt({ p, glow }: { p: Part; glow: number }) {
     case 'relay': return <g><rect x={-240} y={-80} width={480} height={160} rx={14} fill={glow ? '#1d4ed8' : '#2563eb'} {...s} />{['A1', 'A2', 'COM', 'NO', 'NC'].map((k, i) => <text key={k} x={(i - 2) * 100} y={62} textAnchor="middle" fontSize={36} fill="#fff" stroke="none">{k}</text>)}</g>;
     case 'connector4': return <g><rect x={-150} y={-50} width={400} height={100} rx={10} fill="#222" {...s} /><text x={-100} y={85} textAnchor="middle" fontSize={40} fill="var(--text)" stroke="none">1</text></g>;
     case 'ground': return <g {...s} fill="none"><path d="M0-80V0M-90 0H90M-55 40H55M-22 80H22" /></g>;
+    case 'esp32': case 'uno': case 'pico': return <g><rect x={-200} y={-100} width={400} height={200} rx={16} fill={p.type === 'uno' ? '#00778b' : p.type === 'pico' ? '#2e7d32' : '#222'} {...s} /><rect x={-90} y={-55} width={180} height={110} rx={8} fill="#9aa4b2" {...s} /><path d="M-180-80H180M-180 80H180" stroke="#d4a72c" strokeWidth={16} strokeDasharray="14 22" /></g>;
     default: return <circle r={45} fill="var(--accent)" {...s} />;
   }
 }

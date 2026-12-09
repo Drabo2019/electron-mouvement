@@ -43,7 +43,7 @@ export function review(c: Circuit): string[] {
   if (leds.length && !hasR) out.push('LED sans résistance en série : risque de destruction. Ajoutez R = (Vs − Vf) / I, ex. ' + ledResistor(9) + ' Ω pour 9 V.');
   const linked = new Set(c.wires.flatMap(w => [w.from?.part, w.to?.part]));
   c.parts.filter(p => !linked.has(p.id) && !p.type.startsWith('pcb') && p.type !== 'breadboard').forEach(p => out.push(`${p.label} n'est relié à rien.`));
-  if (c.parts.length && !c.parts.some(p => ['battery', 'power', 'supply'].includes(p.type))) out.push("Aucune source d'alimentation.");
+  if (c.parts.length && !c.parts.some(p => ['battery', 'power', 'supply', 'esp32', 'uno', 'pico'].includes(p.type))) out.push("Aucune source d'alimentation.");
   return out;
 }
 

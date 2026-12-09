@@ -76,7 +76,16 @@ main:has(.bench){max-width:none;width:100%;margin:0;padding:8px 10px 10px;flex:1
 .mission ul{list-style:none;margin:0 0 8px;padding:0;font-size:.82rem;color:var(--muted)}.mission li{display:flex;gap:6px;margin-bottom:3px}.mission li::before{content:"✓";color:var(--accent);font-weight:700}
 .mission .todo{font-weight:600}.mission .hint{margin:0 0 8px}.quiz{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}.quiz button{text-align:start}.quiz button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
 .mission .quit{display:block;margin-top:8px;border:0;background:none;color:var(--muted);padding:0;min-height:32px;text-decoration:underline}
+/* Carte programmable : le code prend la place du tiroir de pièces */
+.bench.coding{grid-template-columns:minmax(300px,38%) minmax(0,1fr) 240px}
+.code{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0}.code label,.code .row,.code p{margin:0}.code>*{flex:none}
+.code .editor{flex:1;min-height:200px;display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);direction:ltr}
+.code .editor pre,.code .editor textarea{margin:0;border:0;border-radius:0;font:13px/1.5 ui-monospace,Consolas,monospace;padding:8px;tab-size:2}
+.code .editor pre{overflow:hidden;text-align:end;color:var(--muted);border-inline-end:1px solid var(--line);user-select:none}
+.code .editor textarea{flex:1;min-width:0;resize:none;white-space:pre}
+.code .serial{margin:0;height:96px;overflow:auto;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;direction:ltr}
 @media(max-width:899px){
+.bench.coding{grid-template-columns:minmax(0,1fr)}.code .editor{flex:none;height:46vh}.code .editor textarea,.code .editor pre{font-size:16px}
 #root:has(.bench){height:auto;display:block}main:has(.bench){display:block}
 .bench{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"tools" "stage" "left" "right"}
 .work{height:58vh}.left,.right{overflow:visible}.left{min-width:0}.meta{display:none}

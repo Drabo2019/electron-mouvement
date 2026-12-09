@@ -1,3 +1,4 @@
+import { BOARDS, SUPPLY, isGnd, type Io } from '../core/boards';
 import type { Circuit } from '../core/circuit';
 import { LIB, canonPin, coilOf, npnOf, parseValue } from '../core/library';
 
@@ -15,7 +16,7 @@ export function diodeModel(type: string, prop: string) {
   return { is: 2.5e-9, n: 1.75 };
 }
 
-export function buildNetlist(c: Circuit): Netlist {
+export function buildNetlist(c: Circuit, io?: Io): Netlist {
   const parent = new Map<string, string>();
   const find = (k: string): string => { if (!parent.has(k)) parent.set(k, k); let r = k; while (parent.get(r) !== r) r = parent.get(r)!; parent.set(k, r); return r; };
   const union = (a: string, b: string) => { parent.set(find(a), find(b)); };
@@ -23,7 +24,8 @@ export function buildNetlist(c: Circuit): Netlist {
   const warnings: string[] = [];
   for (const p of c.parts) { const d = LIB[p.type]; if (d) for (const pin of Object.keys(d.pins)) find(`${p.id}.${pin}`); }
   for (const w of c.wires) if (w.view === 'schematic' && w.from && w.to) union(key(w.from.part, w.from.pin), key(w.to.part, w.to.pin));
-  const grounds = c.parts.filter(p => p.type === 'ground').map(p => `${p.id}.G`);
+  // les masses des cartes sont la masse du montage
+  const grounds = c.parts.flatMap(p => p.type === 'ground' ? [`${p.id}.G`] : LIB[p.type]?.kind === 'M' ? Object.keys(LIB[p.type].pins).filter(isGnd).map(pin => `${p.id}.${pin}`) : []);
   for (let i = 1; i < grounds.length; i++) union(grounds[0], grounds[i]);
   const groot = grounds.length ? find(grounds[0]) : null;
   if (!groot) warnings.push('Aucune masse : ajoutez une pièce Masse.');
@@ -36,6 +38,7 @@ export function buildNetlist(c: Circuit): Netlist {
     const d = LIB[p.type]; if (!d) continue;
     for (const pin of Object.keys(d.pins)) pinNode.set(`${p.id}.${pin}`, node(`${p.id}.${pin}`));
     if (d.kind === 'G') continue;
+    if (d.kind === 'M') continue; // traitées après : elles ajoutent des nœuds internes
     const used = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));
     if (d.kind === 'X') { if (p.type === 'dip8') { if (p.props.model === 'NE555') ne555.push({ id: p.id, label: p.label, used }); else warnings.push(`${p.label} : circuit intégré non simulé.`); } continue; }
     if (d.kind === 'Q') {
@@ -58,6 +61,22 @@ export function buildNetlist(c: Circuit): Netlist {
       const v = parseValue(p.props[d.prop], parseValue(d.def));
       if (!(v > 0)) { warnings.push(`${p.label} : valeur invalide.`); continue; }
       elements.push({ kind: d.kind as 'R' | 'C' | 'V', label: p.label, partId: p.id, a, b, value: v });
+    }
+  }
+  // Cartes : alimentations et sorties = source en série avec une résistance ; entrée avec tirage = 45 kΩ vers l'alimentation.
+  const drive = (label: string, partId: number, at: number, volts: number, ohms: number) => {
+    if (volts === 0) { elements.push({ kind: 'R', label, partId, a: at, b: 0, value: ohms }); return; }
+    const mid = ++n;
+    elements.push({ kind: 'V', label: `${label}.v`, partId, a: mid, b: 0, value: volts, hidden: true }, { kind: 'R', label, partId, a: mid, b: at, value: ohms });
+  };
+  for (const p of c.parts) {
+    const b = BOARDS[p.type]; if (!b) continue;
+    for (const pin of Object.keys(LIB[p.type].pins)) {
+      const at = pinNode.get(`${p.id}.${pin}`)!; if (!at) continue; // à la masse
+      if (pin in SUPPLY) drive(`${p.label}.${pin}`, p.id, at, SUPPLY[pin], 0.5);
+      const s = io?.get(p.id)?.get(pin);
+      if (s?.mode === 1) drive(`${p.label}.${pin}`, p.id, at, s.value ? b.volts : 0, 30);
+      else if (s?.mode === 2) drive(`${p.label}.${pin}`, p.id, at, b.volts, 45000);
     }
   }
   const timers: Timer[] = ne555.map(t => {

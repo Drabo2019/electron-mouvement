@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Circuit } from '../core/circuit';
+import { boardParts, codeOf, session, type McuFrame } from '../core/mcu';
 import { LIVE_STEP, live, simulate, type SimResult } from '../sim';
 
 const FRAME = 50; // ms entre deux images, en temps réel
@@ -13,10 +14,27 @@ export function usePress(): [ReadonlySet<number>, (id: number) => void] {
   };
   return [pressed, press];
 }
-// Résultat de simulation : point de repos, ou animation si le circuit contient un NE555.
-export function useSim(on: boolean, circuit: Circuit, pressed: ReadonlySet<number>): { r?: SimResult; e?: string } | null {
+export type Frame = { r?: SimResult; e?: string } & Partial<Omit<McuFrame, 'r' | 'e'>>;
+// Cartes programmables : le programme tourne en temps réel ; il ne redémarre que si un programme ou la liste des cartes change.
+function useBoards(on: boolean, circuit: Circuit, pressed: ReadonlySet<number>): Frame | null {
+  const now = useRef({ circuit, pressed }); now.current = { circuit, pressed };
+  const key = on ? JSON.stringify(boardParts(circuit).map(p => [p.id, p.type, codeOf(p)])) : '[]';
+  const [frame, setFrame] = useState<{ of: string; f: Frame } | null>(null);
+  useEffect(() => {
+    if (key === '[]') return;
+    let run: ReturnType<typeof session>;
+    try { run = session(now.current.circuit); } catch (e) { setFrame({ of: key, f: { e: (e as Error).message } }); return; }
+    const tick = (ms: number) => { try { setFrame({ of: key, f: run.advance(ms, now.current.circuit, now.current.pressed) }); } catch (e) { setFrame({ of: key, f: { e: (e as Error).message } }); } };
+    tick(0); const id = setInterval(() => tick(FRAME), FRAME);
+    return () => clearInterval(id);
+  }, [key]);
+  return key !== '[]' && frame?.of === key ? frame.f : null;
+}
+// Résultat de simulation : programme des cartes, animation si le circuit contient un NE555, sinon point de repos.
+export function useSim(on: boolean, circuit: Circuit, pressed: ReadonlySet<number>): Frame | null {
+  const mcu = useBoards(on, circuit, pressed); const boards = boardParts(circuit).length > 0;
   const held = useRef(pressed); held.current = pressed;
-  const run = useMemo(() => { if (!on) return null; try { const next = live(circuit); return next ? { next, first: next(1) } : {}; } catch (e) { return { e: (e as Error).message }; } }, [on, circuit]);
+  const run = useMemo(() => { if (!on || boards) return null; try { const next = live(circuit); return next ? { next, first: next(1) } : {}; } catch (e) { return { e: (e as Error).message }; } }, [on, circuit]);
   const rest = useMemo(() => { if (!run || 'next' in run || 'e' in run) return null; try { return { r: simulate(circuit, pressed) }; } catch (e) { return { e: (e as Error).message }; } }, [run, pressed]);
   const [frame, setFrame] = useState<{ of: unknown; r?: SimResult; e?: string } | null>(null);
   useEffect(() => {
@@ -24,6 +42,7 @@ export function useSim(on: boolean, circuit: Circuit, pressed: ReadonlySet<numbe
     const id = setInterval(() => { try { setFrame({ of: run, r: run.next!(Math.round(FRAME / 1000 / LIVE_STEP), held.current) }); } catch (e) { setFrame({ of: run, e: (e as Error).message }); clearInterval(id); } }, FRAME);
     return () => clearInterval(id);
   }, [run]);
+  if (boards) return mcu;
   if (!run) return null;
   if ('next' in run) return frame?.of === run ? frame : { r: run.first };
   return 'e' in run ? run : rest;

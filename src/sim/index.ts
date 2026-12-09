@@ -1,10 +1,11 @@
+import { BOARDS, type Io } from '../core/boards';
 import type { Circuit } from '../core/circuit';
 import { buildNetlist, type Netlist } from './netlist';
 import { solveDC, stepper, type Solution } from './solver';
 export interface SimResult { pinV: Record<string, number>; sol: Solution; warnings: string[] }
 const LED_MAX = 0.03, BASE_MAX = 0.02;
-export function simulate(c: Circuit, pressed?: ReadonlySet<number>): SimResult {
-  const nl = buildNetlist(c); const sol = solveDC(nl, pressed);
+export function simulate(c: Circuit, pressed?: ReadonlySet<number>, io?: Io): SimResult {
+  const nl = buildNetlist(c, io); const sol = solveDC(nl, pressed);
   return result(c, nl, sol, sol.unstable ? [...nl.warnings, 'Le circuit oscille : pas de point de repos.'] : nl.warnings);
 }
 export const LIVE_STEP = 0.001; // s
@@ -29,6 +30,17 @@ function result(c: Circuit, nl: Netlist, sol: Solution, base: string[]): SimResu
   for (const q of nl.bjts) {
     if (sol.iBase[q.label] > BASE_MAX) warnings.push(`${q.label} : ${(sol.iBase[q.label] * 1000).toFixed(0)} mA dans la base, le transistor serait détruit. Ajoutez une résistance de base.`);
     if (sol.iElem[q.label] > q.icMax) warnings.push(`${q.label} : ${(sol.iElem[q.label] * 1000).toFixed(0)} mA au collecteur, au-delà des ${q.icMax * 1000} mA admis.`);
+  }
+  for (const p of c.parts) {
+    const b = BOARDS[p.type]; if (!b) continue;
+    for (const [key, node] of nl.pinNode) {
+      if (!key.startsWith(`${p.id}.`)) continue;
+      const pin = key.slice(key.indexOf('.') + 1); const label = `${p.label}.${pin}`; const i = Math.abs(sol.iElem[label] ?? 0);
+      if (/^(D|GP|A)\d/.test(pin)) {
+        if (i > b.iMax) warnings.push(`${label} : ${(i * 1000).toFixed(0)} mA, au-delà des ${b.iMax * 1000} mA conseillés. Ajoutez une résistance.`);
+        if ((sol.v[node] ?? 0) > b.volts + 0.3) warnings.push(`${label} : ${sol.v[node].toFixed(1)} V sur une broche ${b.volts} V, la carte serait abîmée.`);
+      }
+    }
   }
   const pinV: Record<string, number> = {}; nl.pinNode.forEach((n, k) => { pinV[k] = sol.v[n] ?? 0; });
   return { pinV, sol, warnings };
