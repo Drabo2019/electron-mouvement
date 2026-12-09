@@ -16,8 +16,15 @@ Inspiré de deux sites, sans reprendre leur code ni leurs images :
 - Raccourcis : Suppr, Ctrl+Z, R.
 - Téléphone : barres défilantes, dessin en premier, tiroir en bande.
 
+## Missions guidées
+Menu « Missions » : allumer une LED, la commander par un bouton, la monter sur la plaque, dessiner la carte. Une question à la fin de chacune.
+- `core/missions.ts` : chaque étape se vérifie sur le circuit (réseaux, simulation, plaque, DRC), quelle que soit la façon de s'y prendre. Test : `test-missions.ts`.
+- Progression et « Montage précédent » gardés sur l'appareil.
+- Textes des missions en français seulement.
+
+
 ## Pas encore fait (vu sur les sites de référence)
-- Missions guidées pas à pas et quiz.
+- Davantage de missions (transistor, relais, NE555).
 - Cartes Arduino / ESP32 sur l'établi, avec code exécuté dans le simulateur.
 - Davantage de pièces (référence : 178).
 - Noms de pièces et alertes encore en français quelle que soit la langue ; arabe et swahili reprennent l'anglais pour les nouveaux textes.

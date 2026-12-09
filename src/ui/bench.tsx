@@ -1,9 +1,11 @@
 // Éléments communs de l'établi : tiroir de pièces, prochaine étape, fiche du montage, zoom et raccourcis.
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import type { Circuit, View } from '../core/circuit';
 import { LIB } from '../core/library';
 import { nextStep, type Act } from '../core/steps';
 import type { Dict } from '../i18n';
+import MissionCard from './MissionCard';
+import { MissionCtx } from './missionContext';
 import PartArt from './PartArt';
 
 const CATS = [['cat_passive', ['resistor', 'capacitor']], ['cat_semi', ['led', 'diode', 'npn', 'dip8']], ['cat_power', ['battery', 'ground']], ['cat_act', ['button', 'motor', 'relay']], ['cat_conn', ['connector4']]] as const;
@@ -23,6 +25,8 @@ export function Palette({ t, add }: { t: Dict; add: (type: string) => void }) {
 }
 
 export function NextStep({ t, circuit, view, run }: { t: Dict; circuit: Circuit; view: View; run: (a: Act) => void }) {
+  const mission = useContext(MissionCtx);
+  if (mission) return <MissionCard key={mission.id} t={t} circuit={circuit} view={view} state={mission} />;
   const s = nextStep(circuit, view);
   return <div className="card next"><h2>{t.step_title}</h2><p>{t[s.k]}{s.detail ? ` ${s.detail}` : ''}</p>{s.act && <button className="p" onClick={() => run(s.act!)}>{t[`do_${s.act}`]}</button>}</div>;
 }

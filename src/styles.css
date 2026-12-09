@@ -73,10 +73,16 @@ main:has(.bench){max-width:none;width:100%;margin:0;padding:8px 10px 10px;flex:1
 .right{grid-area:right;min-height:0;overflow-y:auto}.right .card{margin-bottom:8px}.right .row{margin-bottom:0}
 .next{border-inline-start:4px solid var(--primary)}.next h2{margin:0 0 4px;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}.next p{margin:0 0 8px}.next p:last-child{margin:0}
 .hint{color:var(--muted);font-size:.82rem;margin:4px 2px}
+.mission ul{list-style:none;margin:0 0 8px;padding:0;font-size:.82rem;color:var(--muted)}.mission li{display:flex;gap:6px;margin-bottom:3px}.mission li::before{content:"✓";color:var(--accent);font-weight:700}
+.mission .todo{font-weight:600}.mission .hint{margin:0 0 8px}.quiz{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}.quiz button{text-align:start}.quiz button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
+.mission .quit{display:block;margin-top:8px;border:0;background:none;color:var(--muted);padding:0;min-height:32px;text-decoration:underline}
 @media(max-width:899px){
 #root:has(.bench){height:auto;display:block}main:has(.bench){display:block}
 .bench{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"tools" "stage" "left" "right"}
 .work{height:58vh}.left,.right{overflow:visible}.left{min-width:0}.meta{display:none}
 .appbar,.tools{flex-wrap:nowrap;overflow-x:auto;min-width:0;padding-bottom:2px}.appbar>*,.tools>*,.file span{flex:none;white-space:nowrap}.tools .gap{display:none}.views{margin:0}
 .tiles{display:flex;overflow-x:auto}.tiles button{flex:0 0 82px}
+.right .mission{position:fixed;inset-inline:8px;bottom:8px;max-height:26vh;overflow-y:auto;margin:0;z-index:2;box-shadow:0 -6px 24px #0006}.mission ul,.mission .goal{display:none}
+.bench:has(.mission) .work{height:38vh}.appbar,.tools{scrollbar-width:none}
+main:has(.mission){padding-bottom:30vh}
 }

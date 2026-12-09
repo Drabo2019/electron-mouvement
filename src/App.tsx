@@ -3,6 +3,7 @@ import { parseDez, serialize, type Circuit, type View } from './core/circuit';
 import { sample } from './core/sample';
 import { detectLang, LANGS, loadDict, RTL, type Dict, type Lang } from './i18n';
 import fr from './i18n/fr';
+import { MissionCtx, TITLES } from './ui/missionContext';
 
 const Editor = lazy(() => import('./ui/Editor'));
 const Home = lazy(() => import('./ui/Home'));
@@ -24,9 +25,16 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   // le montage en cours est gardé sur l'appareil
   const [circuit, setCircuit] = useState<Circuit>(() => { try { return parseDez(store('electronmouvement.circuit')!); } catch { return sample; } });
-  const [prev, setPrev] = useState<Circuit | null>(null); const [loaded, setLoaded] = useState(0);
+  const [prev, setPrev] = useState<Circuit | null>(() => { try { return parseDez(store('electronmouvement.prev')!); } catch { return null; } });
+  const [loaded, setLoaded] = useState(0);
+  const [mission, setMission] = useState(store('electronmouvement.mission') || '');
+  const [won, setWon] = useState(() => (store('electronmouvement.won') ?? '').split(',').filter(Boolean));
   useEffect(() => { store('electronmouvement.circuit', serialize(circuit)); }, [circuit]);
-  const load = (c: Circuit) => { setPrev(circuit); setCircuit(c); setLoaded(n => n + 1); };
+  useEffect(() => { store('electronmouvement.prev', prev ? serialize(prev) : ''); }, [prev]);
+  useEffect(() => { store('electronmouvement.mission', mission); }, [mission]);
+  useEffect(() => { store('electronmouvement.won', won.join(',')); }, [won]);
+  // d'une mission à l'autre, le « montage précédent » reste celui de l'utilisateur
+  const load = (c: Circuit, next = '') => { if (!(mission && next)) setPrev(circuit); setCircuit(c); setMission(next); setLoaded(n => n + 1); };
   const [view, setView] = useState<View>('schematic');
   const [error, setError] = useState('');
 
@@ -58,6 +66,11 @@ export default function App() {
     else if (k === 'relay') load((await import('./core/sampleRelay')).sampleRelay());
     else if (k === 'new') load({ format: 'electronmouvement', version: 1, title: t.new_circuit, parts: [], wires: [], nextId: 1 });
   };
+  const startMission = async (id: string) => {
+    const m = (await import('./core/missions')).MISSIONS.find(x => x.id === id); if (!m) return;
+    setReport([]); setError(''); load(m.start(), m.id); setView(m.view);
+  };
+  const state = mission ? { id: mission, setView, quit: () => setMission(''), start: startMission, win: (id: string) => setWon(w => w.includes(id) ? w : [...w, id]) } : null;
   const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['about', t.tab_about]];
 
   return (<>
@@ -75,6 +88,7 @@ export default function App() {
         <div className="appbar">
           <div className="views" role="group" aria-label={t.view}>{([['breadboard', t.view_breadboard], ['schematic', t.view_schematic], ['pcb', t.view_pcb]] as const).map(([v, l]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>)}</div>
           <select aria-label={t.examples} value="" onChange={e => example(e.target.value)}><option value="">{t.examples}…</option><option value="led">LED</option><option value="555">NE555</option><option value="relay">Relais</option><option value="new">+ {t.new_circuit}</option></select>
+          <select aria-label={t.missions} value="" onChange={e => startMission(e.target.value)}><option value="">{t.missions}{won.length ? ` (${won.length}/${Object.keys(TITLES).length})` : ''}…</option>{Object.entries(TITLES).map(([k, v], i) => <option key={k} value={k}>{won.includes(k) ? '✓' : `${i + 1}.`} {v}</option>)}</select>
           <label className="file"><input type="file" accept=".dez,.json,.kicad_sch" hidden onChange={e => { openFile(e.target.files?.[0]); e.target.value = ''; }} /><span role="button" tabIndex={0}>{t.open}</span></label>
           <button onClick={save}>{t.save}</button>
           {prev && <button onClick={() => { load(prev); setPrev(null); }}>↶ {t.prev_circuit}</button>}
@@ -82,7 +96,9 @@ export default function App() {
         </div>
         {error && <p className="err" role="alert">{error}</p>}
         {report.length > 0 && <div className="card" role="status">{report.map((w, i) => <p key={i} className={i ? "warn" : ""} style={{ margin: "2px 0" }}>{i ? "⚠ " : "✓ "}{w}</p>)}</div>}
+        <MissionCtx.Provider value={state}>
         {view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor key={loaded} t={t} circuit={circuit} setCircuit={setCircuit} iec={sym === 'iec'} /></Suspense> : view === 'breadboard' ? <Suspense fallback={<p>…</p>}><Breadboard key={loaded} t={t} circuit={circuit} setCircuit={setCircuit} /></Suspense> : view === 'pcb' ? <Suspense fallback={<p>…</p>}><Pcb key={loaded} t={t} circuit={circuit} setCircuit={setCircuit} /></Suspense> : null}
+        </MissionCtx.Provider>
       </>}
       <Suspense fallback={<p>…</p>}>
         {tab === 'hw' && <HardwarePanel t={t} circuit={circuit} />}
