@@ -1,6 +1,6 @@
 import { BOARDS, SUPPLY, isGnd, type Io } from '../core/boards';
 import type { Circuit } from '../core/circuit';
-import { LIB, canonPin, coilOf, npnOf, parseValue } from '../core/library';
+import { LIB, canonPin, coilOf, npnOf, parseValue, potPos } from '../core/library';
 
 export interface Element { kind: 'R' | 'C' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
@@ -52,13 +52,22 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
       elements.push({ kind: 'R', label: p.label, partId: p.id, a: at('A1'), b: at('A2'), value: ohms });
       relays.push({ label: p.label, partId: p.id, a1: at('A1'), a2: at('A2'), com: at('COM'), no: at('NO'), nc: at('NC'), volts }); continue;
     }
+    if (d.kind === 'T') {
+      const at = (pin: string) => pinNode.get(`${p.id}.${pin}`)!;
+      for (const pin of p.type === 'servo' ? Object.keys(d.pins) : ['2']) if (!used(pin)) warnings.push(`${p.label}.${pin} n'est pas reliée.`);
+      if (p.type === 'servo') { elements.push({ kind: 'R', label: p.label, partId: p.id, a: at('VCC'), b: at('GND'), value: 1000 }); continue; } // consommation au repos ; SIG ne consomme rien
+      const total = parseValue(p.props.resistance, 10000), k = potPos(p) / 100;
+      if (!(total > 0)) { warnings.push(`${p.label} : valeur invalide.`); continue; }
+      elements.push({ kind: 'R', label: `${p.label}.a`, partId: p.id, a: at('1'), b: at('2'), value: Math.max(1, total * k) }, { kind: 'R', label: `${p.label}.b`, partId: p.id, a: at('2'), b: at('3'), value: Math.max(1, total * (1 - k)) });
+      continue;
+    }
     const [pa, pb] = Object.keys(d.pins); const a = pinNode.get(`${p.id}.${pa}`)!, b = pinNode.get(`${p.id}.${pb}`)!;
     if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
     for (const pin of Object.keys(d.pins)) if (!used(pin)) warnings.push(`${p.label}.${pin} n'est pas reliée.`);
     if (d.kind === 'S') switches.push({ partId: p.id, a, b });
     else if (d.kind === 'D') elements.push({ kind: 'D', label: p.label, partId: p.id, a, b, value: 0, model: diodeModel(p.type, p.props[d.prop] ?? d.def) });
     else {
-      const v = parseValue(p.props[d.prop], parseValue(d.def));
+      const v = p.type === 'buzzer' ? 10000 : parseValue(p.props[d.prop], parseValue(d.def));
       if (!(v > 0)) { warnings.push(`${p.label} : valeur invalide.`); continue; }
       elements.push({ kind: d.kind as 'R' | 'C' | 'V', label: p.label, partId: p.id, a, b, value: v });
     }

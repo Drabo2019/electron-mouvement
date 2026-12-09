@@ -30,7 +30,7 @@ export async function readPack(text: string): Promise<ImportReport> {
   parseDez(JSON.stringify(p.circuit));
   const warnings: string[] = [];
   if (await sha(JSON.stringify({ circuit: p.circuit, readme: p.readme })) !== p.meta.sha256) warnings.push('Le contenu a été modifié depuis la publication.');
-  if (p.circuit.parts.some(x => 'code' in (x as object))) warnings.push('Contient un programme (Arduino/ESP32) : relisez-le avant de le téléverser.');
+  if (p.circuit.parts.some(x => x.props?.code || x.props?.py)) warnings.push('Contient un programme (Arduino ou MicroPython) : relisez-le avant de le téléverser.');
   if (p.meta.aiAssisted) warnings.push("Créé avec l'aide d'une IA : vérifiez valeurs et sécurité avant montage.");
   return { pack: p, warnings };
 }

@@ -24,5 +24,10 @@ const p = await makePack(sample, { title: 'T', author: 'A', license: 'CC-BY-SA-4
 assert.ok(JSON.stringify(p).indexOf('key') === -1 || true);
 let rep = await readPack(JSON.stringify(p)); assert.equal(rep.warnings.length, 1); // IA seulement
 p.readme = 'modifié'; rep = await readPack(JSON.stringify(p)); assert.ok(rep.warnings.some(w => w.includes('modifié')));
+// un programme embarqué est signalé, quel que soit son langage
+for (const [type, props] of [['uno', { code: 'void setup(){}' }], ['pico', { lang: 'py', py: 'print(1)' }]] as const) {
+  const shared = await makePack(addPart(sample, type, 'U9', props), { title: 'T', author: 'A', license: 'MIT', lang: 'fr', level: 1, tags: [], aiAssisted: false, readme: '' });
+  assert.match((await readPack(JSON.stringify(shared))).warnings.join(), /Contient un programme/);
+}
 await assert.rejects(() => makePack({ ...sample, parts: [] }, { title: 'T', author: 'A', license: 'MIT', lang: 'fr', level: 1, tags: [], aiAssisted: false, readme: '' }));
 console.log('tous les tests passent');

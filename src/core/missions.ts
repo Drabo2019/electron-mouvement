@@ -2,7 +2,8 @@
 // (réseaux, simulation, plaque, carte), quelle que soit la façon dont l'apprenant s'y est pris. Textes en français.
 import { compare, onBreadboard } from './breadboard';
 import type { Circuit, Part, View } from './circuit';
-import { LIB, pinPos } from './library';
+import { LIB, parseValue, pinPos } from './library';
+import { session, type McuFrame } from './mcu';
 import { drc, hasFoot, ratsnest, schNet } from './pcb';
 import { sample } from './sample';
 import { LIVE_STEP, live, simulate } from '../sim';
@@ -65,6 +66,55 @@ function build(title: string, notes: string, list: [string, string, string, numb
 const plus = (c: Circuit): [Part[], string[]] => [of(c, 'battery'), ['+']];
 const gnd = (c: Circuit): [Part[], string[]] => [of(c, 'ground'), ['G']];
 const pin = (c: Circuit, type: string, ...pins: string[]): [Part[], string[]] => [of(c, type), pins];
+
+// ---------- Missions de programmation : on fait tourner le programme et on regarde ce qu'il fait. ----------
+// Images toutes les 50 ms ; null si le programme ne se compile pas ou s'arrête sur une erreur.
+function observe(c: Circuit, ms: number, pressed = false): McuFrame[] | null {
+  try {
+    const run = session(c); const down = new Set(pressed ? of(c, 'button').map(p => p.id) : []);
+    const frames = Array.from({ length: ms / 50 }, () => run.advance(50, c, down));
+    return frames[frames.length - 1].e ? null : frames;
+  } catch { return null; }
+}
+// Mémorisé par montage : la carte de mission est redessinée à chaque image de la simulation.
+const once = (test: (c: Circuit) => boolean) => { const known = new WeakMap<Circuit, boolean>(); return (c: Circuit) => { let v = known.get(c); if (v === undefined) known.set(c, v = test(c)); return v; }; };
+const turned = (c: Circuit, pos: number): Circuit => ({ ...c, parts: c.parts.map(p => p.type === 'potentiometer' ? { ...p, props: { ...p.props, pos: String(pos) } } : p) });
+const ledOf = (c: Circuit, f: McuFrame) => (f.r.sol.iElem[of(c, 'led')[0]?.label] ?? 0) * 1000;
+const uno = (c: Circuit, ...pins: string[]): [Part[], string[]] => [of(c, 'uno'), pins];
+const digital = (c: Circuit) => uno(c, ...Array.from({ length: 12 }, (_, i) => `D${i + 2}`));
+const analog = (c: Circuit) => uno(c, 'A0', 'A1', 'A2', 'A3', 'A4', 'A5');
+const zero = (c: Circuit): [Part[], string[]] => [[...of(c, 'uno'), ...of(c, 'ground')], ['GND', 'GND2', 'G']];
+const potWired = (c: Circuit) => of(c, 'potentiometer').some(p => {
+  const end = (pin: string): [Part[], string[]] => [[p], [pin]];
+  return linked(c, end('2'), analog(c)) && ((linked(c, end('1'), zero(c)) && linked(c, end('3'), uno(c, '5V'))) || (linked(c, end('3'), zero(c)) && linked(c, end('1'), uno(c, '5V'))));
+});
+const blinking = once(c => {
+  const f = observe(c, 3000); if (!f) return false; let n = 0, on = false;
+  for (const x of f) { const now = ledOf(c, x) > 0.5; if (now !== on) n++; on = now; if (ledOf(c, x) > 25) return false; }
+  return n >= 3 && n <= 30;
+});
+const rings = once(c => { const idle = observe(c, 300), held = observe(c, 300, true); const sound = (f: McuFrame) => Object.keys(f.buzz).length > 0; return !!idle && !!held && !idle.some(sound) && sound(held[held.length - 1]); });
+const dims = once(c => {
+  const [a, b, d] = [0, 50, 100].map(pos => { const x = turned(c, pos); const f = observe(x, 300); return f ? ledOf(x, f[f.length - 1]) : NaN; });
+  return Math.abs(d - a) > 3 && b > Math.min(a, d) + 0.5 && b < Math.max(a, d) - 0.5 && Math.max(a, d) <= 25;
+});
+const follows = once(c => {
+  const id = of(c, 'servo')[0]?.id;
+  const [a, b, d] = [0, 50, 100].map(pos => { const f = observe(turned(c, pos), 300); return f ? f[f.length - 1].servos[id] : NaN; });
+  return Math.abs(d - a) >= 90 && b > Math.min(a, d) + 10 && b < Math.max(a, d) - 10;
+});
+const coded = (c: Circuit, code: string): Circuit => ({ ...c, parts: c.parts.map(p => p.type === 'uno' ? { ...p, props: { ...p.props, code } } : p) });
+const skeleton = (hint: string, top = '') => `${top}// ${hint}
+
+void setup() {
+
+}
+
+void loop() {
+
+}
+`;
+const addParts = 'Le bouton « ＋ pièces », en haut, ouvre le tiroir ; « </> Code » revient au programme.';
 
 export const MISSIONS: Mission[] = [
   {
@@ -158,6 +208,50 @@ export const MISSIONS: Mission[] = [
       { text: 'La LED doit clignoter.', help: 'Si elle reste fixe, vérifiez les valeurs : 10 kΩ, 47 kΩ et 10 µF.', done: blinks },
     ],
     quiz: { q: 'Pour que la LED clignote plus lentement, on peut…', options: ['augmenter le condensateur de 10 µF', 'diminuer le condensateur de 10 µF', 'changer la couleur de la LED'], answer: 0, why: 'Un condensateur plus grand met plus de temps à se charger et à se décharger.' },
+  },
+  {
+    id: 'blink', title: TITLES.blink, goal: 'Faites clignoter une LED avec un programme sur une carte Arduino Uno.', view: 'schematic',
+    start: () => coded(build('Mission : premier programme', 'Une carte Arduino Uno, à câbler et à programmer.', [['uno', 'UNO1', '', 0, 500]], []), skeleton('Faites clignoter la LED branchée sur la broche 8.')),
+    steps: [
+      { text: 'Ajoutez une résistance et une LED.', help: addParts, done: c => has('resistor')(c) && has('led')(c) },
+      { text: 'Reliez D8 → résistance → LED (A), puis la cathode (K) à une broche GND de la carte.', help: wire, done: c => linked(c, pin(c, 'resistor', '1', '2'), uno(c, 'D8')) && linked(c, pin(c, 'resistor', '1', '2'), pin(c, 'led', 'A')) && linked(c, pin(c, 'led', 'K'), zero(c)) },
+      { text: 'Écrivez le programme qui fait clignoter la LED, puis lancez la simulation.', help: 'Dans setup() : pinMode(8, OUTPUT); Dans loop() : digitalWrite(8, HIGH); delay(500); digitalWrite(8, LOW); delay(500);', done: blinking },
+    ],
+    quiz: { q: 'delay(500) fait attendre…', options: ['une demi-seconde', 'cinq secondes', '500 secondes'], answer: 0, why: 'delay() compte en millisecondes : 500 ms, c\'est une demi-seconde.' },
+  },
+  {
+    id: 'doorbell', title: TITLES.doorbell, goal: 'La carte lit un bouton et fait sonner un buzzer.', view: 'schematic',
+    start: () => coded(build('Mission : la sonnette', 'Bouton sur D2, buzzer sur D8.', [['uno', 'UNO1', '', 0, 500]], []), skeleton('Le buzzer (D8) sonne tant que le bouton (D2) est enfoncé.')),
+    steps: [
+      { text: 'Ajoutez un bouton poussoir et un buzzer.', help: addParts, done: c => has('button')(c) && has('buzzer')(c) },
+      { text: 'Branchez le bouton entre D2 et GND.', help: wire, done: c => between(c, 'button', digital(c), zero(c)) },
+      { text: 'Branchez le buzzer : + sur D8, − sur GND.', help: wire, done: c => linked(c, pin(c, 'buzzer', '+'), digital(c)) && linked(c, pin(c, 'buzzer', '-'), zero(c)) },
+      { text: 'Programmez : le buzzer sonne seulement quand on appuie.', help: 'pinMode(2, INPUT_PULLUP); le bouton enfoncé se lit LOW. Utilisez tone(8, 440); et noTone(8);', done: rings },
+    ],
+    quiz: { q: 'Avec INPUT_PULLUP, bouton relâché, digitalRead donne…', options: ['HIGH', 'LOW', 'une valeur au hasard'], answer: 0, why: 'La résistance de tirage interne maintient l\'entrée à l\'état haut : elle ne reste jamais « en l\'air » à capter les parasites (CEM).' },
+  },
+  {
+    id: 'dimmer', title: TITLES.dimmer, goal: 'Un potentiomètre règle la luminosité d\'une LED.', view: 'schematic',
+    start: () => coded(build('Mission : le variateur', 'La LED est déjà branchée sur D9, une sortie PWM.', [['uno', 'UNO1', '', 0, 500], ['resistor', 'R1', '470', 900, 300], ['led', 'LED1', 'Green', 1400, 300]],
+      [['UNO1.D9', 'R1.1'], ['R1.2', 'LED1.A'], ['LED1.K', 'UNO1.GND', [1600, 1250], [-450, 1250], [-450, 200]]]), skeleton('La LED (D9) suit le potentiomètre (A0).')),
+    steps: [
+      { text: 'Ajoutez un potentiomètre.', help: addParts, done: has('potentiometer') },
+      { text: 'Branchez ses extrémités (1 et 3) sur 5V et GND, et son curseur (2) sur A0.', help: wire, done: potWired },
+      { text: 'Programmez : la luminosité suit le potentiomètre.', help: 'analogRead(A0) donne 0 à 1023 ; analogWrite(9, valeur) attend 0 à 255 : divisez par 4.', done: dims },
+    ],
+    quiz: { q: 'analogWrite(9, 64) envoie sur la broche…', options: ['du 5 V un quart du temps, très vite', 'une tension continue de 1,25 V', '64 V'], answer: 0, why: 'C\'est la PWM : la broche ne connaît que 0 V et 5 V, et l\'œil voit la moyenne. Ces fronts rapides rayonnent : gardez les fils courts (CEM).' },
+  },
+  {
+    id: 'servo', title: TITLES.servo, goal: 'Le potentiomètre choisit l\'angle d\'un servomoteur.', view: 'schematic',
+    start: () => coded(build('Mission : le servomoteur', 'Le potentiomètre est déjà branché sur A0.', [['uno', 'UNO1', '', 0, 500], ['potentiometer', 'P1', '10k', -1100, 600]],
+      [['P1.1', 'UNO1.GND', [-1300, 200]], ['P1.2', 'UNO1.A0'], ['P1.3', 'UNO1.5V', [-500, 600], [-500, 0]]]), skeleton('Le servomoteur (D6) suit le potentiomètre (A0).', '#include <Servo.h>\nServo bras;\n\n')),
+    steps: [
+      { text: 'Ajoutez un servomoteur.', help: addParts, done: has('servo') },
+      { text: 'Branchez VCC sur 5V, GND sur GND et SIG sur D6.', help: wire, done: c => linked(c, pin(c, 'servo', 'VCC'), uno(c, '5V')) && linked(c, pin(c, 'servo', 'GND'), zero(c)) && linked(c, pin(c, 'servo', 'SIG'), digital(c)) },
+      { text: 'Ajoutez un condensateur de 100 µF entre VCC et GND, près du servo.', help: 'Au démarrage, le moteur tire un courant brusque qui peut faire redémarrer la carte et brouiller les mesures (CEM). Valeur : 100u.', done: c => of(c, 'capacitor').some(p => parseValue(p.props.capacitance) >= 4.7e-5 && between({ ...c, parts: c.parts.filter(x => x.type !== 'capacitor' || x === p) }, 'capacitor', pin(c, 'servo', 'VCC'), zero(c))) },
+      { text: 'Programmez : l\'angle suit le potentiomètre.', help: 'Dans setup() : bras.attach(6); Dans loop() : bras.write(map(analogRead(A0), 0, 1023, 0, 180)); delay(20);', done: follows },
+    ],
+    quiz: { q: 'Un gros servomoteur doit être alimenté…', options: ['par une alimentation à part, masses reliées', 'par une broche de sortie de la carte', 'sans masse commune'], answer: 0, why: 'La carte ne peut pas fournir son courant. La masse commune donne au signal sa référence.' },
   },
 ];
 

@@ -3,7 +3,9 @@
 // les indices de tableau sont des entiers vérifiés. Un programme importé ne peut donc agir que sur les broches et le moniteur série.
 
 export class SketchError extends Error { constructor(public line: number, message: string) { super(`Ligne ${line} : ${message}`); } }
-export interface Hardware { pinMode(pin: number, mode: number): void; write(pin: number, value: number): void; read(pin: number): number; print(text: string): void; millis(): number }
+export interface Hardware { pinMode(pin: number, mode: number): void; write(pin: number, value: number): void; read(pin: number): number; print(text: string): void; millis(): number;
+  analogRead(pin: number): number /* -1 : pas d'entrée analogique */; analogWrite(pin: number, value: number): void; tone(pin: number, hz: number, ms: number): void; noTone(pin: number): void; servo(pin: number, deg: number): void /* -1 : détaché */;
+  pwm(pin: number, duty: number /* 0 à 1 */, hz: number): void /* MicroPython : PWM à fréquence choisie */ }
 export interface Options { intBits?: 16 | 32; constants?: Record<string, number> }
 
 // ---------- Mots ----------
@@ -34,7 +36,7 @@ function lex(src: string): Tok[] {
           if (def[2]) throw new SketchError(line, 'les macros avec paramètres ne sont pas encore prises en charge.');
           const body = lex(def[3]).slice(0, -1).flatMap(t => (t.k === 'id' && defines.get(t.v)) || [t]);
           defines.set(def[1], body);
-        } else if (!/^#\s*include\s*[<"]Arduino\.h[>"]/.test(s)) throw new SketchError(line, 'les bibliothèques (#include) ne sont pas encore prises en charge.');
+        } else if (!/^#\s*include\s*[<"](Arduino|Servo|ESP32Servo)\.h[>"]/.test(s)) throw new SketchError(line, 'seule la bibliothèque Servo est prise en charge ; les autres bibliothèques (#include) pas encore.');
       }
       line += s.split('\n').length - 1; i += s.length; continue;
     }
@@ -122,6 +124,10 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
     ['pinMode', [2, 2, 'void', ([p, m], l) => (hw.pinMode(pin(p, l), m), 0)]],
     ['digitalWrite', [2, 2, 'void', ([p, v], l) => (hw.write(pin(p, l), v ? 1 : 0), 0)]],
     ['digitalRead', [1, 1, 'int', ([p], l) => hw.read(pin(p, l))]],
+    ['analogRead', [1, 1, 'int', ([p], l) => { const v = hw.analogRead(pin(p, l)); if (v < 0) throw new SketchError(l, `la broche ${p} n'a pas d'entrée analogique.`); return v; }]],
+    ['analogWrite', [2, 2, 'void', ([p, v], l) => (hw.analogWrite(pin(p, l), Math.max(0, Math.min(255, Math.trunc(v)))), 0)]],
+    ['tone', [2, 3, 'void', ([p, f, d], l) => { if (!(f > 0 && f <= 20000)) throw new SketchError(l, 'tone() : fréquence entre 1 et 20000 Hz.'); hw.tone(pin(p, l), f, d ?? 0); return 0; }]],
+    ['noTone', [1, 1, 'void', ([p], l) => (hw.noTone(pin(p, l)), 0)]],
     ['millis', [0, 0, 'long', () => Math.floor(hw.millis()) | 0]],
     ['micros', [0, 0, 'long', () => Math.floor(hw.millis() * 1000) | 0]],
     ['abs', [1, 1, 'float', ([x]) => Math.abs(x)]],
@@ -172,6 +178,24 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
     } };
   }
 
+  // Servomoteurs (bibliothèque Servo) : seules les méthodes de base.
+  const servos = new Map<string, { pin: number; deg: number }>();
+  function servo(s: { pin: number; deg: number }, method: string, args: Expr[], line: number): Expr {
+    const want: Record<string, number[]> = { attach: [1, 3], write: [1], read: [0], attached: [0], detach: [0] };
+    if (!Object.hasOwn(want, method)) throw new SketchError(line, `Servo.${method}() n'est pas encore pris en charge.`);
+    if (!want[method].includes(args.length)) throw new SketchError(line, `Servo.${method}() : nombre d'arguments incorrect.`);
+    return { t: method === 'read' ? 'int' : method === 'attached' ? 'bool' : 'void', run: function* (c) {
+      const v = args[0] ? +(yield* args[0].run(c)) : 0;
+      if (method === 'read') return s.deg;
+      if (method === 'attached') return s.pin < 0 ? 0 : 1;
+      if (method === 'detach') { if (s.pin >= 0) hw.servo(s.pin, -1); s.pin = -1; return 0; }
+      if (method === 'attach') s.pin = pin(v, line);
+      else { if (v >= 544) throw new SketchError(line, 'Servo.write() : donnez un angle de 0 à 180.'); s.deg = Math.max(0, Math.min(180, Math.round(v))); }
+      if (s.pin >= 0) hw.servo(s.pin, s.deg);
+      return 0;
+    } };
+  }
+
   function primary(): Expr {
     const t = next(); const line = t.line;
     if (t.k === 'num') { const float = !/^0[xXbB]/.test(t.v) && /[.eE]/.test(t.v); const n = Number(t.v); return lit(float ? 'float' : n > 32767 && intBits === 16 || n > 2147483647 ? 'long' : 'int', n); }
@@ -191,6 +215,9 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
       if (!eat('.')) return lit('bool', 1);
       const m = ident(); need('('); return serial(m, list(')'), line);
     }
+    const sv = servos.get(name);
+    if (sv) { need('.'); const m = ident(); need('('); return servo(sv, m, list(')'), line); }
+    if (name === 'Servo') throw new SketchError(line, 'déclarez le servo en haut du programme, hors des fonctions.');
     if (TYPES.has(name) && is('(')) { next(); const e = expr(); need(')'); const to = TYPES.get(name)!; return { t: to, run: function* (c) { const v = yield* e.run(c); return to === 'String' ? text(e.t, v) : cast(to, v, line); } }; }
     if (eat('(')) return call(name, list(')'), line);
     const d = typeOf(name);
@@ -367,6 +394,10 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
   while (peek().k !== 'end') {
     const line = peek().line;
     if (eat(';')) continue;
+    if (peek().v === 'Servo' && peek(1).k === 'id') {
+      if (!/#\s*include\s*[<"](ESP32)?Servo\.h[>"]/.test(source)) throw new SketchError(line, 'ajoutez #include <Servo.h> en haut du programme.');
+      next(); do servos.set(ident(), { pin: -1, deg: 90 }); while (eat(',')); need(';'); continue;
+    }
     if (!startsDecl()) throw new SketchError(line, UNSUPPORTED.has(peek().v) ? `« ${peek().v} » n'est pas encore pris en charge.` : 'déclaration de variable ou de fonction attendue.');
     const spec = typeSpec(); const name = ident();
     if (eat('(')) {
@@ -381,7 +412,7 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
   for (const name of ['setup', 'loop']) if (!fns.has(name)) throw new SketchError(1, `il manque la fonction « void ${name}() ».`);
 
   return function* (hardware: Hardware) {
-    hw = hardware; globals.clear(); statics.clear(); ops = 0;
+    hw = hardware; globals.clear(); statics.clear(); ops = 0; for (const s of servos.values()) { s.pin = -1; s.deg = 90; }
     const c: Ctx = { scopes: [], depth: 0 };
     for (const s of top) yield* s(c);
     yield* fns.get('setup')!.body!({ scopes: [], depth: 1 });

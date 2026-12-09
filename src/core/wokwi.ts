@@ -1,16 +1,18 @@
-// Export au format de projet Wokwi (sketch.ino + diagram.json). Les pièces sans équivalent sont signalées.
+// Export au format de projet Wokwi (sketch.ino ou main.py, + diagram.json). Les pièces sans équivalent sont signalées.
 import { BOARDS, SUPPLY, isGnd } from './boards';
 import type { Circuit, Part } from './circuit';
-import { LIB, canonPin, parseValue } from './library';
-import { boardParts, codeOf } from './mcu';
+import { LIB, canonPin, parseValue, potPos } from './library';
+import { boardParts, codeOf, isPython } from './mcu';
 
-const TYPES: Record<string, string> = { led: 'wokwi-led', resistor: 'wokwi-resistor', button: 'wokwi-pushbutton' };
+const TYPES: Record<string, string> = { led: 'wokwi-led', resistor: 'wokwi-resistor', button: 'wokwi-pushbutton', potentiometer: 'wokwi-potentiometer', buzzer: 'wokwi-buzzer', servo: 'wokwi-servo' };
+// noms des broches chez Wokwi, quand ils diffèrent des nôtres
+const PINS: Record<string, Record<string, string>> = { led: { A: 'A', K: 'C' }, button: { '1': '1.l', '2': '2.l' }, potentiometer: { '1': 'GND', '2': 'SIG', '3': 'VCC' }, buzzer: { '+': '2', '-': '1' }, servo: { GND: 'GND', VCC: 'V+', SIG: 'PWM' } };
 const boardPin = (type: string, pin: string) => {
   if (isGnd(pin)) return pin === 'GND' ? 'GND.1' : 'GND.2';
   if (type === 'uno') return pin === '3V3' ? '3.3V' : /^D\d/.test(pin) ? pin.slice(1) : pin;
   return pin;
 };
-const partPin = (p: Part, pin: string) => BOARDS[p.type] ? boardPin(p.type, pin) : p.type === 'led' ? (pin === 'K' ? 'C' : 'A') : p.type === 'button' ? `${pin}.l` : pin;
+const partPin = (p: Part, pin: string) => BOARDS[p.type] ? boardPin(p.type, pin) : PINS[p.type]?.[pin] ?? pin;
 const idOf = (p: Part) => p.label.toLowerCase().replace(/\W/g, '') + '_' + p.id;
 
 export function exportWokwi(c: Circuit): { files: { name: string; text: string }[]; warnings: string[] } {
@@ -22,7 +24,8 @@ export function exportWokwi(c: Circuit): { files: { name: string; text: string }
   if (skipped.length) warnings.push(`Sans équivalent, non exportées : ${skipped.map(p => p.label).join(', ')}.`);
   const parts = kept.map(p => {
     const [x, y] = p.views.schematic?.at ?? [0, 0];
-    const attrs = p.type === 'led' ? { color: String(p.props.color ?? 'Red').toLowerCase() } : p.type === 'resistor' ? { value: String(parseValue(p.props.resistance, 1000)) } : {};
+    const attrs = p.type === 'led' ? { color: String(p.props.color ?? 'Red').toLowerCase() } : p.type === 'resistor' ? { value: String(parseValue(p.props.resistance, 1000)) } : p.type === 'potentiometer' ? { value: String(Math.round(potPos(p) * 10.23)) }
+      : p === board && isPython(p) ? { env: 'micropython-20231227-v1.22.0' } : {};
     return { type: BOARDS[p.type]?.wokwi ?? TYPES[p.type], id: idOf(p), top: Math.round(y / 4), left: Math.round(x / 4), attrs };
   });
   // réseaux : fils du schéma, plus toutes les masses réunies
@@ -46,5 +49,7 @@ export function exportWokwi(c: Circuit): { files: { name: string; text: string }
   // moniteur série (implicite sur l'Uno)
   if (board.type !== 'uno') { const [tx, rx] = board.type === 'esp32' ? ['TX0', 'RX0'] : ['GP0', 'GP1']; connections.push([`${idOf(board)}:${tx}`, '$serialMonitor:RX', '', []], [`${idOf(board)}:${rx}`, '$serialMonitor:TX', '', []]); }
   const diagram = JSON.stringify({ version: 1, author: c.author ?? 'Électron Mouvement', editor: 'wokwi', parts, connections }, null, 2);
-  return { files: [{ name: 'sketch.ino', text: codeOf(board) }, { name: 'diagram.json', text: diagram }], warnings };
+  if (isPython(board)) return { files: [{ name: 'main.py', text: codeOf(board) }, { name: 'diagram.json', text: diagram }], warnings };
+  const lib = /#\s*include\s*[<"]((ESP32)?Servo)\.h/.exec(codeOf(board))?.[1]; // Wokwi installe les bibliothèques listées
+  return { files: [{ name: 'sketch.ino', text: codeOf(board) }, { name: 'diagram.json', text: diagram }, ...(lib ? [{ name: 'libraries.txt', text: lib + '\n' }] : [])], warnings };
 }

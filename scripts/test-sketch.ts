@@ -50,7 +50,7 @@ assert.equal(run('unsigned long t = 0;\nvoid setup() {}\nvoid loop() { if (milli
 // erreurs claires, à la bonne ligne
 fails('void setup() {\n  pinMode(2, OUTPUT)\n}\nvoid loop() {}', 2, /« ; » attendu/);
 fails('void setup() {\n  digitalWrit(2, 1);\n}\nvoid loop() {}', 2, /inconnue/);
-fails('#include <Servo.h>\nvoid setup() {}\nvoid loop() {}', 1, /bibliothèques/);
+fails('#include <Wire.h>\nvoid setup() {}\nvoid loop() {}', 1, /bibliothèques/);
 fails('void setup() {}', 1, /void loop/);
 fails('int a[2];\nvoid setup() {\n a[2] = 1;\n}\nvoid loop() {}', 3, /hors du tableau/);
 fails('const int L = 2;\nvoid setup() { L = 3; }\nvoid loop() {}', 2, /constante/);

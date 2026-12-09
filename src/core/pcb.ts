@@ -25,6 +25,12 @@ export const FOOT: Record<string, FP> = {
   connector4: { pads: { '1': [-150, 0], '2': [-50, 0], '3': [50, 0], '4': [150, 0] }, drill: 40, body: { kind: 'rect', w: 400, h: 100 }, mark: [[-100, -50], [-100, 50]] },
   // moteur : deux bornes au pas de 5,08 mm pour ses fils (le moteur reste hors carte)
   motor: { pads: { '1': [-100, 0], '2': [100, 0] }, drill: 40, body: { kind: 'rect', w: 340, h: 160 } },
+  // potentiomètre ajustable en ligne (type 3296) : 3 broches au pas de 2,54 mm, curseur au milieu
+  potentiometer: { pads: { '1': [-100, 0], '2': [0, 0], '3': [100, 0] }, body: { kind: 'rect', w: 380, h: 200 } },
+  // buzzer piézo de 12 mm, broches à 7,62 mm
+  buzzer: { pads: { '+': [-150, 0], '-': [150, 0] }, drill: 40, body: { kind: 'rect', w: 480, h: 480 } },
+  // barrette 3 broches pour la prise du servomoteur : masse, +5 V, signal
+  servo: { pads: { GND: [-100, 0], VCC: [0, 0], SIG: [100, 0] }, drill: 40, body: { kind: 'rect', w: 300, h: 100 }, mark: [[-50, -50], [-50, 50]] },
   // relais SRD à 1 inverseur (cotes de l'empreinte KiCad) : pastilles 1 à 5 = COM, bobine, NO, NC, bobine
   relay: { pads: { COM: [-335, 0], A1: [-258, 238], NO: [222, 238], NC: [224, -236], A2: [-258, -234] }, d: 100, drill: 51, body: { kind: 'rect', w: 800, h: 606 } },
   // DIP-8 : pas 2,54 mm, rangées à 7,62 mm ; broche 1 en bas à gauche, encoche à gauche
@@ -51,6 +57,7 @@ export function polarity(c: Circuit, p: Part): Pt[][] {
   if (p.type === 'diode') return [[[105, -45], [105, 45]], [[120, -45], [120, 45]]];
   if (p.type === 'led') return plus(-50, -70);
   if (p.type === 'battery') return plus(-100, -58);
+  if (p.type === 'buzzer') return plus(-150, -80);
   if (p.type !== 'capacitor' || parseValue(p.props.capacitance || LIB.capacitor.def) < 0.99e-6) return [];
   const gn = planeNet(c); if (!gn) return [];
   const net = schNet(c), [a, b] = ['1', '2'].map(pin => net(`${p.id}.${pin}`) === gn);

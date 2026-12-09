@@ -1,7 +1,7 @@
 // Bibliothèque minimale de pièces (unités : mils, grille 100). Les pièces .dez inconnues restent affichées comme boîtes.
 import { BOARDS, boardPins } from './boards';
 import type { Part } from './circuit';
-export type Kind = 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'K' | 'X' | 'M'; // S : bouton poussoir ; Q : transistor ; K : relais ; X : pièce à plusieurs broches ; M : carte programmable
+export type Kind = 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'K' | 'T' | 'X' | 'M'; // T : potentiomètre et servomoteur (3 broches) ; S : bouton poussoir ; Q : transistor ; K : relais ; X : pièce à plusieurs broches ; M : carte programmable
 export interface PartDef { type: string; kind: Kind; prefix: string; pins: Record<string, [number, number]>; prop: string; def: string; name: string }
 export const LIB: Record<string, PartDef> = {
   resistor: { type: 'resistor', kind: 'R', prefix: 'R', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'resistance', def: '1k', name: 'Résistance' },
@@ -15,6 +15,10 @@ export const LIB: Record<string, PartDef> = {
   npn: { type: 'npn', kind: 'Q', prefix: 'Q', pins: { B: [-200, 0], C: [100, -200], E: [100, 200] }, prop: 'model', def: 'BC547', name: 'Transistor NPN' },
   motor: { type: 'motor', kind: 'R', prefix: 'M', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'resistance', def: '100', name: 'Moteur CC' },
   relay: { type: 'relay', kind: 'K', prefix: 'K', pins: { A1: [-200, -100], A2: [-200, 100], NC: [200, -100], NO: [200, 0], COM: [200, 100] }, prop: 'coil', def: '5V', name: 'Relais' },
+  // potentiomètre : 2 est le curseur ; sa position (0 à 100 %) est dans props.pos
+  potentiometer: { type: 'potentiometer', kind: 'T', prefix: 'P', pins: { '1': [-200, 0], '2': [0, -200], '3': [200, 0] }, prop: 'resistance', def: '10k', name: 'Potentiomètre' },
+  buzzer: { type: 'buzzer', kind: 'R', prefix: 'BZ', pins: { '+': [-200, 0], '-': [200, 0] }, prop: '', def: '', name: 'Buzzer passif (piézo)' },
+  servo: { type: 'servo', kind: 'T', prefix: 'SV', pins: { GND: [-200, 100], VCC: [-200, 0], SIG: [-200, -100] }, prop: '', def: '', name: 'Servomoteur' },
   ground: { type: 'ground', kind: 'G', prefix: 'GND', pins: { G: [0, 0] }, prop: '', def: '', name: 'Masse' },
   ...Object.fromEntries(Object.entries(BOARDS).map(([type, b]): [string, PartDef] => [type, { type, kind: 'M', prefix: b.prefix, pins: boardPins(b), prop: '', def: '', name: b.name }])),
 };
@@ -41,7 +45,7 @@ export const coilOf = (p: Part) => { const v = p.props.coil in COILS ? p.props.c
 // Tolère les noms de broches d'autres sources (pin1, anode, plus...).
 export function canonPin(type: string, pin: string): string {
   const p = pin.toLowerCase(); const d = LIB[type]; if (!d) return pin;
-  if (pin in d.pins || d.kind === 'M') return pin;
+  if (pin in d.pins || d.kind === 'M' || d.kind === 'T') return pin;
   if (d.kind === 'X') return /\d+/.exec(pin)?.[0] ?? pin;
   if (d.kind === 'R' || d.kind === 'C' || d.kind === 'S') return /1|a$/.test(p) ? '1' : '2';
   if (d.kind === 'D') return /^a|anode|\+/.test(p) ? 'A' : 'K';
@@ -56,6 +60,7 @@ export function pinPos(part: Part, pin: string, view: 'schematic' = 'schematic')
   for (let i = 0; i < r / 90; i++) [x, y] = [-y, x]; // rotation horaire (y vers le bas)
   return [v.at[0] + x, v.at[1] + y];
 }
+export const potPos = (p: Part) => { const v = parseFloat(p.props.pos ?? '50'); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 50; };
 // Valeurs SI : 4k7 non géré ; "470Ω", "1k", "2.2meg", "100nF", "9V".
 export function parseValue(s: string | undefined, fallback = NaN): number {
   const rkm = /^\s*(\d+)([pnuµmkKMG])(\d+)\s*[A-Za-zΩ]*\s*$/.exec(s ?? ''); if (rkm) return parseValue(rkm[1] + '.' + rkm[3] + rkm[2], fallback); // notation 4k7

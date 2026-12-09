@@ -19,6 +19,9 @@ const SYM: Record<string, { id: string; ref: string; body: string; pins: Record<
   connector4: { id: 'EM:Conn_01x04', ref: 'J', body: '(rectangle (start -2.54 3.81) (end 0 -6.35) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { '1': ['1', '1', 0], '2': ['2', '2', 0], '3': ['3', '3', 0], '4': ['4', '4', 0] } },
   dip8: { id: 'EM:DIP8', ref: 'U', body: '(rectangle (start -2.54 3.81) (end 2.54 -6.35) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { '1': ['1', '1', 0], '2': ['2', '2', 0], '3': ['3', '3', 0], '4': ['4', '4', 0], '5': ['5', '5', 180], '6': ['6', '6', 180], '7': ['7', '7', 180], '8': ['8', '8', 180] } },
   motor: { id: 'EM:Motor_DC', ref: 'M', body: '(circle (center 0 0) (radius 2.54) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { '1': ['1', '1', 0], '2': ['2', '2', 180] } },
+  potentiometer: { id: 'EM:R_Potentiometer', ref: 'RV', body: '(rectangle (start -2.54 -1.016) (end 2.54 1.016) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { '1': ['1', '1', 0], '2': ['2', '2', 270], '3': ['3', '3', 180] } },
+  buzzer: { id: 'EM:Buzzer', ref: 'BZ', body: '(circle (center 0 0) (radius 2.54) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { '+': ['+', '1', 0], '-': ['-', '2', 180] } },
+  servo: { id: 'EM:Servo', ref: 'J', body: '(rectangle (start -2.54 3.81) (end 2.54 -3.81) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { GND: ['GND', '1', 0], VCC: ['VCC', '2', 0], SIG: ['SIG', '3', 0] } },
   relay: { id: 'EM:Relay_SRD', ref: 'K', body: '(rectangle (start -2.54 3.81) (end 2.54 -3.81) (stroke (width 0.254) (type default)) (fill (type none)))', pins: { A1: ['A1', '2', 0], A2: ['A2', '5', 0], NC: ['NC', '4', 180], NO: ['NO', '3', 180], COM: ['COM', '1', 180] } },
   ground: { id: 'EM:GND', ref: '#PWR', body: '(polyline (pts (xy 0 0) (xy 0 -1.27) (xy 1.27 -1.27) (xy 0 -2.54) (xy -1.27 -1.27) (xy 0 -1.27)) (stroke (width 0.152) (type default)) (fill (type none)))', pins: { G: ['GND', '1', 270] }, power: true },
 };
@@ -69,7 +72,7 @@ export function exportKicadSch(c: Circuit): { text: string; warnings: string[] }
   // dans ces deux cas, chaque réseau est exporté par des étiquettes posées sur les broches au lieu de fils.
   const ends = (w: Wire) => [w.from, w.to].map(e => { const p = e && parts.find(x => x.id === e.part); return p ? pinPos(p, e!.pin) : null; });
   const sw = c.wires.filter(w => w.view === 'schematic');
-  const labelled = parts.some(p => LIB[p.type].kind === 'X' || LIB[p.type].kind === 'Q' || LIB[p.type].kind === 'K') || sw.some(w => { const [a, b] = ends(w); const s = w.points[0], t = w.points[w.points.length - 1]; return !!a && !!b && (a[0] !== s[0] || a[1] !== s[1] || b[0] !== t[0] || b[1] !== t[1]); });
+  const labelled = parts.some(p => ['X', 'Q', 'K', 'T'].includes(LIB[p.type].kind)) || sw.some(w => { const [a, b] = ends(w); const s = w.points[0], t = w.points[w.points.length - 1]; return !!a && !!b && (a[0] !== s[0] || a[1] !== s[1] || b[0] !== t[0] || b[1] !== t[1]); });
   const labels: string[] = [];
   if (labelled) {
     const par = new Map<string, string>(); const root = (k: string): string => { const p = par.get(k); return p === undefined || p === k ? k : root(p); }; const at = new Map<string, [number, number]>();

@@ -39,7 +39,7 @@ export default function Breadboard({ t, circuit, setCircuit }: { t: Dict; circui
   const check = () => { const m = compare(circuit); setMsgs(m.length ? m : [t.bb_ok]); };
   const zm = useZoom('-150 -150 3200 1950', svg);
   const back = () => { const c = undo.current.pop(); if (c) setCircuit(c); setMsgs(null); };
-  const canRotate = !!selPart && selPart.type !== 'ground' && selPart.type !== 'button' && selPart.type !== 'relay';
+  const canRotate = !!selPart && selPart.type !== 'ground' && selPart.type !== 'button' && selPart.type !== 'relay' && sd?.kind !== 'T';
   const rotate = () => { if (selPart && canRotate) patch(selPart.id, p => ({ ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, rot: p.views.breadboard!.rot ? 0 : sd!.kind === 'X' || sd!.kind === 'Q' ? 180 : 90 } } })); };
   const place = () => { const r = autoPlace(circuit); commit(r.circuit); if (r.warnings.length) setMsgs(r.warnings); };
   const wire = () => { const r = autoWire(circuit); commit(r.circuit); setMsgs(r.warnings.length ? r.warnings : [t.bb_wired]); };

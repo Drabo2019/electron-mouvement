@@ -30,6 +30,18 @@ function useBoards(on: boolean, circuit: Circuit, pressed: ReadonlySet<number>):
   }, [key]);
   return key !== '[]' && frame?.of === key ? frame.f : null;
 }
+// Son du buzzer, tant que la simulation lui envoie un signal (hz > 0).
+export function useBeep(hz: number) {
+  const audio = useRef<AudioContext | null>(null);
+  useEffect(() => {
+    if (!hz) return;
+    const a = audio.current ??= new AudioContext(); void a.resume();
+    const osc = a.createOscillator(), gain = a.createGain(); osc.type = 'square'; osc.frequency.value = hz; gain.gain.value = 0.03;
+    osc.connect(gain).connect(a.destination); osc.start();
+    return () => osc.stop();
+  }, [hz]);
+  useEffect(() => () => { void audio.current?.close(); }, []);
+}
 // Résultat de simulation : programme des cartes, animation si le circuit contient un NE555, sinon point de repos.
 export function useSim(on: boolean, circuit: Circuit, pressed: ReadonlySet<number>): Frame | null {
   const mcu = useBoards(on, circuit, pressed); const boards = boardParts(circuit).length > 0;

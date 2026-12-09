@@ -4,7 +4,21 @@ import { buildNetlist, type Netlist } from './netlist';
 import { solveDC, stepper, type Solution } from './solver';
 export interface SimResult { pinV: Record<string, number>; sol: Solution; warnings: string[] }
 const LED_MAX = 0.03, BASE_MAX = 0.02;
+// PWM : les sorties partent hautes ensemble et retombent chacune après sa part du temps. On résout chaque intervalle,
+// puis on fait la moyenne : le courant d'une LED est ainsi juste, ce qu'une tension moyenne ne donnerait pas.
 export function simulate(c: Circuit, pressed?: ReadonlySet<number>, io?: Io): SimResult {
+  const duties = [...new Set([...io?.values() ?? []].flatMap(m => [...m.values()].filter(s => s.mode === 1 && s.value > 0 && s.value < 1).map(s => s.value)))].sort((a, b) => a - b);
+  if (!duties.length) return steady(c, pressed, io);
+  const edges = [0, ...duties, 1];
+  const phases = edges.slice(1).map((end, i) => ({ w: end - edges[i], r: steady(c, pressed, new Map([...io!].map(([id, m]) => [id, new Map([...m].map(([pin, s]) => [pin, s.mode === 1 ? { ...s, value: s.value > edges[i] ? 1 : 0 } : s]))]))) }));
+  const mean = (get: (r: SimResult) => Record<string, number>) => Object.fromEntries(Object.keys(get(phases[0].r)).map(k => [k, phases.reduce((sum, p) => sum + p.w * (get(p.r)[k] ?? 0), 0)]));
+  const first = phases[0].r.sol;
+  return {
+    pinV: mean(r => r.pinV), warnings: [...new Set(phases.flatMap(p => p.r.warnings))],
+    sol: { ...first, v: first.v.map((_, k) => phases.reduce((sum, p) => sum + p.w * (p.r.sol.v[k] ?? 0), 0)), iSrc: mean(r => r.sol.iSrc), iElem: mean(r => r.sol.iElem), iBase: mean(r => r.sol.iBase) },
+  };
+}
+function steady(c: Circuit, pressed?: ReadonlySet<number>, io?: Io): SimResult {
   const nl = buildNetlist(c, io); const sol = solveDC(nl, pressed);
   return result(c, nl, sol, sol.unstable ? [...nl.warnings, 'Le circuit oscille : pas de point de repos.'] : nl.warnings);
 }
@@ -26,6 +40,10 @@ function result(c: Circuit, nl: Netlist, sol: Solution, base: string[]): SimResu
     const u = Math.abs(sol.v[k.a1] - sol.v[k.a2]);
     if (u > 0.5 && u < 0.75 * k.volts) warnings.push(`${k.label} : ${u.toFixed(1)} V sur la bobine ${k.volts} V, collage non garanti.`);
     if (u > 1.3 * k.volts) warnings.push(`${k.label} : ${u.toFixed(1)} V sur une bobine ${k.volts} V, elle va chauffer.`);
+  }
+  for (const p of c.parts) if (p.type === 'servo') {
+    const u = (sol.v[nl.pinNode.get(`${p.id}.VCC`)!] ?? 0) - (sol.v[nl.pinNode.get(`${p.id}.GND`)!] ?? 0);
+    if (u > 0.5 && (u < 4 || u > 6.5)) warnings.push(`${p.label} : ${u.toFixed(1)} V d'alimentation, un servomoteur courant demande environ 5 V.`);
   }
   for (const q of nl.bjts) {
     if (sol.iBase[q.label] > BASE_MAX) warnings.push(`${q.label} : ${(sol.iBase[q.label] * 1000).toFixed(0)} mA dans la base, le transistor serait détruit. Ajoutez une résistance de base.`);
