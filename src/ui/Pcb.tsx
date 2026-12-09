@@ -3,6 +3,7 @@ import type { Circuit, Part, Wire } from '../core/circuit';
 import { FOOT, TRACK_W, VIA_D, VIA_DRILL, autoPlace, autoRoute, boardOf, drc, fitBoard, hasFoot, pads, planeFaces, planeNet, polarity, PLANE_EDGE, ratsnest, schNet, stitchVias, THERMAL_GAP, THERMAL_W, tracks, unstitch, viasOf } from '../core/pcb';
 import { cemCheck } from '../core/cem';
 import type { Dict } from '../i18n';
+import { NextStep, Project, useKeys, useZoom } from './bench';
 
 type Pt = [number, number];
 const g = (n: number, s: number) => Math.round(n / s) * s;
@@ -48,28 +49,34 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
   const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined;
   const setBoard = (k: 'w' | 'h', mmv: string) => { const v = Math.max(500, Math.round(parseFloat(mmv) / 0.0254 / 100) * 100); if (v > 0) commit({ ...circuit, board: { ...B, [k]: v } }); };
   const setPlane = (v: string) => commit({ ...(v === 'FB' ? circuit : unstitch(circuit)), board: { ...B, plane: v === 'F' || v === 'B' || v === 'FB' ? v : undefined } });
+  const zm = useZoom(`-100 -100 ${B.w + 200} ${B.h + 200}`, svg);
+  const back = () => { const c = undo.current.pop(); if (c) setCircuit(c); setMsgs(null); };
+  useKeys({ del, undo: back, rotate: () => { if (sel?.k === 'part') rotate(sel.id); } });
   const col = (l?: string) => l === 'B' ? '#3b82f6' : '#e5484d';
   const gndPads = useMemo(() => { const gn = planeNet(circuit); if (!boardOf(circuit).plane || !gn) return []; const net = schNet(circuit); return pads(circuit).filter(q => net(q.key) === gn); }, [circuit]);
 
-  return <>
-    <div className="row">
+  return <div className="bench">
+    <div className="tools">
       <button onClick={place} disabled={!unplaced && circuit.board !== undefined}>{t.pcb_place}{unplaced ? ` (${unplaced})` : ''}</button>
       <button onClick={route} disabled={!rats.length}>{t.pcb_route}{rats.length ? ` (${rats.length})` : ''}</button>
       <button onClick={doDrc}>{t.pcb_drc}</button>
       <button onClick={doCem} disabled={!P.length}>{t.pcb_cem}</button>
-      <button disabled={!undo.current.length} onClick={() => { const c = undo.current.pop(); if (c) setCircuit(c); setMsgs(null); }}>↶ {t.ed_undo}</button>
+      <button disabled={!undo.current.length} onClick={back}>↶ {t.ed_undo}</button>
+      <span className="gap" />
+      <button onClick={gerber} disabled={!P.length}>{t.pcb_gerber}</button><button onClick={kpcb} disabled={!P.length}>{t.pcb_kpcb}</button>
     </div>
-    <div className="row">
+    <aside className="left">
       <button aria-pressed={mode === 'trace'} className={mode === 'trace' ? 'p' : ''} onClick={() => { setMode(mode === 'trace' ? 'move' : 'trace'); setDraft([]); }}>✎ {t.pcb_trace}</button>
-      <select aria-label={t.pcb_layer} value={layer} onChange={e => setLayer(e.target.value as 'F' | 'B')} style={{ width: 'auto' }}><option value="F">F.Cu ({t.pcb_top})</option><option value="B">B.Cu ({t.pcb_bottom})</option></select>
+      <select aria-label={t.pcb_layer} value={layer} onChange={e => setLayer(e.target.value as 'F' | 'B')}><option value="F">F.Cu ({t.pcb_top})</option><option value="B">B.Cu ({t.pcb_bottom})</option></select>
       {draft.length > 0 && <><button onClick={addVia}>{t.pcb_via}</button><button onClick={() => finish(draft)}>{t.pcb_finish}</button><button onClick={() => setDraft([])}>✕</button></>}
-      <label style={{ margin: 0 }}>{t.pcb_plane}<select value={B.plane ?? ''} disabled={!planeNet(circuit)} onChange={e => setPlane(e.target.value)} style={{ width: 'auto' }}><option value="">—</option><option value="F">F.Cu</option><option value="B">B.Cu</option><option value="FB">F.Cu + B.Cu</option></select></label>
+      <label>{t.pcb_plane}<select value={B.plane ?? ''} disabled={!planeNet(circuit)} onChange={e => setPlane(e.target.value)}><option value="">—</option><option value="F">F.Cu</option><option value="B">B.Cu</option><option value="FB">F.Cu + B.Cu</option></select></label>
       <button aria-pressed={mode === 'gvia' && canGndVia} className={mode === 'gvia' && canGndVia ? 'p' : ''} disabled={!canGndVia} onClick={() => { setMode(mode === 'gvia' ? 'move' : 'gvia'); setDraft([]); }}>⏚ {t.pcb_gvia}</button>
       <button disabled={!canStitch} title={t.pcb_stitch_hint} onClick={stitch}>⁙ {t.pcb_stitch}</button>
-      <label style={{ margin: 0 }}>{t.pcb_w}<input style={{ width: 70 }} defaultValue={+(B.w * 0.0254).toFixed(1)} key={'w' + B.w} onBlur={e => setBoard('w', e.target.value)} /></label>
-      <label style={{ margin: 0 }}>{t.pcb_h}<input style={{ width: 70 }} defaultValue={+(B.h * 0.0254).toFixed(1)} key={'h' + B.h} onBlur={e => setBoard('h', e.target.value)} /></label>
-    </div>
-    <svg ref={svg} className="canvas" viewBox={`-100 -100 ${B.w + 200} ${B.h + 200}`} onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerDown={tapBoard} role="img" aria-label={t.view_pcb}>
+      <label>{t.pcb_w}<input defaultValue={+(B.w * 0.0254).toFixed(1)} key={'w' + B.w} onBlur={e => setBoard('w', e.target.value)} /></label>
+      <label>{t.pcb_h}<input defaultValue={+(B.h * 0.0254).toFixed(1)} key={'h' + B.h} onBlur={e => setBoard('h', e.target.value)} /></label>
+    </aside>
+    <div className="work">
+    <svg ref={svg} className="canvas" viewBox={zm.viewBox} onPointerMove={e => { move(e); if (!drag.current) zm.pan(e); }} onPointerUp={() => { drag.current = null; zm.end(); }} onPointerDown={e => { tapBoard(e); if (mode === 'move') zm.start(e); }} role="img" aria-label={t.view_pcb}>
       <rect x={0} y={0} width={B.w} height={B.h} rx={20} fill="#0e3b2f" stroke="#e8d24a" strokeWidth={8} />
       <defs><pattern id="pg" width={100} height={100} patternUnits="userSpaceOnUse"><circle r={3} fill="#ffffff22" /></pattern></defs><rect width={B.w} height={B.h} fill="url(#pg)" pointerEvents="none" />
       {planeFaces(B).map(f => <rect key={f} x={PLANE_EDGE} y={PLANE_EDGE} width={B.w - 2 * PLANE_EDGE} height={B.h - 2 * PLANE_EDGE} fill={col(f)} fillOpacity={0.16} pointerEvents="none" />)}
@@ -87,11 +94,15 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
       {P.map(q => <g key={q.key} pointerEvents="none"><circle cx={q.x} cy={q.y} r={q.d / 2} fill="#d4a72c" /><circle cx={q.x} cy={q.y} r={q.drill / 2} fill="#0e3b2f" /></g>)}
       {rats.map((r, i) => <line key={i} x1={r.a.x} y1={r.a.y} x2={r.b.x} y2={r.b.y} stroke="#ffe27a" strokeWidth={6} strokeDasharray="14 12" pointerEvents="none" />)}
     </svg>
+    {zm.bar(t)}</div>
+    <aside className="right">
+    <NextStep t={t} circuit={circuit} view="pcb" run={a => a === 'place' ? place() : a === 'route' ? route() : a === 'drc' ? doDrc() : gerber()} />
     {selPart && <div className="card"><div className="row"><strong>{selPart.label}</strong><button onClick={() => rotate(selPart.id)}>⟳ {t.ed_rotate}</button><button aria-pressed={!!selPart.views.pcb?.flip} onClick={() => flip(selPart.id)}>⇋ {t.pcb_flip}</button><button onClick={del}>🗑 {t.ed_delete}</button></div></div>}
     {(sel?.k === 'wire' || sel?.k === 'via') && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
     {msgs && <div className="card" role="status">{msgs.map((x, i) => <p key={i} className={x.ok ? '' : 'warn'} style={{ margin: '2px 0' }}>{x.ok ? '✓ ' : '⚠ '}{x.m}</p>)}</div>}
-    <div className="row"><button onClick={gerber} disabled={!P.length}>{t.pcb_gerber}</button><button onClick={kpcb} disabled={!P.length}>{t.pcb_kpcb}</button></div>
+    {!sel && <Project t={t} circuit={circuit} setCircuit={setCircuit} />}
     {circuit.parts.some(p => p.type === 'relay') && <p className="warn" style={{ margin: '4px 0' }}>⚠ {t.pcb_mains}</p>}
-    <p style={{ color: 'var(--muted)', margin: '4px 0' }}>{t.pcb_note}</p>
-  </>;
+    <p className="hint">{t.pcb_note}</p>
+    </aside>
+  </div>;
 }

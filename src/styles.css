@@ -12,7 +12,7 @@ nav button{border:0;background:none;color:var(--muted);white-space:nowrap}nav bu
 main{max-width:980px;margin:auto;padding:14px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
-svg.canvas{width:100%;height:55vh;background:var(--surface);border:1px solid var(--line);border-radius:14px;touch-action:pan-x pan-y pinch-zoom}
+svg.canvas{width:100%;height:100%;display:block;background:var(--surface);border:1px solid var(--line);border-radius:14px;touch-action:none}
 label{display:block;font-size:.85rem;color:var(--muted);margin:8px 0 2px}input,textarea,select{width:100%}
 textarea{min-height:90px}.warn{color:var(--spark);font-size:.9rem}.err{color:var(--err)}
 .chat{white-space:pre-wrap}
@@ -53,3 +53,30 @@ main:has(.home){max-width:1240px}
 @media(max-width:759px){.home{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;min-height:0}.hbench{height:420px}.hchips button{flex-direction:column;gap:6px;min-height:76px;font-size:.78rem;text-align:center}}
 .home.still .bob,.home.still .led i.t{animation:none}
 @media(prefers-reduced-motion:reduce){.bob,.led i.t{animation:none}}
+/* Établi : barre d'outils, tiroir de pièces, plan de travail, panneau latéral. Tient dans l'écran à partir de 900 px. */
+#root:has(.bench){height:100dvh;display:flex;flex-direction:column}
+main:has(.bench){max-width:none;width:100%;margin:0;padding:8px 10px 10px;flex:1;min-height:0;display:flex;flex-direction:column}
+.appbar,.tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.appbar{margin-bottom:8px}.appbar select{width:auto}
+.views{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-inline-end:8px}
+.views button{border:0;background:none;color:var(--muted);min-height:34px;padding:4px 14px}.views button[aria-pressed=true]{background:var(--accent);color:#fff;font-weight:600}
+[data-theme=dark] .views button[aria-pressed=true]{color:#06201d}
+.file{display:contents}.file span{display:inline-flex;align-items:center;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;font-size:1rem;color:var(--text)}
+.meta{margin-inline-start:auto;color:var(--muted);font-size:.85rem}
+.bench{flex:1;min-height:0;display:grid;gap:8px;grid-template-columns:200px minmax(0,1fr) 270px;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"tools tools tools" "left stage right"}
+.tools{grid-area:tools}.tools .gap{flex:1}button.run{border-color:var(--primary);color:var(--primary);font-weight:600}
+.left{grid-area:left;display:flex;flex-direction:column;gap:6px;min-height:0;overflow-y:auto}.left label{margin:0}
+.left>button,.left>select,.left>input,.left>label{flex:none}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.tiles button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:.74rem;line-height:1.2;min-width:0}.tiles button:hover{border-color:var(--primary)}.tiles svg{width:100%;height:38px}
+.work{grid-area:stage;position:relative;min-height:0;min-width:0}.work svg.canvas{position:absolute;inset:0}
+.zoom{position:absolute;inset-inline-end:8px;bottom:8px;display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}.zoom button{border:0;background:none;min-width:40px;min-height:36px;padding:2px 8px}
+.right{grid-area:right;min-height:0;overflow-y:auto}.right .card{margin-bottom:8px}.right .row{margin-bottom:0}
+.next{border-inline-start:4px solid var(--primary)}.next h2{margin:0 0 4px;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}.next p{margin:0 0 8px}.next p:last-child{margin:0}
+.hint{color:var(--muted);font-size:.82rem;margin:4px 2px}
+@media(max-width:899px){
+#root:has(.bench){height:auto;display:block}main:has(.bench){display:block}
+.bench{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"tools" "stage" "left" "right"}
+.work{height:58vh}.left,.right{overflow:visible}.left{min-width:0}.meta{display:none}
+.appbar,.tools{flex-wrap:nowrap;overflow-x:auto;min-width:0;padding-bottom:2px}.appbar>*,.tools>*,.file span{flex:none;white-space:nowrap}.tools .gap{display:none}.views{margin:0}
+.tiles{display:flex;overflow-x:auto}.tiles button{flex:0 0 82px}
+}

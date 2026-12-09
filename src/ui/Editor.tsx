@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Circuit, Part, Wire } from '../core/circuit';
 import { COILS, ICS, LIB, NPNS, coilOf, fmt, icOf, pinPos } from '../core/library';
+import { NextStep, Palette, Project, useKeys, useZoom } from './bench';
 import { usePress, useSim } from './useSim';
 import { buildNetlist, toSpice } from '../sim/netlist';
 import { solveTransient } from '../sim/solver';
@@ -54,7 +55,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
     circuit.parts.forEach(p => { const v = p.views.schematic; if (v) { xs.push(v.at[0] - 300, v.at[0] + 300); ys.push(v.at[1] - 300, v.at[1] + 300); } });
     const x = Math.min(...xs) - 200, y = Math.min(...ys) - 200; return `${x} ${y} ${Math.max(...xs) - x + 200} ${Math.max(...ys) - y + 200}`;
   }, [circuit.parts.length, drag.current === null && circuit]);
-  const view = frozen.current ?? vb;
+  const zm = useZoom(frozen.current ?? vb, svg);
 
   const [pressed, press] = usePress();
   const res = useSim(on, circuit, pressed);
@@ -81,7 +82,10 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
     undo.current = [...undo.current.slice(-49), circuit]; frozen.current = vb; drag.current = { id: p.id, dx: x - at[0], dy: y - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId);
   };
   const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [x, y] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, schematic: { ...p.views.schematic!, at: [snap(x - d.dx), snap(y - d.dy)] } } } : p) }); };
-  const up = () => { drag.current = null; frozen.current = null; };
+  const up = () => { drag.current = null; frozen.current = null; zm.end(); };
+  const back = () => { const c = undo.current.pop(); if (c) setCircuit(c); };
+  const rotate = () => { if (sel?.k === 'part') patchPart(sel.id, p => ({ ...p, views: { ...p.views, schematic: { ...p.views.schematic!, rot: ((p.views.schematic!.rot ?? 0) + 90) % 360 } } })); };
+  useKeys({ del, undo: back, rotate });
 
   const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined; const sd = selPart && LIB[selPart.type];
   const pins = useMemo(() => circuit.parts.flatMap(p => Object.keys(LIB[p.type]?.pins ?? {}).map(k => `${p.id}.${k}`)), [circuit.parts]);
@@ -90,16 +94,18 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
   const runTr = () => { try { const nl = buildNetlist(circuit); const n = nl.pinNode.get(probe || pins[0]); if (n === undefined) throw new Error('sonde'); const r = solveTransient(nl, parseFloat(ms) / 1000); setPlot({ t: r.t, v: r.v.map(x => x[n]) }); setErr(''); } catch (e) { setErr((e as Error).message); } };
   const r = res?.r ?? null;
 
-  return <>
-    <div className="row">{Object.values(LIB).map(d => <button key={d.type} onClick={() => add(d.type)} title={d.name}>+ {d.name}</button>)}</div>
-    <div className="row">
-      <button className={on ? 'p' : ''} aria-pressed={on} onClick={() => setOn(!on)}>{on ? '■' : '▶'} {t.ed_run}</button>
-      <button disabled={!undo.current.length} onClick={() => { const c = undo.current.pop(); if (c) setCircuit(c); }}>↶ {t.ed_undo}</button>
+  return <div className="bench">
+    <div className="tools">
+      <button className={on ? 'p' : 'run'} aria-pressed={on} onClick={() => setOn(!on)}>{on ? '■' : '▶'} {t.ed_run}</button>
+      <button disabled={!undo.current.length} onClick={back}>↶ {t.ed_undo}</button>
+      {pending && <span className="warn">{t.ed_wire_hint}</span>}
+      <span className="gap" />
       <button onClick={download}>{t.ed_spice}</button>
       <button onClick={exportKicad}>{t.ed_kicad}</button>
-      {pending && <span className="warn">{t.ed_wire_hint}</span>}
     </div>
-    <svg ref={svg} className="canvas" viewBox={view} onPointerMove={move} onPointerUp={up} onPointerDown={() => { setSel(null); setPending(null); }} onContextMenu={e => e.preventDefault()} role="img" aria-label={circuit.title}>
+    <aside className="left"><Palette t={t} add={add} /></aside>
+    <div className="work">
+    <svg ref={svg} className="canvas" viewBox={zm.viewBox} onPointerMove={e => { move(e); if (!drag.current) zm.pan(e); }} onPointerUp={up} onPointerDown={e => { setSel(null); setPending(null); zm.start(e); }} onContextMenu={e => e.preventDefault()} role="img" aria-label={circuit.title}>
       <defs><pattern id="g" width={100} height={100} patternUnits="userSpaceOnUse"><circle cx={0} cy={0} r={5} fill="var(--line)" /></pattern></defs>
       <rect x={-5000} y={-5000} width={10000} height={10000} fill="url(#g)" />
       {circuit.wires.filter(w => w.view === 'schematic').map(w => { const pts = wirePts(w).map(p => p.join(',')).join(' '); const s = sel?.k === 'wire' && sel.id === w.id; return <g key={w.id} onPointerDown={e => { e.stopPropagation(); setSel({ k: 'wire', id: w.id }); }}>
@@ -118,6 +124,9 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
               {volt !== undefined && p.type !== 'ground' && <text x={q[0]} y={q[1] - 60} textAnchor="middle" fontSize={46} fill="var(--spark)" pointerEvents="none">{fmt(volt, 'V')}</text>}</g>; })}
         </g>; })}
     </svg>
+    {zm.bar(t)}</div>
+    <aside className="right">
+    <NextStep t={t} circuit={circuit} view="schematic" run={a => a === 'sim' ? setOn(true) : add(a)} />
     {selPart && sd && <div className="card"><div className="row">
       <div><label>{t.ed_label}</label><input value={selPart.label} onChange={e => patchPart(selPart.id, p => ({ ...p, label: e.target.value }))} /></div>
       {sd.prop && <div><label>{t.ed_value}</label>{selPart.type === 'led' ? <select value={selPart.props.color} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, color: e.target.value } }))}>{COLORS.map(c => <option key={c}>{c}</option>)}</select>
@@ -125,7 +134,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
         : selPart.type === 'npn' ? <select value={selPart.props.model} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, model: e.target.value } }))}>{Object.keys(NPNS).map(m => <option key={m}>{m}</option>)}</select>
         : selPart.type === 'dip8' ? <select value={selPart.props.model} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, model: e.target.value } }))}>{[...new Set([sd.def, ...Object.keys(ICS), selPart.props.model ?? sd.def])].map(m => <option key={m}>{m}</option>)}</select>
         : <input value={selPart.props[sd.prop] ?? ''} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, [sd.prop]: e.target.value } }))} />}</div>}
-      <button onClick={() => patchPart(selPart.id, p => ({ ...p, views: { ...p.views, schematic: { ...p.views.schematic!, rot: ((p.views.schematic!.rot ?? 0) + 90) % 360 } } }))}>⟳ {t.ed_rotate}</button>
+      <button onClick={rotate}>⟳ {t.ed_rotate}</button>
       <button onClick={del}>🗑 {t.ed_delete}</button></div></div>}
     {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
     {on && <div className="card" role="status">
@@ -140,5 +149,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
         return <><path d={`M30 10V120H390`} stroke="var(--muted)" fill="none" /><polyline fill="none" stroke="var(--accent)" strokeWidth={2} points={plot.v.map((v, i) => `${X(i)},${Y(v)}`).join(' ')} />
           <text x={2} y={14} fontSize={9} fill="var(--muted)">{fmt(mx, 'V')}</text><text x={2} y={122} fontSize={9} fill="var(--muted)">{fmt(mn, 'V')}</text><text x={390} y={136} fontSize={9} textAnchor="end" fill="var(--muted)">{fmt(plot.t[plot.t.length - 1], 's')}</text></>; })()}</svg>}
     </div>}
-  </>;
+    {!sel && <Project t={t} circuit={circuit} setCircuit={setCircuit} />}
+    </aside>
+  </div>;
 }

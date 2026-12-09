@@ -22,7 +22,11 @@ export default function App() {
   const [lite, setLite] = useState(store('electronmouvement.lite') === '1');
   const [sym, setSym] = useState(store('electronmouvement.sym') ?? 'iec');
   const [tab, setTab] = useState<Tab>('home');
-  const [circuit, setCircuit] = useState<Circuit>(sample);
+  // le montage en cours est gardé sur l'appareil
+  const [circuit, setCircuit] = useState<Circuit>(() => { try { return parseDez(store('electronmouvement.circuit')!); } catch { return sample; } });
+  const [prev, setPrev] = useState<Circuit | null>(null); const [loaded, setLoaded] = useState(0);
+  useEffect(() => { store('electronmouvement.circuit', serialize(circuit)); }, [circuit]);
+  const load = (c: Circuit) => { setPrev(circuit); setCircuit(c); setLoaded(n => n + 1); };
   const [view, setView] = useState<View>('schematic');
   const [error, setError] = useState('');
 
@@ -36,17 +40,24 @@ export default function App() {
     if (!f) return; setReport([]);
     try {
       const text = await f.text();
-      if (/\.kicad_sch$/i.test(f.name) || /^\s*\(\s*kicad_sch/.test(text)) { const { importKicadSch } = await import('./import/kicad'); const r = importKicadSch(text, f.name.replace(/\.kicad_sch$/i, '')); setCircuit(r.circuit); setReport([`KiCad : ${r.stats.imported} ${t.kicad_ok}, ${r.stats.skipped} ${t.kicad_skipped}`, ...r.warnings]); }
+      if (/\.kicad_sch$/i.test(f.name) || /^\s*\(\s*kicad_sch/.test(text)) { const { importKicadSch } = await import('./import/kicad'); const r = importKicadSch(text, f.name.replace(/\.kicad_sch$/i, '')); load(r.circuit); setReport([`KiCad : ${r.stats.imported} ${t.kicad_ok}, ${r.stats.skipped} ${t.kicad_skipped}`, ...r.warnings]); }
       else if (/"schematics"|"shape"\s*:\s*\[/.test(text) && text.includes('LIB~')) {
         const { loadModule } = await import('./core/modules'); let mod;
         try { mod = await loadModule('easyeda'); } catch (e) { throw new Error((e as Error).message === 'MODULE_MISSING' ? t.mod_need : (e as Error).message); }
-        const r = mod.importEasyEda(text, f.name.replace(/\.json$/i, '')); setCircuit(r.circuit);
+        const r = mod.importEasyEda(text, f.name.replace(/\.json$/i, '')); load(r.circuit);
         setReport([`EasyEDA : ${r.stats.imported} ${t.kicad_ok}, ${r.stats.skipped} ${t.kicad_skipped}`, ...r.warnings]);
-      } else setCircuit(parseDez(text));
+      } else load(parseDez(text));
       setError('');
     } catch (e) { setError((e as Error).message || t.err_file); }
   };
   const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([serialize(circuit)], { type: 'application/json' })); a.download = (circuit.title || 'circuit') + '.dez'; a.click(); URL.revokeObjectURL(a.href); };
+  const example = async (k: string) => {
+    setReport([]); setError('');
+    if (k === 'led') load(sample);
+    else if (k === '555') load((await import('./core/sample555')).sample555());
+    else if (k === 'relay') load((await import('./core/sampleRelay')).sampleRelay());
+    else if (k === 'new') load({ format: 'electronmouvement', version: 1, title: t.new_circuit, parts: [], wires: [], nextId: 1 });
+  };
   const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['about', t.tab_about]];
 
   return (<>
@@ -61,16 +72,17 @@ export default function App() {
     <main>
       {tab === 'home' && <Suspense fallback={<p>…</p>}><Home t={t} lite={lite} go={(k, v) => { setTab(k as Tab); if (v) setView(v as View); else if (k === 'view') setView('schematic'); }} /></Suspense>}
       {tab === 'view' && <>
-        <p style={{ margin: '0 0 8px', color: 'var(--muted)' }}>{t.tagline}</p>
-        <div className="row">
-          <label className="p" style={{ margin: 0 }}><input type="file" accept=".dez,.json,.kicad_sch" hidden onChange={e => openFile(e.target.files?.[0])} /><span role="button" tabIndex={0} className="card" style={{ padding: '8px 12px', margin: 0, display: 'inline-block', cursor: 'pointer' }}>{t.open}</span></label>
-          <button onClick={() => setCircuit(sample)}>{t.example}</button><button onClick={() => import('./core/sample555').then(m => setCircuit(m.sample555()))}>{t.example} NE555</button><button onClick={() => import('./core/sampleRelay').then(m => setCircuit(m.sampleRelay()))}>{t.example} relais</button><button onClick={save}>{t.save}</button>
-          <select aria-label={t.view} value={view} onChange={e => setView(e.target.value as View)} style={{ width: 'auto' }}>{([['schematic', t.view_schematic], ['breadboard', t.view_breadboard], ['pcb', t.view_pcb]] as const).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          <span style={{ color: 'var(--muted)' }}>{circuit.title} · {circuit.parts.length} {t.parts} · {circuit.wires.filter(w => w.view === view).length} {t.wires}</span>
+        <div className="appbar">
+          <div className="views" role="group" aria-label={t.view}>{([['breadboard', t.view_breadboard], ['schematic', t.view_schematic], ['pcb', t.view_pcb]] as const).map(([v, l]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>)}</div>
+          <select aria-label={t.examples} value="" onChange={e => example(e.target.value)}><option value="">{t.examples}…</option><option value="led">LED</option><option value="555">NE555</option><option value="relay">Relais</option><option value="new">+ {t.new_circuit}</option></select>
+          <label className="file"><input type="file" accept=".dez,.json,.kicad_sch" hidden onChange={e => { openFile(e.target.files?.[0]); e.target.value = ''; }} /><span role="button" tabIndex={0}>{t.open}</span></label>
+          <button onClick={save}>{t.save}</button>
+          {prev && <button onClick={() => { load(prev); setPrev(null); }}>↶ {t.prev_circuit}</button>}
+          <span className="meta">{circuit.title} · {circuit.parts.length} {t.parts} · {circuit.wires.filter(w => w.view === view).length} {t.wires}</span>
         </div>
         {error && <p className="err" role="alert">{error}</p>}
         {report.length > 0 && <div className="card" role="status">{report.map((w, i) => <p key={i} className={i ? "warn" : ""} style={{ margin: "2px 0" }}>{i ? "⚠ " : "✓ "}{w}</p>)}</div>}
-        {view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor t={t} circuit={circuit} setCircuit={setCircuit} iec={sym === 'iec'} /></Suspense> : view === 'breadboard' ? <Suspense fallback={<p>…</p>}><Breadboard t={t} circuit={circuit} setCircuit={setCircuit} /></Suspense> : view === 'pcb' ? <Suspense fallback={<p>…</p>}><Pcb t={t} circuit={circuit} setCircuit={setCircuit} /></Suspense> : null}
+        {view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor key={loaded} t={t} circuit={circuit} setCircuit={setCircuit} iec={sym === 'iec'} /></Suspense> : view === 'breadboard' ? <Suspense fallback={<p>…</p>}><Breadboard key={loaded} t={t} circuit={circuit} setCircuit={setCircuit} /></Suspense> : view === 'pcb' ? <Suspense fallback={<p>…</p>}><Pcb key={loaded} t={t} circuit={circuit} setCircuit={setCircuit} /></Suspense> : null}
       </>}
       <Suspense fallback={<p>…</p>}>
         {tab === 'hw' && <HardwarePanel t={t} circuit={circuit} />}

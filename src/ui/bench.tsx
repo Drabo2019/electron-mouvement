@@ -1,0 +1,62 @@
+// Éléments communs de l'établi : tiroir de pièces, prochaine étape, fiche du montage, zoom et raccourcis.
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import type { Circuit, View } from '../core/circuit';
+import { LIB } from '../core/library';
+import { nextStep, type Act } from '../core/steps';
+import type { Dict } from '../i18n';
+import PartArt from './PartArt';
+
+const CATS = [['cat_passive', ['resistor', 'capacitor']], ['cat_semi', ['led', 'diode', 'npn', 'dip8']], ['cat_power', ['battery', 'ground']], ['cat_act', ['button', 'motor', 'relay']], ['cat_conn', ['connector4']]] as const;
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const CENTER: Record<string, number> = { dip8: 50, button: 100, connector4: 50 };
+
+export function Palette({ t, add }: { t: Dict; add: (type: string) => void }) {
+  const [q, setQ] = useState(''); const [cat, setCat] = useState('');
+  const types: string[] = CATS.filter(([k]) => !cat || k === cat).flatMap(([, l]): string[] => [...l]).filter(k => plain(`${LIB[k].name} ${k} ${LIB[k].def}`).includes(plain(q.trim())));
+  return <>
+    <input type="search" aria-label={t.search} placeholder={t.search} value={q} onChange={e => setQ(e.target.value)} />
+    <select aria-label={t.cat_all} value={cat} onChange={e => setCat(e.target.value)}><option value="">{t.cat_all}</option>{CATS.map(([k]) => <option key={k} value={k}>{t[k]}</option>)}</select>
+    <div className="tiles">{types.map(k => { const d = LIB[k]; return <button key={k} onClick={() => add(k)}>
+      <svg viewBox={`${(CENTER[k] ?? 0) - 260} -125 520 250`} aria-hidden="true"><PartArt p={{ id: 0, type: k, label: '', props: d.prop ? { [d.prop]: d.def } : {}, views: {} }} glow={k === 'led' ? 0.7 : 0} /></svg>
+      <span>{d.name}</span></button>; })}</div>
+  </>;
+}
+
+export function NextStep({ t, circuit, view, run }: { t: Dict; circuit: Circuit; view: View; run: (a: Act) => void }) {
+  const s = nextStep(circuit, view);
+  return <div className="card next"><h2>{t.step_title}</h2><p>{t[s.k]}{s.detail ? ` ${s.detail}` : ''}</p>{s.act && <button className="p" onClick={() => run(s.act!)}>{t[`do_${s.act}`]}</button>}</div>;
+}
+
+export function Project({ t, circuit, setCircuit }: { t: Dict; circuit: Circuit; setCircuit: (c: Circuit) => void }) {
+  return <div className="card"><label htmlFor="ptitle">{t.project_title}</label><input id="ptitle" value={circuit.title} onChange={e => setCircuit({ ...circuit, title: e.target.value })} />
+    <label htmlFor="pnotes">{t.notes}</label><textarea id="pnotes" rows={5} value={circuit.notes ?? ''} onChange={e => setCircuit({ ...circuit, notes: e.target.value })} /></div>;
+}
+
+// Zoom (boutons, molette) et déplacement en faisant glisser le fond, par-dessus le cadrage calculé par la vue.
+export function useZoom(base: string, ref: RefObject<SVGSVGElement | null>) {
+  const [z, setZ] = useState({ k: 1, x: 0, y: 0 }); const from = useRef<[number, number] | null>(null);
+  const [bx, by, bw, bh] = base.split(' ').map(Number); const w = bw / z.k, h = bh / z.k;
+  const zoom = (f: number) => setZ(s => ({ ...s, k: Math.min(8, Math.max(0.4, s.k * f)) }));
+  useEffect(() => { const el = ref.current; const wheel = (e: WheelEvent) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }; el?.addEventListener('wheel', wheel, { passive: false }); return () => el?.removeEventListener('wheel', wheel); }, [ref]);
+  return {
+    viewBox: `${bx + (bw - w) / 2 + z.x} ${by + (bh - h) / 2 + z.y} ${w} ${h}`,
+    start: (e: React.PointerEvent) => { from.current = [e.clientX, e.clientY]; },
+    pan: (e: React.PointerEvent) => { const p = from.current; if (!p) return; if (!e.buttons) { from.current = null; return; } const m = ref.current!.getScreenCTM()!; const dx = (e.clientX - p[0]) / m.a, dy = (e.clientY - p[1]) / m.d; from.current = [e.clientX, e.clientY]; setZ(s => ({ ...s, x: s.x - dx, y: s.y - dy })); },
+    end: () => { from.current = null; },
+    bar: (t: Dict) => <div className="zoom"><button aria-label={t.zoom_out} title={t.zoom_out} onClick={() => zoom(1 / 1.25)}>−</button><button title={t.zoom_fit} onClick={() => setZ({ k: 1, x: 0, y: 0 })}>{Math.round(z.k * 100)} %</button><button aria-label={t.zoom_in} title={t.zoom_in} onClick={() => zoom(1.25)}>+</button></div>,
+  };
+}
+
+// Suppr : supprimer ; Ctrl+Z : annuler ; R : pivoter. Sans effet pendant la saisie dans un champ.
+export function useKeys(keys: { del: () => void; undo: () => void; rotate?: () => void }) {
+  const k = useRef(keys); k.current = keys;
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if ((e.target as Element).closest?.('input,textarea,select')) return;
+      const mod = e.ctrlKey || e.metaKey; const key = e.key.toLowerCase();
+      const f = key === 'delete' || key === 'backspace' ? k.current.del : mod && key === 'z' ? k.current.undo : !mod && key === 'r' ? k.current.rotate : undefined;
+      if (f) { e.preventDefault(); f(); }
+    };
+    window.addEventListener('keydown', down); return () => window.removeEventListener('keydown', down);
+  }, []);
+}
