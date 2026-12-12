@@ -3,6 +3,7 @@ import { parseDez, serialize, type Circuit, type View } from './core/circuit';
 import { sample } from './core/sample';
 import { detectLang, LANGS, loadDict, RTL, type Dict, type Lang } from './i18n';
 import fr from './i18n/fr';
+import { DOCS_LABEL } from './ui/docsLabels';
 import { MissionCtx, TITLES } from './ui/missionContext';
 
 const Editor = lazy(() => import('./ui/Editor'));
@@ -13,7 +14,8 @@ const HardwarePanel = lazy(() => import('./ui/HardwarePanel'));
 const ModulesPanel = lazy(() => import('./ui/ModulesPanel'));
 const AiPanel = lazy(() => import('./ui/AiPanel'));
 const CommunityPanel = lazy(() => import('./ui/CommunityPanel'));
-type Tab = 'home' | 'view' | 'hw' | 'ai' | 'community' | 'modules' | 'about';
+const DocsPanel = lazy(() => import('./ui/DocsPanel'));
+type Tab = 'home' | 'view' | 'hw' | 'ai' | 'community' | 'modules' | 'docs' | 'about';
 const store = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* */ } return null; };
 
 export default function App() {
@@ -72,7 +74,7 @@ export default function App() {
     setReport([]); setError(''); load(m.start(), m.id); setView(m.view);
   };
   const state = mission ? { id: mission, setView, quit: () => setMission(''), start: startMission, win: (id: string) => setWon(w => w.includes(id) ? w : [...w, id]) } : null;
-  const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['about', t.tab_about]];
+  const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['docs', DOCS_LABEL[lang]], ['about', t.tab_about]];
 
   return (<>
     <header>
@@ -106,6 +108,7 @@ export default function App() {
         {tab === 'ai' && <AiPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} />}
         {tab === 'community' && <CommunityPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} />}
       </Suspense>
+      {tab === 'docs' && <Suspense fallback={<p>…</p>}><DocsPanel lang={lang} /></Suspense>}
       {tab === 'modules' && <Suspense fallback={<p>…</p>}><ModulesPanel t={t} /></Suspense>}
       {tab === 'about' && <div className="card"><p>{t.about_text}</p><p style={{ color: 'var(--muted)' }}>MIT License — Électron Mouvement 0.1.0</p></div>}
     </main>

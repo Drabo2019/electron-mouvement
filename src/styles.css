@@ -95,3 +95,7 @@ main:has(.bench){max-width:none;width:100%;margin:0;padding:8px 10px 10px;flex:1
 .bench:has(.mission) .work{height:38vh}.appbar,.tools{scrollbar-width:none}
 main:has(.mission){padding-bottom:30vh}
 }
+.md{line-height:1.55;overflow-wrap:anywhere}.md h2{font-size:1.15rem}.md h3{font-size:1.02rem}.md h4,.md h5{font-size:.95rem}
+.md pre{overflow-x:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}.md code{font-size:.88em}
+.md table{border-collapse:collapse;font-size:.88rem}.md th,.md td{border:1px solid var(--line);padding:4px 8px;text-align:start}
+.md blockquote{margin:8px 0;padding:2px 12px;border-inline-start:3px solid var(--accent);color:var(--muted)}.md a{color:var(--accent)}

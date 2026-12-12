@@ -15,8 +15,8 @@ export default defineConfig({
         theme_color: '#0B0F1A', background_color: '#0B0F1A', display: 'standalone',
         icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,json}'], globIgnores: ['modules/*.js'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,json}'], globIgnores: ['modules/*.js', 'docs/*.js'], runtimeCaching: [{ urlPattern: /\/docs\/[^/]+\.js$/, handler: 'CacheFirst', options: { cacheName: 'docs' } }] },
     })]),
   ],
-  build: { target: 'es2020', chunkSizeWarningLimit: 300 },
+  build: { target: 'es2020', chunkSizeWarningLimit: 300, rollupOptions: { output: { chunkFileNames: c => (c.moduleIds.at(-1) ?? '').includes('/docs/') ? 'docs/[name]-[hash].js' : 'assets/[name]-[hash].js' } } },
 });
