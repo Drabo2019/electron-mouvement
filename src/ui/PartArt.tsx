@@ -20,7 +20,7 @@ export default function PartArt({ p, glow }: { p: Part; glow: number }) {
     case 'buzzer': return <g>{legs}<circle r={100} fill="#222" {...s} /><circle r={22} fill="#9aa4b2" /><text x={-55} y={-25} textAnchor="middle" fontSize={56} fill="#fff" stroke="none">+</text></g>;
     case 'servo': return <g><path d="M-100 0V80M0 0V80M100 0V80" stroke="#9aa4b2" strokeWidth={18} /><rect x={-150} y={-80} width={300} height={150} rx={14} fill="#1d4ed8" {...s} /><circle cx={60} cy={-35} r={30} fill="#eee" {...s} /><path d="M60-35H-90" stroke="#eee" strokeWidth={20} strokeLinecap="round" />{['G', 'V', 'S'].map((k, i) => <text key={k} x={(i - 1) * 100} y={52} textAnchor="middle" fontSize={40} fill="#fff" stroke="none">{k}</text>)}</g>;
     case 'ground': return <g {...s} fill="none"><path d="M0-80V0M-90 0H90M-55 40H55M-22 80H22" /></g>;
-    case 'esp32': case 'uno': case 'pico': return <g><rect x={-200} y={-100} width={400} height={200} rx={16} fill={p.type === 'uno' ? '#00778b' : p.type === 'pico' ? '#2e7d32' : '#222'} {...s} /><rect x={-90} y={-55} width={180} height={110} rx={8} fill="#9aa4b2" {...s} /><path d="M-180-80H180M-180 80H180" stroke="#d4a72c" strokeWidth={16} strokeDasharray="14 22" /></g>;
+    case 'esp32': case 'uno': case 'pico': case 'stm32': case 'pic': return <g><rect x={-200} y={-100} width={400} height={200} rx={16} fill={p.type === 'uno' ? '#00778b' : p.type === 'pico' ? '#2e7d32' : p.type === 'stm32' ? '#1e4fa3' : '#222'} {...s} /><rect x={-90} y={-55} width={180} height={110} rx={8} fill="#9aa4b2" {...s} /><path d="M-180-80H180M-180 80H180" stroke="#d4a72c" strokeWidth={16} strokeDasharray="14 22" /></g>;
     default: return <circle r={45} fill="var(--accent)" {...s} />;
   }
 }

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { parseDez, serialize, type Circuit, type View } from './core/circuit';
+import { BOARDS } from './core/boards';
+import { addPart, parseDez, serialize, type Circuit, type View } from './core/circuit';
 import { sample } from './core/sample';
 import { detectLang, LANGS, loadDict, RTL, type Dict, type Lang } from './i18n';
 import fr from './i18n/fr';
@@ -10,12 +11,13 @@ const Editor = lazy(() => import('./ui/Editor'));
 const Home = lazy(() => import('./ui/Home'));
 const Pcb = lazy(() => import('./ui/Pcb'));
 const Breadboard = lazy(() => import('./ui/Breadboard'));
+const BoardGuide = lazy(() => import('./ui/BoardGuide'));
 const HardwarePanel = lazy(() => import('./ui/HardwarePanel'));
 const ModulesPanel = lazy(() => import('./ui/ModulesPanel'));
 const AiPanel = lazy(() => import('./ui/AiPanel'));
 const CommunityPanel = lazy(() => import('./ui/CommunityPanel'));
 const DocsPanel = lazy(() => import('./ui/DocsPanel'));
-type Tab = 'home' | 'view' | 'hw' | 'ai' | 'community' | 'modules' | 'docs' | 'about';
+type Tab = 'home' | 'view' | 'boards' | 'hw' | 'ai' | 'community' | 'modules' | 'docs' | 'about';
 const store = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* */ } return null; };
 
 export default function App() {
@@ -74,7 +76,7 @@ export default function App() {
     setReport([]); setError(''); load(m.start(), m.id); setView(m.view);
   };
   const state = mission ? { id: mission, setView, quit: () => setMission(''), start: startMission, win: (id: string) => setWon(w => w.includes(id) ? w : [...w, id]) } : null;
-  const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['docs', DOCS_LABEL[lang]], ['about', t.tab_about]];
+  const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['boards', t.tab_boards], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['docs', DOCS_LABEL[lang]], ['about', t.tab_about]];
 
   return (<>
     <header>
@@ -87,6 +89,7 @@ export default function App() {
     <nav role="tablist">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</nav>
     <main>
       {tab === 'home' && <Suspense fallback={<p>…</p>}><Home t={t} lite={lite} go={(k, v) => { setTab(k as Tab); if (v) setView(v as View); else if (k === 'view') setView('schematic'); }} /></Suspense>}
+      {tab === 'boards' && <Suspense fallback={<p>…</p>}><BoardGuide t={t} lang={lang} use={type => { setCircuit(addPart(circuit, type, (BOARDS[type]?.prefix ?? 'U') + (circuit.parts.filter(p => p.type === type).length + 1))); setView('schematic'); setTab('view'); }} /></Suspense>}
       {tab === 'view' && <>
         <div className="appbar">
           <div className="views" role="group" aria-label={t.view}>{([['breadboard', t.view_breadboard], ['schematic', t.view_schematic], ['pcb', t.view_pcb]] as const).map(([v, l]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>)}</div>
@@ -110,7 +113,7 @@ export default function App() {
       </Suspense>
       {tab === 'docs' && <Suspense fallback={<p>…</p>}><DocsPanel lang={lang} /></Suspense>}
       {tab === 'modules' && <Suspense fallback={<p>…</p>}><ModulesPanel t={t} /></Suspense>}
-      {tab === 'about' && <div className="card"><p>{t.about_text}</p><p style={{ color: 'var(--muted)' }}>MIT License — Électron Mouvement 0.1.0</p></div>}
+      {tab === 'about' && <div className="card"><p>{t.about_text}</p><p style={{ color: 'var(--muted)' }}>MIT License — Électron Mouvement 0.1.0</p><p><a href="licences.txt" target="_blank" rel="noreferrer">avr8js · rp2040js · pico-bootrom · MicroPython : licences</a></p></div>}
     </main>
   </>);
 }

@@ -1,4 +1,5 @@
 // Noyau : modèle de circuit compatible .dez v1-3 (unités : mils). Aucune dépendance.
+import { restore } from './catalog';
 export type View = 'breadboard' | 'schematic' | 'pcb';
 export interface Part {
   id: number; type: string; label: string;
@@ -22,6 +23,7 @@ export function parseDez(text: string): Circuit {
   if (!Array.isArray(d.parts)) throw new Error('parts');
   d.wires = Array.isArray(d.wires) ? d.wires : [];
   d.title ??= 'Sans titre';
+  restore(d as Circuit); // pièces du catalogue : leur brochage est dans le fichier
   d.nextId ??= Math.max(0, ...[...d.parts, ...d.wires].map((x: { id: number }) => x.id)) + 1;
   return d as Circuit;
 }

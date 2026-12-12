@@ -2,18 +2,21 @@
 import type { Circuit } from './circuit';
 import { LIB, icOf, parseValue } from './library';
 import { Pad, boardOf, pads, planeNet, schNet, viasOf } from './pcb';
+import fr from '../i18n/fr';
 
 export const NEAR = 400;     // mils (10 mm) : distance maximale d'un découplage ou d'une protection à sa broche, centre à centre
 export const VIA_NEAR = 150; // mils (3,8 mm) : via de masse attendu près d'un via de signal
-const mm = (mils: number) => (mils * 0.0254).toFixed(1).replace('.', ',');
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 const name = (p: Pad) => `${p.part.label}.${p.pin}`;
 
-export function cemCheck(c: Circuit): string[] {
+// Les messages vivent dans le dictionnaire de langue (clés cem_*, paramètres {0}, {1}…) ; français par défaut.
+export function cemCheck(c: Circuit, t: Record<string, unknown> = fr): string[] {
+  const msg = (key: string, ...a: (string | number)[]) => String(t[key]).replace(/\{(\d)\}/g, (_, i) => String(a[+i]));
+  const mm = (mils: number) => (mils * 0.0254).toFixed(1).replace('.', String(t.cem_dec));
   const P = pads(c); if (!P.length) return [];
   const net = schNet(c), gn = planeNet(c), B = boardOf(c), out: string[] = [];
-  if (!gn) return ['Aucune masse dans le schéma : ajoutez le symbole Masse, les contrôles CEM en dépendent.'];
-  if (!B.plane) out.push('Pas de plan de masse : le courant de retour fait de grandes boucles. Choisissez un plan.');
+  if (!gn) return [msg('cem_nognd')];
+  if (!B.plane) out.push(msg('pcb_cem_noplane'));
 
   const size = new Map<string, number>(); for (const p of P) size.set(net(p.key), (size.get(net(p.key)) ?? 0) + 1);
   const other = (p: Pad) => P.find(q => q.part === p.part && q !== p)!;
@@ -24,32 +27,32 @@ export function cemCheck(c: Circuit): string[] {
 
   for (const part of c.parts.filter(p => p.type === 'dip8' && p.views.pcb)) {
     const pins = P.filter(p => p.part === part), sig = pins.filter(p => net(p.key) !== gn && size.get(net(p.key))! > 1);
-    if (!pins.some(p => net(p.key) === gn)) out.push(`${part.label} : aucune broche reliée à la masse.`);
+    if (!pins.some(p => net(p.key) === gn)) out.push(msg('cem_ic_nognd', part.label));
     const ic = icOf(part), pin = (n?: string) => pins.find(p => p.pin === n);
     if (ic) {
-      if (ic.gnd && net(pin(ic.gnd)!.key) !== gn) out.push(`${part.label}.${ic.gnd} (${ic.names[+ic.gnd - 1]}) : à relier à la masse.`);
-      const vcc = pin(ic.vcc)!; if (!sig.includes(vcc)) out.push(`${name(vcc)} (${ic.names[+ic.vcc - 1]}) : alimentation non reliée.`);
+      if (ic.gnd && net(pin(ic.gnd)!.key) !== gn) out.push(msg('cem_ic_gnd', part.label, ic.gnd, ic.names[+ic.gnd - 1]));
+      const vcc = pin(ic.vcc)!; if (!sig.includes(vcc)) out.push(msg('cem_vcc', name(vcc), ic.names[+ic.vcc - 1]));
     }
     // modèle connu : ses broches d'alimentation ; sinon les broches reliées au + d'une pile
     const supply = ic ? sig.filter(p => p.pin === ic.vcc || p.pin === ic.vee) : sig.filter(p => plus.has(net(p.key)));
     if (ic || supply.length) for (const pin of supply) {
       const cap = toGround(pin, ['capacitor']).find(isDecoupling);
-      if (!cap) out.push(`${name(pin)} (alimentation) : pas de condensateur de découplage (100 nF) vers la masse.`);
-      else if (dist(cap, pin) > NEAR) out.push(`${name(pin)} : découplage ${cap.part.label} à ${mm(dist(cap, pin))} mm, rapprochez-le (${mm(NEAR)} mm au plus).`);
+      if (!cap) out.push(msg('cem_nocap', name(pin)));
+      else if (dist(cap, pin) > NEAR) out.push(msg('cem_capfar', name(pin), cap.part.label, mm(dist(cap, pin)), mm(NEAR)));
     } else { // alimentation non identifiable (modèle générique, pas de pile) : on exige au moins un découplage proche d'une broche
       const near = sig.flatMap(pin => toGround(pin, ['capacitor']).filter(isDecoupling).map(q => dist(q, pin)));
-      if (!near.some(d => d <= NEAR)) out.push(`${part.label} : aucun condensateur de découplage (10 nF à 1 µF) à moins de ${mm(NEAR)} mm d'une broche.`);
+      if (!near.some(d => d <= NEAR)) out.push(msg('cem_nonear', part.label, mm(NEAR)));
     }
   }
 
   for (const part of c.parts.filter(p => p.type === 'connector4' && p.views.pcb)) {
     const pins = P.filter(p => p.part === part);
-    if (!pins.some(p => net(p.key) === gn)) out.push(`${part.label} : aucune broche de masse sur le connecteur (retour du câble).`);
+    if (!pins.some(p => net(p.key) === gn)) out.push(msg('cem_conn_gnd', part.label));
     for (const pin of pins) {
       if (net(pin.key) === gn || size.get(net(pin.key))! < 2) continue;
       const prot = toGround(pin, ['capacitor', 'diode'])[0];
-      if (!prot) out.push(`${name(pin)} : ni protection ni filtrage vers la masse (diode TVS ou condensateur au connecteur).`);
-      else if (dist(prot, pin) > NEAR) out.push(`${name(pin)} : protection ${prot.part.label} à ${mm(dist(prot, pin))} mm, placez-la contre le connecteur.`);
+      if (!prot) out.push(msg('cem_noprot', name(pin)));
+      else if (dist(prot, pin) > NEAR) out.push(msg('cem_protfar', name(pin), prot.part.label, mm(dist(prot, pin))));
     }
   }
 
@@ -63,26 +66,26 @@ export function cemCheck(c: Circuit): string[] {
     const best = (type: string) => across(type).sort((m, n) => far(m[1], m[2]) - far(n[1], n[2]))[0];
     const direct = (plus.has(na) && nb === gn) || (plus.has(nb) && na === gn); // branchée en permanence sur la pile : rien ne la coupe
     const d = best('diode');
-    if (!d) { if (!direct) out.push(`${part.label} : pas de diode de roue libre aux bornes (1N4007 ou 1N4148, cathode côté +) : à la coupure, la surtension détruit le transistor (ou use le contact) et parasite le montage.`); }
+    if (!d) { if (!direct) out.push(msg('cem_nofw', part.label)); }
     else {
       const collectors = new Set(P.filter(p => p.part.type === 'npn' && p.pin === 'C').map(p => net(p.key)));
       // côté + : la pile, sinon l'opposé de la masse ou du collecteur
       const hi = plus.has(na) ? na : plus.has(nb) ? nb : na === gn ? nb : nb === gn ? na : collectors.has(na) ? nb : collectors.has(nb) ? na : null;
       const k = d[1].pin === 'K' ? na : nb;
-      if (hi !== null && k !== hi) out.push(`${d[0].label} : diode de roue libre à l'envers (la cathode va côté +), elle court-circuite l'alimentation.`);
-      else if (far(d[1], d[2]) > NEAR) out.push(`${d[0].label} : diode de roue libre à ${mm(far(d[1], d[2]))} mm de ${part.label}, rapprochez-la (${mm(NEAR)} mm au plus).`);
+      if (hi !== null && k !== hi) out.push(msg('cem_fwrev', d[0].label));
+      else if (far(d[1], d[2]) > NEAR) out.push(msg('cem_fwfar', d[0].label, mm(far(d[1], d[2])), part.label, mm(NEAR)));
     }
     if (part.type === 'motor') {
       const k = across('capacitor').filter(([, x]) => isDecoupling(x)).sort((m, n) => far(m[1], m[2]) - far(n[1], n[2]))[0];
-      if (!k) out.push(`${part.label} : pas de condensateur (100 nF) entre ses bornes contre les parasites des balais.`);
-      else if (far(k[1], k[2]) > NEAR) out.push(`${part.label} : condensateur ${k[0].label} à ${mm(far(k[1], k[2]))} mm des bornes, rapprochez-le.`);
+      if (!k) out.push(msg('cem_nomotorcap', part.label));
+      else if (far(k[1], k[2]) > NEAR) out.push(msg('cem_motorcapfar', part.label, k[0].label, mm(far(k[1], k[2]))));
     }
   }
 
   if (B.plane === 'FB') {
     const V = viasOf(c), g = V.filter(v => v.gnd);
-    if (!g.length) out.push('Les deux plans de masse ne sont reliés par aucun via : lancez la couture auto.');
-    else for (const v of V) if (!v.gnd && !g.some(q => dist(v, q) <= VIA_NEAR)) out.push(`Via ${v.id} : pas de via de masse à moins de ${mm(VIA_NEAR)} mm (retour du signal qui change de face).`);
+    if (!g.length) out.push(msg('cem_nostitch'));
+    else for (const v of V) if (!v.gnd && !g.some(q => dist(v, q) <= VIA_NEAR)) out.push(msg('cem_viafar', v.id, mm(VIA_NEAR)));
   }
   return [...new Set(out)];
 }

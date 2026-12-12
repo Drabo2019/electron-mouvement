@@ -6,7 +6,7 @@ export class SketchError extends Error { constructor(public line: number, messag
 export interface Hardware { pinMode(pin: number, mode: number): void; write(pin: number, value: number): void; read(pin: number): number; print(text: string): void; millis(): number;
   analogRead(pin: number): number /* -1 : pas d'entrée analogique */; analogWrite(pin: number, value: number): void; tone(pin: number, hz: number, ms: number): void; noTone(pin: number): void; servo(pin: number, deg: number): void /* -1 : détaché */;
   pwm(pin: number, duty: number /* 0 à 1 */, hz: number): void /* MicroPython : PWM à fréquence choisie */ }
-export interface Options { intBits?: 16 | 32; constants?: Record<string, number> }
+export interface Options { intBits?: 16 | 32; constants?: Record<string, number>; pinName?: (pin: number) => string }
 
 // ---------- Mots ----------
 interface Tok { k: 'num' | 'str' | 'chr' | 'id' | 'op' | 'end'; v: string; line: number }
@@ -124,7 +124,7 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
     ['pinMode', [2, 2, 'void', ([p, m], l) => (hw.pinMode(pin(p, l), m), 0)]],
     ['digitalWrite', [2, 2, 'void', ([p, v], l) => (hw.write(pin(p, l), v ? 1 : 0), 0)]],
     ['digitalRead', [1, 1, 'int', ([p], l) => hw.read(pin(p, l))]],
-    ['analogRead', [1, 1, 'int', ([p], l) => { const v = hw.analogRead(pin(p, l)); if (v < 0) throw new SketchError(l, `la broche ${p} n'a pas d'entrée analogique.`); return v; }]],
+    ['analogRead', [1, 1, 'int', ([p], l) => { const v = hw.analogRead(pin(p, l)); if (v < 0) throw new SketchError(l, `la broche ${opt.pinName?.(p) ?? p} n'a pas d'entrée analogique.`); return v; }]],
     ['analogWrite', [2, 2, 'void', ([p, v], l) => (hw.analogWrite(pin(p, l), Math.max(0, Math.min(255, Math.trunc(v)))), 0)]],
     ['tone', [2, 3, 'void', ([p, f, d], l) => { if (!(f > 0 && f <= 20000)) throw new SketchError(l, 'tone() : fréquence entre 1 et 20000 Hz.'); hw.tone(pin(p, l), f, d ?? 0); return 0; }]],
     ['noTone', [1, 1, 'void', ([p], l) => (hw.noTone(pin(p, l)), 0)]],

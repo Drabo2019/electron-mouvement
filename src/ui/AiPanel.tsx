@@ -7,10 +7,11 @@ export default function AiPanel({ t, lang, circuit, setCircuit }: { t: Dict; lan
   const [s, setS] = useState<AiSettings>(loadSettings);
   const [prompt, setPrompt] = useState(''); const [log, setLog] = useState<string[]>([]); const [busy, setBusy] = useState(false);
   const ctl = useRef<AbortController>(undefined);
+  const [before, setBefore] = useState<Circuit | null>(null); // l'IA peut remplacer un programme : on peut revenir
   const upd = (p: Partial<AiSettings>) => { const n = { ...s, ...p }; setS(n); saveSettings(n); };
   const go = async () => {
     if (!prompt.trim()) return; setBusy(true); ctl.current = new AbortController();
-    try { const r = await ask(s, circuit, prompt, lang, ctl.current.signal); setCircuit(r.circuit); setLog(l => [...l, '› ' + prompt, r.text]); setPrompt(''); }
+    try { const r = await ask(s, circuit, prompt, lang, ctl.current.signal); if (r.circuit !== circuit) { setBefore(circuit); setCircuit(r.circuit); } setLog(l => [...l, '› ' + prompt, r.text]); setPrompt(''); }
     catch (e) { setLog(l => [...l, '⚠ ' + (e as Error).message]); } finally { setBusy(false); }
   };
   return <>
@@ -29,6 +30,7 @@ export default function AiPanel({ t, lang, circuit, setCircuit }: { t: Dict; lan
         <button className="p" disabled={busy} onClick={go}>{busy ? t.ai_busy : t.ai_send}</button>
         <button onClick={() => setLog(l => [...l, review(circuit).join('\n') || '✓'])}>{t.ai_check}</button>
         {busy && <button onClick={() => ctl.current?.abort()}>✕</button>}
+        {before && !busy && <button onClick={() => { setCircuit(before); setBefore(null); }}>↶ {t.ed_undo}</button>}
       </div>
       {log.map((m, i) => <p key={i} className="chat">{m}</p>)}
     </div></>;

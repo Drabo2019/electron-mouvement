@@ -31,6 +31,7 @@ export async function readPack(text: string): Promise<ImportReport> {
   const warnings: string[] = [];
   if (await sha(JSON.stringify({ circuit: p.circuit, readme: p.readme })) !== p.meta.sha256) warnings.push('Le contenu a été modifié depuis la publication.');
   if (p.circuit.parts.some(x => x.props?.code || x.props?.py)) warnings.push('Contient un programme (Arduino ou MicroPython) : relisez-le avant de le téléverser.');
+  if (p.circuit.parts.some(x => x.props?.fw)) warnings.push("Contient un fichier compilé, impossible à relire : ne l'envoyez sur une carte que si vous faites confiance à l'auteur.");
   if (p.meta.aiAssisted) warnings.push("Créé avec l'aide d'une IA : vérifiez valeurs et sécurité avant montage.");
   return { pack: p, warnings };
 }

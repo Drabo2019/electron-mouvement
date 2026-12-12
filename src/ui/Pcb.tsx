@@ -41,7 +41,7 @@ export default function Pcb({ t, circuit, setCircuit }: { t: Dict; circuit: Circ
   const flip = (id: number) => commit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? { ...p, views: { ...p.views, pcb: { ...p.views.pcb!, flip: !p.views.pcb!.flip } } } : p) });
   const rotate = (id: number) => commit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? { ...p, views: { ...p.views, pcb: { ...p.views.pcb!, rot: (((p.views.pcb!.rot ?? 0) + 90) % 360) } } } : p) });
   const doDrc = () => { const m = drc(circuit); setMsgs(m.length ? m.map(x => ({ ok: false, m: x })) : [{ ok: true, m: t.pcb_ok }]); };
-  const doCem = () => { const m = cemCheck(circuit); setMsgs([...(m.length ? m.map(x => ({ ok: false, m: x })) : [{ ok: true, m: t.pcb_cem_ok }]), { ok: false, m: t.pcb_cem_note }]); };
+  const doCem = () => { const m = cemCheck(circuit, t); setMsgs([...(m.length ? m.map(x => ({ ok: false, m: x })) : [{ ok: true, m: t.pcb_cem_ok }]), { ok: false, m: t.pcb_cem_note }]); };
   const place = () => commit(fitBoard(autoPlace(circuit)));
   const route = () => { const r = autoRoute(circuit); commit(r.circuit, true); setMsgs([{ ok: r.failed === 0, m: `${t.pcb_routed}: ${r.routed} · ${t.pcb_failed}: ${r.failed} · ${t.pcb_vias}: ${r.vias}` }]); };
   const gerber = async () => { const m = await import('../export/gerber'); const z = m.zip(m.gerberFiles(circuit)); save((circuit.title || 'circuit') + '-gerber.zip', z as unknown as BlobPart, 'application/zip'); };

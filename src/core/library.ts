@@ -1,7 +1,7 @@
 // Bibliothèque minimale de pièces (unités : mils, grille 100). Les pièces .dez inconnues restent affichées comme boîtes.
 import { BOARDS, boardPins } from './boards';
-import type { Part } from './circuit';
-export type Kind = 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'K' | 'T' | 'X' | 'M'; // T : potentiomètre et servomoteur (3 broches) ; S : bouton poussoir ; Q : transistor ; K : relais ; X : pièce à plusieurs broches ; M : carte programmable
+import type { Circuit, Part } from './circuit';
+export type Kind = 'P' | 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'K' | 'T' | 'X' | 'M'; // T : potentiomètre et servomoteur (3 broches) ; S : bouton poussoir ; Q : transistor ; K : relais ; X : pièce à plusieurs broches ; M : carte programmable
 export interface PartDef { type: string; kind: Kind; prefix: string; pins: Record<string, [number, number]>; prop: string; def: string; name: string }
 export const LIB: Record<string, PartDef> = {
   resistor: { type: 'resistor', kind: 'R', prefix: 'R', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'resistance', def: '1k', name: 'Résistance' },
@@ -42,6 +42,14 @@ export const npnOf = (p: Part) => NPNS[p.props.model] ?? NPNS.BC547;
 // Relais SRD (boîtier courant à 1 contact inverseur) : résistance de la bobine selon sa tension nominale (fiche technique).
 export const COILS: Record<string, number> = { '5V': 70, '9V': 225, '12V': 400 };
 export const coilOf = (p: Part) => { const v = p.props.coil in COILS ? p.props.coil : '5V'; return { volts: parseFloat(v), ohms: COILS[v] }; };
+// Place proposée à une nouvelle pièce du schéma : une carte, haute, va à gauche du montage ; le reste s'aligne en dessous.
+export function spot(c: Circuit, type: string): [number, number] {
+  if (LIB[type]?.kind === 'M') {
+    const left = Math.min(1000, ...c.parts.map(p => (p.views.schematic?.at[0] ?? 1000) - (BOARDS[p.type] ? 400 : 200)));
+    return [Math.round((left - 500) / 100) * 100, 500];
+  }
+  const n = c.parts.length; return [(n % 4) * 500, 1000 + Math.floor(n / 4) * 400];
+}
 // Tolère les noms de broches d'autres sources (pin1, anode, plus...).
 export function canonPin(type: string, pin: string): string {
   const p = pin.toLowerCase(); const d = LIB[type]; if (!d) return pin;

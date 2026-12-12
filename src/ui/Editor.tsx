@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { BOARDS, boardPins } from '../core/boards';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { COILS, ICS, LIB, NPNS, coilOf, fmt, icOf, pinPos, potPos } from '../core/library';
+import { COILS, ICS, LIB, NPNS, coilOf, fmt, icOf, pinPos, potPos, spot } from '../core/library';
 import CodePanel from './CodePanel';
+import CatalogPicker from './CatalogPicker';
+import { makePart, pinName, register, type CatPart } from '../core/catalog';
 import { NextStep, Palette, Project, useKeys, useZoom } from './bench';
 import { useBeep, usePress, useSim } from './useSim';
 import { buildNetlist, toSpice } from '../sim/netlist';
@@ -38,12 +40,17 @@ function Symbol({ p, glow, iec, held, angle }: { p: Part; glow: number; iec: boo
     case 'connector4': case 'dip8': { const d = LIB[p.type]; return <g {...s}><rect x={-120} y={-170} width={p.type === 'dip8' ? 240 : 150} height={440} fill="var(--surface)" />
       {Object.entries(d.pins).map(([k, [x, y]]) => { const name = icOf(p)?.names[+k - 1]; return <g key={k}><path d={`M${x} ${y}H${x < 0 ? -120 : 120}`} /><text x={x < 0 ? (name ? -108 : -90) : (name ? 108 : 90)} y={y + (name ? 15 : 20)} fontSize={name ? 42 : 56} textAnchor={x < 0 ? 'start' : 'end'} fill="var(--text)" stroke="none">{name ?? k}</text>
         {name && <text x={x < 0 ? -160 : 160} y={y - 14} fontSize={36} textAnchor="middle" fill="var(--muted)" stroke="none">{k}</text>}</g>; })}</g>; }
-    case 'esp32': case 'uno': case 'pico': { const b = BOARDS[p.type]; return <g {...s}><rect x={-240} y={-580} width={480} height={boardBottom(p.type) + 580} rx={30} fill="var(--surface)" />
+    case 'esp32': case 'uno': case 'pico': case 'stm32': case 'pic': { const b = BOARDS[p.type]; return <g {...s}><rect x={-240} y={-580} width={480} height={boardBottom(p.type) + 580} rx={30} fill="var(--surface)" />
       <rect x={-80} y={-600} width={160} height={70} rx={12} fill="var(--line)" /><circle cx={0} cy={-440} r={30} fill={glow > 0.2 ? '#ffd54a' : 'var(--line)'} strokeWidth={6} />
       {glow > 0.2 && <circle cx={0} cy={-440} r={80} fill="#ffd54a" opacity={0.35} stroke="none" />}
       {Object.entries(boardPins(b)).map(([k, [x, y]]) => <g key={k}><path d={`M${x} ${y}H${x < 0 ? -240 : 240}`} /><text x={x < 0 ? -222 : 222} y={y + 16} fontSize={46} textAnchor={x < 0 ? 'start' : 'end'} fill="var(--text)" stroke="none">{k.replace(/^GND2$/, 'GND')}</text></g>)}
       <text transform="rotate(-90)" y={18} textAnchor="middle" fontSize={60} fontWeight={700} fill="var(--accent)" stroke="none">{b.name}</text></g>; }
-    default: return <rect x={-150} y={-80} width={300} height={160} rx={20} {...s} />;
+    default: { const d = LIB[p.type]; if (d?.kind !== 'P') return <rect x={-150} y={-80} width={300} height={160} rx={20} {...s} />;
+      const n = Object.keys(d.pins).length, h = Math.ceil(n / 2);
+      return <g {...s}><rect x={-150} y={-170} width={300} height={100 * (h - 1) + 240} fill="var(--surface)" />
+        {Object.entries(d.pins).map(([k, [x, y]]) => <g key={k}><path d={`M${x} ${y}H${x < 0 ? -150 : 150}`} /><text x={x < 0 ? -140 : 140} y={y + 13} fontSize={36} textAnchor={x < 0 ? 'start' : 'end'} fill="var(--text)" stroke="none">{pinName(p, k) ?? k}</text>
+          <text x={x < 0 ? -176 : 176} y={y - 12} fontSize={30} textAnchor="middle" fill="var(--muted)" stroke="none">{k}</text></g>)}
+        <text transform={`translate(12 ${50 * (h - 1) - 50}) rotate(-90)`} textAnchor="middle" fontSize={40} fontWeight={700} fill="var(--accent)" stroke="none">{p.props.pn}</text></g>; }
   }
 }
 
@@ -81,12 +88,14 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
   const toLocal = (e: React.PointerEvent) => { const s = svg.current!; const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM()!.inverse()); return [q.x, q.y]; };
 
   const add = (type: string) => {
-    const d = LIB[type]; const n = circuit.parts.length; const count = circuit.parts.filter(p => p.type === type).length + 1;
-    // une carte, haute, va à gauche du montage
-    const left = Math.min(1000, ...circuit.parts.map(p => (p.views.schematic?.at[0] ?? 1000) - (BOARDS[p.type] ? 400 : 200)));
-    const label = d.prefix + count; const at: [number, number] = d.kind === 'M' ? [snap(left - 500), 500] : [(n % 4) * 500, 1000 + Math.floor(n / 4) * 400];
+    const d = LIB[type]; const count = circuit.parts.filter(p => p.type === type).length + 1;
+    const label = d.prefix + count; const at = spot(circuit, type);
     const part: Part = { id: circuit.nextId, type, label, props: d.prop ? { [d.prop]: d.def } : {}, views: { schematic: { at, rot: 0 } } };
     commit({ ...circuit, nextId: circuit.nextId + 1, parts: [...circuit.parts, part] }); setSel({ k: 'part', id: part.id }); if (d.kind === 'M') setShowCode(true);
+  };
+  const addCat = (cp: CatPart) => {
+    const at = spot(circuit, register(cp.id, cp.n, cp.t)); const c = makePart(circuit, cp, at); const part = c.parts.at(-1)!;
+    commit(c); setSel({ k: 'part', id: part.id });
   };
   const patchPart = (id: number, f: (p: Part) => Part) => commit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? f(p) : p) });
   const del = () => { if (!sel) return; commit(sel.k === 'part' ? { ...circuit, parts: circuit.parts.filter(p => p.id !== sel.id), wires: circuit.wires.filter(w => w.from?.part !== sel.id && w.to?.part !== sel.id) } : { ...circuit, wires: circuit.wires.filter(w => w.id !== sel.id) }); setSel(null); };
@@ -125,7 +134,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
       <button onClick={download}>{t.ed_spice}</button>
       <button onClick={exportKicad}>{t.ed_kicad}</button>
     </div>
-    <aside className="left">{coding ? <CodePanel t={t} circuit={circuit} setCircuit={setCircuit} serial={on ? res?.serial : undefined} error={res?.e} selected={sel?.k === 'part' ? sel.id : undefined} /> : <Palette t={t} add={add} />}</aside>
+    <aside className="left">{coding ? <CodePanel t={t} circuit={circuit} setCircuit={setCircuit} apply={commit} serial={on ? res?.serial : undefined} error={res?.e} selected={sel?.k === 'part' ? sel.id : undefined} /> : <><Palette t={t} add={add} /><CatalogPicker t={t} add={addCat} /></>}</aside>
     <div className="work">
     <svg ref={svg} className="canvas" viewBox={zm.viewBox} onPointerMove={e => { move(e); if (!drag.current) zm.pan(e); }} onPointerUp={up} onPointerDown={e => { setSel(null); setPending(null); zm.start(e); }} onContextMenu={e => e.preventDefault()} role="img" aria-label={circuit.title}>
       <defs><pattern id="g" width={100} height={100} patternUnits="userSpaceOnUse"><circle cx={0} cy={0} r={5} fill="var(--line)" /></pattern></defs>
@@ -158,7 +167,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
         : selPart.type === 'dip8' ? <select value={selPart.props.model} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, model: e.target.value } }))}>{[...new Set([sd.def, ...Object.keys(ICS), selPart.props.model ?? sd.def])].map(m => <option key={m}>{m}</option>)}</select>
         : <input value={selPart.props[sd.prop] ?? ''} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, [sd.prop]: e.target.value } }))} />}</div>}
       <button onClick={rotate}>⟳ {t.ed_rotate}</button>
-      <button onClick={del}>🗑 {t.ed_delete}</button></div>{selPart.type === 'potentiometer' && !on && knob(selPart)}</div>}
+      <button onClick={del}>🗑 {t.ed_delete}</button></div>{sd.kind === 'P' && <p>{t.cat_part_note} {selPart.props.title}</p>}{selPart.type === 'potentiometer' && !on && knob(selPart)}</div>}
     {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
     {on && <div className="card" role="status">
       {circuit.parts.some(p => p.type === 'button') && <p style={{ margin: '0 0 6px' }}>{t.sim_press}</p>}

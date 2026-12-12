@@ -38,6 +38,7 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
     const d = LIB[p.type]; if (!d) continue;
     for (const pin of Object.keys(d.pins)) pinNode.set(`${p.id}.${pin}`, node(`${p.id}.${pin}`));
     if (d.kind === 'G') continue;
+    if (d.kind === 'P') { warnings.push(`${p.label} (${p.props.pn ?? p.type}) : pièce du catalogue, non simulée.`); continue; }
     if (d.kind === 'M') continue; // traitées après : elles ajoutent des nœuds internes
     const used = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));
     if (d.kind === 'X') { if (p.type === 'dip8') { if (p.props.model === 'NE555') ne555.push({ id: p.id, label: p.label, used }); else warnings.push(`${p.label} : circuit intégré non simulé.`); } continue; }

@@ -13,7 +13,7 @@ import { simulate } from '../src/sim';
 
 const NONE: ReadonlySet<number> = new Set();
 // le programme proposé par chaque carte se compile et fait clignoter sa LED intégrée
-for (const type of Object.keys(BOARDS)) {
+for (const type of Object.keys(BOARDS).filter(t => !BOARDS[t].noSim)) { // le PIC n'est pas simulé (test-step6.ts)
   const c = addPart({ format: 'electronmouvement', version: 1, title: type, parts: [], wires: [], nextId: 1 }, type, 'U1');
   compileFor(c.parts[0]);
   const s = session(c);

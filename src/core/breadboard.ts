@@ -14,7 +14,7 @@ export function holeAt(x: number, y: number): string | null {
 export const strip = (h: string) => { const [c, r] = h.split(':'); return isRail(r) ? 'rail:' + r : `${c}:${'abcde'.includes(r) ? 't' : 'b'}`; };
 const stripHoles = (s: string): string[] => s.startsWith('rail:') ? Array.from({ length: COLS }, (_, c) => `${c}:${s.slice(5)}`) : (() => { const [c, h] = s.split(':'); return ('t' === h ? 'abcde' : 'fghij').split('').map(r => `${c}:${r}`); })();
 
-export const onBreadboard = (p: Part) => !!LIB[p.type] && LIB[p.type].kind !== 'M'; // les cartes restent à côté de la plaque
+export const onBreadboard = (p: Part) => !!LIB[p.type] && LIB[p.type].kind !== 'M' && LIB[p.type].kind !== 'P'; // les cartes restent à côté de la plaque
 export const GAP_Y = 800; // milieu de la rainure : un circuit DIP s'y pose à cheval (rangées e et f)
 // Pièces à plusieurs broches : 4 colonnes à partir de « at » (-100 à +200). DIP : 1 à 4 en bas, 5 à 8 en haut ; rot 180 : demi-tour.
 function multiPins(p: Part): [string, number, number][] {

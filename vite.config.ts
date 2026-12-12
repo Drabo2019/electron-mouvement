@@ -15,7 +15,9 @@ export default defineConfig({
         theme_color: '#0B0F1A', background_color: '#0B0F1A', display: 'standalone',
         icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,json}'], globIgnores: ['modules/*.js', 'docs/*.js'], runtimeCaching: [{ urlPattern: /\/docs\/[^/]+\.js$/, handler: 'CacheFirst', options: { cacheName: 'docs' } }] },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,json,txt}'], globIgnores: ['modules/*.js', 'catalog/*.json', 'docs/*.js'],
+        // MicroPython (pour l'émulation) et catalogue de puces (17 Ko) : téléchargés au premier usage, puis disponibles hors ligne
+        runtimeCaching: [{ urlPattern: /\/docs\/[^/]+\.js$/, handler: 'CacheFirst', options: { cacheName: 'docs' } }, { urlPattern: /\.uf2$/, handler: 'CacheFirst' }, { urlPattern: /catalog\/parts\.json$/, handler: 'CacheFirst' }] },
     })]),
   ],
   build: { target: 'es2020', chunkSizeWarningLimit: 300, rollupOptions: { output: { chunkFileNames: c => (c.moduleIds.at(-1) ?? '').includes('/docs/') ? 'docs/[name]-[hash].js' : 'assets/[name]-[hash].js' } } },

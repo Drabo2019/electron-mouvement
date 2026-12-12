@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Circuit } from '../core/circuit';
+import type { Engine } from '../core/chip';
+import { isReal, loadEngine } from '../core/engines';
 import { boardParts, codeOf, session, type McuFrame } from '../core/mcu';
 import { LIVE_STEP, live, simulate, type SimResult } from '../sim';
 
@@ -18,15 +20,22 @@ export type Frame = { r?: SimResult; e?: string } & Partial<Omit<McuFrame, 'r' |
 // Cartes programmables : le programme tourne en temps réel ; il ne redémarre que si un programme ou la liste des cartes change.
 function useBoards(on: boolean, circuit: Circuit, pressed: ReadonlySet<number>): Frame | null {
   const now = useRef({ circuit, pressed }); now.current = { circuit, pressed };
-  const key = on ? JSON.stringify(boardParts(circuit).map(p => [p.id, p.type, codeOf(p)])) : '[]';
+  const key = on ? JSON.stringify(boardParts(circuit).map(p => [p.id, p.type, isReal(p) ? [p.props.fwId, p.props.lang === 'py' ? codeOf(p) : ''] : codeOf(p)])) : '[]';
   const [frame, setFrame] = useState<{ of: string; f: Frame } | null>(null);
   useEffect(() => {
     if (key === '[]') return;
-    let run: ReturnType<typeof session>;
-    try { run = session(now.current.circuit); } catch (e) { setFrame({ of: key, f: { e: (e as Error).message } }); return; }
-    const tick = (ms: number) => { try { setFrame({ of: key, f: run.advance(ms, now.current.circuit, now.current.pressed) }); } catch (e) { setFrame({ of: key, f: { e: (e as Error).message } }); } };
-    tick(0); const id = setInterval(() => tick(FRAME), FRAME);
-    return () => clearInterval(id);
+    let id: ReturnType<typeof setInterval> | undefined, stopped = false;
+    const fail = (e: unknown) => setFrame({ of: key, f: { e: (e as Error).message } });
+    const start = (engines?: Map<number, Engine>) => {
+      const run = session(now.current.circuit, engines, FRAME * 0.8);
+      const tick = (ms: number) => { try { setFrame({ of: key, f: run.advance(ms, now.current.circuit, now.current.pressed) }); } catch (e) { fail(e); } };
+      tick(0); id = setInterval(() => tick(FRAME), FRAME);
+    };
+    const real = boardParts(now.current.circuit).filter(isReal);
+    // les émulateurs sont téléchargés à la demande ; l'interpréteur, lui, démarre tout de suite
+    if (!real.length) try { start(); } catch (e) { fail(e); }
+    else Promise.all(real.map(async p => [p.id, await loadEngine(p)] as const)).then(list => { if (!stopped) start(new Map(list)); }).catch(fail);
+    return () => { stopped = true; clearInterval(id); };
   }, [key]);
   return key !== '[]' && frame?.of === key ? frame.f : null;
 }
