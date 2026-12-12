@@ -24,4 +24,4 @@ tags: [index, electronmouvement, ar]
 الاختيار من [[03-Propositions-ar|03-Propositions]] (الموصى به: **C «هجين معياري»**).
 
 ## السباقات (Sprints)
-[[10-Sprint0-Socle]] · [[11-Sprint1-Schema-SPICE-ar|11-Sprint1-Schema-SPICE]] · [[12-Sprint2-Pont-materiel-ar|12-Sprint2-Pont-materiel]] · [[13-Sprint3-Import-KiCad-ar|13-Sprint3-Import-KiCad]] · [[14-Sprint4-Modules-Export-ar|14-Sprint4-Modules-Export]] · [[15-Sprint5-Plaque-et-Accueil-3D-ar|15-Sprint5-Plaque-et-Accueil-3D]] · [[16-Sprint6-Editeur-PCB-ar|16-Sprint6-Editeur-PCB]] · [[17-Etabli-ar|17-Etabli]] · [[18-Cartes-et-code-ar|18-Cartes-et-code]]
+[[11-Sprint1-Schema-SPICE-ar|11-Sprint1-Schema-SPICE]] · [[12-Sprint2-Pont-materiel-ar|12-Sprint2-Pont-materiel]] · [[13-Sprint3-Import-KiCad-ar|13-Sprint3-Import-KiCad]] · [[14-Sprint4-Modules-Export-ar|14-Sprint4-Modules-Export]] · [[15-Sprint5-Plaque-et-Accueil-3D-ar|15-Sprint5-Plaque-et-Accueil-3D]] · [[16-Sprint6-Editeur-PCB-ar|16-Sprint6-Editeur-PCB]] · [[17-Etabli-ar|17-Etabli]] · [[18-Cartes-et-code-ar|18-Cartes-et-code]]

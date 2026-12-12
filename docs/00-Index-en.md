@@ -24,4 +24,4 @@ Translation of [[00-Index]].
 Choose among [[03-Propositions-en|03-Propositions]] (recommended: **C "Modular hybrid"**).
 
 ## Sprints
-[[10-Sprint0-Socle]] · [[11-Sprint1-Schema-SPICE-en|11-Sprint1-Schema-SPICE]] · [[12-Sprint2-Pont-materiel-en|12-Sprint2-Pont-materiel]] · [[13-Sprint3-Import-KiCad-en|13-Sprint3-Import-KiCad]] · [[14-Sprint4-Modules-Export-en|14-Sprint4-Modules-Export]] · [[15-Sprint5-Plaque-et-Accueil-3D-en|15-Sprint5-Plaque-et-Accueil-3D]] · [[16-Sprint6-Editeur-PCB-en|16-Sprint6-Editeur-PCB]] · [[17-Etabli-en|17-Etabli]] · [[18-Cartes-et-code-en|18-Cartes-et-code]]
+[[11-Sprint1-Schema-SPICE-en|11-Sprint1-Schema-SPICE]] · [[12-Sprint2-Pont-materiel-en|12-Sprint2-Pont-materiel]] · [[13-Sprint3-Import-KiCad-en|13-Sprint3-Import-KiCad]] · [[14-Sprint4-Modules-Export-en|14-Sprint4-Modules-Export]] · [[15-Sprint5-Plaque-et-Accueil-3D-en|15-Sprint5-Plaque-et-Accueil-3D]] · [[16-Sprint6-Editeur-PCB-en|16-Sprint6-Editeur-PCB]] · [[17-Etabli-en|17-Etabli]] · [[18-Cartes-et-code-en|18-Cartes-et-code]]

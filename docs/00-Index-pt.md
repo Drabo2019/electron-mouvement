@@ -24,4 +24,4 @@ Tradução de [[00-Index]].
 Escolher entre [[03-Propositions-pt|03-Propositions]] (recomendado: **C «Híbrido modular»**).
 
 ## Sprints
-[[10-Sprint0-Socle]] · [[11-Sprint1-Schema-SPICE-pt|11-Sprint1-Schema-SPICE]] · [[12-Sprint2-Pont-materiel-pt|12-Sprint2-Pont-materiel]] · [[13-Sprint3-Import-KiCad-pt|13-Sprint3-Import-KiCad]] · [[14-Sprint4-Modules-Export-pt|14-Sprint4-Modules-Export]] · [[15-Sprint5-Plaque-et-Accueil-3D-pt|15-Sprint5-Plaque-et-Accueil-3D]] · [[16-Sprint6-Editeur-PCB-pt|16-Sprint6-Editeur-PCB]] · [[17-Etabli-pt|17-Etabli]] · [[18-Cartes-et-code-pt|18-Cartes-et-code]]
+[[11-Sprint1-Schema-SPICE-pt|11-Sprint1-Schema-SPICE]] · [[12-Sprint2-Pont-materiel-pt|12-Sprint2-Pont-materiel]] · [[13-Sprint3-Import-KiCad-pt|13-Sprint3-Import-KiCad]] · [[14-Sprint4-Modules-Export-pt|14-Sprint4-Modules-Export]] · [[15-Sprint5-Plaque-et-Accueil-3D-pt|15-Sprint5-Plaque-et-Accueil-3D]] · [[16-Sprint6-Editeur-PCB-pt|16-Sprint6-Editeur-PCB]] · [[17-Etabli-pt|17-Etabli]] · [[18-Cartes-et-code-pt|18-Cartes-et-code]]

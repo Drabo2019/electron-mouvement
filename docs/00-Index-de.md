@@ -24,4 +24,4 @@ tags: [index, electronmouvement, de]
 Unter [[03-Propositions-de|03-Propositions]] wählen (empfohlen: **C „Modularer Hybrid“**).
 
 ## Sprints
-[[10-Sprint0-Socle]] · [[11-Sprint1-Schema-SPICE-de|11-Sprint1-Schema-SPICE]] · [[12-Sprint2-Pont-materiel-de|12-Sprint2-Pont-materiel]] · [[13-Sprint3-Import-KiCad-de|13-Sprint3-Import-KiCad]] · [[14-Sprint4-Modules-Export-de|14-Sprint4-Modules-Export]] · [[15-Sprint5-Plaque-et-Accueil-3D-de|15-Sprint5-Plaque-et-Accueil-3D]] · [[16-Sprint6-Editeur-PCB-de|16-Sprint6-Editeur-PCB]] · [[17-Etabli-de|17-Etabli]] · [[18-Cartes-et-code-de|18-Cartes-et-code]]
+[[11-Sprint1-Schema-SPICE-de|11-Sprint1-Schema-SPICE]] · [[12-Sprint2-Pont-materiel-de|12-Sprint2-Pont-materiel]] · [[13-Sprint3-Import-KiCad-de|13-Sprint3-Import-KiCad]] · [[14-Sprint4-Modules-Export-de|14-Sprint4-Modules-Export]] · [[15-Sprint5-Plaque-et-Accueil-3D-de|15-Sprint5-Plaque-et-Accueil-3D]] · [[16-Sprint6-Editeur-PCB-de|16-Sprint6-Editeur-PCB]] · [[17-Etabli-de|17-Etabli]] · [[18-Cartes-et-code-de|18-Cartes-et-code]]

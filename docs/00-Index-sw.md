@@ -24,4 +24,4 @@ Tafsiri ya [[00-Index]].
 Chagua kati ya [[03-Propositions-sw|03-Propositions]] (inapendekezwa: **C «Mseto wa moduli»**).
 
 ## Sprint
-[[10-Sprint0-Socle]] · [[11-Sprint1-Schema-SPICE-sw|11-Sprint1-Schema-SPICE]] · [[12-Sprint2-Pont-materiel-sw|12-Sprint2-Pont-materiel]] · [[13-Sprint3-Import-KiCad-sw|13-Sprint3-Import-KiCad]] · [[14-Sprint4-Modules-Export-sw|14-Sprint4-Modules-Export]] · [[15-Sprint5-Plaque-et-Accueil-3D-sw|15-Sprint5-Plaque-et-Accueil-3D]] · [[16-Sprint6-Editeur-PCB-sw|16-Sprint6-Editeur-PCB]] · [[17-Etabli-sw|17-Etabli]] · [[18-Cartes-et-code-sw|18-Cartes-et-code]]
+[[11-Sprint1-Schema-SPICE-sw|11-Sprint1-Schema-SPICE]] · [[12-Sprint2-Pont-materiel-sw|12-Sprint2-Pont-materiel]] · [[13-Sprint3-Import-KiCad-sw|13-Sprint3-Import-KiCad]] · [[14-Sprint4-Modules-Export-sw|14-Sprint4-Modules-Export]] · [[15-Sprint5-Plaque-et-Accueil-3D-sw|15-Sprint5-Plaque-et-Accueil-3D]] · [[16-Sprint6-Editeur-PCB-sw|16-Sprint6-Editeur-PCB]] · [[17-Etabli-sw|17-Etabli]] · [[18-Cartes-et-code-sw|18-Cartes-et-code]]
