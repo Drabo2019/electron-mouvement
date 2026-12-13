@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Circuit, View } from '../core/circuit';
 import type { Lang } from '../i18n';
 import { fromNetlist, toNetlist } from '../core/netlist';
-import { CAT, LEVEL, two } from '../learn/labels';
+import { CAT, LEVEL, catName, two } from '../learn/labels';
 import { PROJECTS, pick, type Cat, type Level, type Project } from '../learn/projects';
 import { tr } from '../core/errLang';
 
@@ -84,14 +84,14 @@ export default function ProjectsPanel({ lang, circuit, focus, onOpen, onImport }
       <p style={{ color: 'var(--muted)' }}>{s.introGuided}</p>
       <div className="row">
         <select aria-label={s.level} value={level} onChange={e => setLevel(+e.target.value as 0 | Level)} style={{ width: 'auto' }}><option value={0}>{s.level} : {s.all}</option>{([1, 2, 3] as const).map(n => <option key={n} value={n}>{two(LEVEL[n], lang)}</option>)}</select>
-        <select aria-label={s.cat} value={cat} onChange={e => setCat(e.target.value as Cat | '')} style={{ width: 'auto' }}><option value="">{s.cat} : {s.all}</option>{(Object.keys(CAT) as Cat[]).map(c => <option key={c} value={c}>{two(CAT[c], lang)}</option>)}</select>
+        <select aria-label={s.cat} value={cat} onChange={e => setCat(e.target.value as Cat | '')} style={{ width: 'auto' }}><option value="">{s.cat} : {s.all}</option>{(Object.keys(CAT) as Cat[]).map(c => <option key={c} value={c}>{catName(c, lang)}</option>)}</select>
       </div>
       {([1, 2, 3] as const).map(lv => { const items = list.filter(x => x.level === lv); return items.length ? <section key={lv}>
         <h2>{two(LEVEL[lv], lang)}</h2>
         <div className="lr-grid">{items.map(x => { const t = pick(x.t, lang), n = (done[x.id] ?? []).length; return <button key={x.id} className="card lr-card" onClick={() => { setCur(x.id); window.scrollTo(0, 0); }}>
           <b>{n >= t.steps.length ? '✓ ' : ''}{t.title}</b>
           <span className="lr-skills">{t.goal}</span>
-          <span className="lr-head"><span className="lr-tag">{two(CAT[x.cat], lang)}</span><span className="lr-tag">~{x.min} {s.min}</span>{'net' in x.src && x.src.net.includes('@code') || 'net' in x.src && x.src.net.includes('@py') ? <span className="lr-tag">{'</>'} {s.hasCode}</span> : null}{n > 0 && <span className="lr-tag">{n}/{t.steps.length}</span>}</span>
+          <span className="lr-head"><span className="lr-tag">{catName(x.cat, lang)}</span><span className="lr-tag">~{x.min} {s.min}</span>{'net' in x.src && x.src.net.includes('@code') || 'net' in x.src && x.src.net.includes('@py') ? <span className="lr-tag">{'</>'} {s.hasCode}</span> : null}{n > 0 && <span className="lr-tag">{n}/{t.steps.length}</span>}</span>
         </button>; })}</div>
       </section> : null; })}
       {!list.length && <p>{s.empty}</p>}
@@ -100,7 +100,7 @@ export default function ProjectsPanel({ lang, circuit, focus, onOpen, onImport }
     {mode === 'guided' && p && T && <article className="card lr-detail">
       <button onClick={() => { setCur(null); say(''); }}>{s.back}</button>
       <h2 style={{ marginBottom: 4 }}>{T.title}</h2>
-      <div className="lr-head"><span className="lr-tag" data-l={p.level}>{two(LEVEL[p.level], lang)}</span><span className="lr-tag">{two(CAT[p.cat], lang)}</span><span className="lr-tag">~{p.min} {s.min}</span></div>
+      <div className="lr-head"><span className="lr-tag" data-l={p.level}>{two(LEVEL[p.level], lang)}</span><span className="lr-tag">{catName(p.cat, lang)}</span><span className="lr-tag">~{p.min} {s.min}</span></div>
       {lang !== 'fr' && lang !== 'en' && !p.t[lang] && <p style={{ color: 'var(--muted)' }}>{s.fallback}</p>}
       <p><b>{s.goal} : </b>{T.goal}</p>
       <div className="row">

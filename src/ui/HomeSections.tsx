@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Lang } from '../i18n';
 import { PROJECTS, pick, type Cat } from '../learn/projects';
 import { IDEAS, LINKS, PATHS, type Link } from '../learn/resources';
-import { CAT, KIND, LEVEL, two } from '../learn/labels';
+import { CAT, KIND, LEVEL, catName, two } from '../learn/labels';
 import { Scene, Thumb } from './HomeScenes';
 import { EXTRA } from './homeText';
 
@@ -144,7 +144,7 @@ function Projects({ c, lang, go, openProject }: { c: Tx; lang: Lang; go: Go; ope
     <Head {...c.pj} />
     <div className="chips rv" role="group" aria-label={c.pj.e}>
       <button type="button" aria-pressed={cat === ''} onClick={() => setCat('')}>{c.pj.all}</button>
-      {cats.map(k => <button key={k} type="button" aria-pressed={cat === k} onClick={() => setCat(k)}>{two(CAT[k], lang)}</button>)}
+      {cats.map(k => <button key={k} type="button" aria-pressed={cat === k} onClick={() => setCat(k)}>{catName(k, lang)}</button>)}
     </div>
     <div className="pgrid" key={cat}>
       {shown.map((p, n) => { const T = pick(p.t, lang); return <button key={p.id} type="button" className="pcard spot" style={{ animationDelay: n * 50 + 'ms' }} onClick={() => openProject(p.id)}>

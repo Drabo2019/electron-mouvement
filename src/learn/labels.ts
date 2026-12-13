@@ -17,4 +17,13 @@ export const TOPIC: Record<Topic, Two> = {
   micro: { fr: 'Pico / ESP32 / MicroPython', en: 'Pico / ESP32 / MicroPython' }, iot: { fr: 'Objets connectés', en: 'Connected devices' }, pcb: { fr: 'Circuit imprimé (PCB)', en: 'Printed circuit boards (PCB)' }, sim: { fr: 'Simulation', en: 'Simulation' },
 };
 export const CAT: Record<Cat, Two> = { basics: { fr: 'Fondamentaux', en: 'Fundamentals' }, arduino: { fr: 'Arduino', en: 'Arduino' }, micro: { fr: 'Pico / ESP32', en: 'Pico / ESP32' }, analog: { fr: 'Analogique et puissance', en: 'Analog and power' }, pcb: { fr: 'Conception de carte', en: 'Board design' } };
+// Catégories de projets : fr/en dans CAT, les cinq autres langues ici (« Arduino » et « Pico / ESP32 » sont des noms propres).
+const CAT_X: Record<'de' | 'pt' | 'ar' | 'sw' | 'es', Record<Cat, string>> = {
+  de: { basics: 'Grundlagen', arduino: 'Arduino', micro: 'Pico / ESP32', analog: 'Analog und Leistung', pcb: 'Platinenentwurf' },
+  pt: { basics: 'Fundamentos', arduino: 'Arduino', micro: 'Pico / ESP32', analog: 'Analógico e potência', pcb: 'Projeto de placa' },
+  ar: { basics: 'الأساسيات', arduino: 'Arduino', micro: 'Pico / ESP32', analog: 'التماثلي والقدرة', pcb: 'تصميم الدارات' },
+  sw: { basics: 'Misingi', arduino: 'Arduino', micro: 'Pico / ESP32', analog: 'Analogi na nguvu', pcb: 'Ubunifu wa bodi' },
+  es: { basics: 'Fundamentos', arduino: 'Arduino', micro: 'Pico / ESP32', analog: 'Analógico y potencia', pcb: 'Diseño de placas' },
+};
+export const catName = (c: Cat, lang: Lang) => lang === 'fr' ? CAT[c].fr : lang === 'en' ? CAT[c].en : CAT_X[lang][c];
 export const two = (m: Two, lang: Lang) => lang === 'fr' ? m.fr : m.en;
