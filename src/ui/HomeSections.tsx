@@ -1,11 +1,12 @@
 // Sections défilantes de l'accueil : présentation animée des quatre vues, atouts, projets à construire, parcours, idées, lectures.
-// Les textes sont en français et en anglais ; les autres langues retombent sur l'anglais (comme les onglets Apprendre et Projets).
+// Les textes fr et en sont ici, les cinq autres langues dans homeText.ts. Les fiches de projets et de ressources restent en fr/en (les autres langues retombent sur l'anglais).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Lang } from '../i18n';
 import { PROJECTS, pick, type Cat } from '../learn/projects';
 import { IDEAS, LINKS, PATHS, type Link } from '../learn/resources';
 import { CAT, KIND, LEVEL, two } from '../learn/labels';
 import { Scene, Thumb } from './HomeScenes';
+import { EXTRA } from './homeText';
 
 type Go = (tab: string, view?: string) => void;
 const VIEWS = ['schematic', 'breadboard', 'pcb', 'enclosure'] as const;
@@ -86,7 +87,7 @@ const TXT = {
     foot: 'MIT licence · works offline',
   },
 };
-type Tx = typeof TXT.fr;
+export type Tx = typeof TXT.fr;
 
 function Head({ e, h, s }: { e: string; h: string; s?: string }) {
   return <header className="shead rv"><p className="eyebrow">{e}</p><h2>{h}</h2>{s && <p className="ssub">{s}</p>}</header>;
@@ -219,7 +220,7 @@ function Resources({ c, lang }: { c: Tx; lang: Lang }) {
 }
 
 export default function HomeSections({ lang, still, go, openProject }: { lang: Lang; still: boolean; go: Go; openProject: (id: string) => void }) {
-  const c = lang === 'fr' ? TXT.fr : TXT.en;
+  const c: Tx = lang === 'fr' ? TXT.fr : lang === 'en' ? TXT.en : EXTRA[lang];
   return <>
     <div className="marquee rv" aria-hidden="true"><div className="mq">{[0, 1].map(k => <ul key={k}>{c.marquee.map(w => <li key={w}>{w}</li>)}</ul>)}</div></div>
     <Showcase c={c} still={still} go={go} />
