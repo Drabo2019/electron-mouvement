@@ -1,5 +1,6 @@
 import type { BoardId, Text } from '../core/boardinfo';
 export default {
+  part_names: { resistor: 'Résistance', capacitor: 'Condensateur', led: 'LED', diode: 'Diode', battery: 'Pile / source', connector4: 'Connecteur 4 broches', dip8: 'Circuit DIP-8', button: 'Bouton poussoir', npn: 'Transistor NPN', motor: 'Moteur CC', relay: 'Relais', potentiometer: 'Potentiomètre', buzzer: 'Buzzer passif (piézo)', servo: 'Servomoteur', ground: 'Masse' } as Record<string, string>, // noms du catalogue (test : identiques à ceux de core/library.ts)
   app: 'Électron Mouvement', tagline: "L'atelier d'électronique qui tient dans la poche",
   tab_view: 'Circuit', tab_ai: 'Assistant IA', tab_community: 'Communauté', tab_modules: 'Modules', tab_about: 'Licences',
   example: 'Exemple', save: 'Enregistrer', view: 'Vue', parts: 'pièces', wires: 'fils',

@@ -1,6 +1,6 @@
 // Export .kicad_pcb (KiCad 8) : même carte pour ouvrir, vérifier (DRC) et fabriquer dans KiCad.
 import type { Circuit } from '../core/circuit';
-import { CLEAR, DRILL, PAD_D, PLANE_EDGE, THERMAL_GAP, THERMAL_W, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, footOf, hasFoot, planeFaces, planeNet, polarity, schNet, pads, tracks, viasOf } from '../core/pcb';
+import { CLEAR, DRILL, PAD_D, PLANE_EDGE, THERMAL_GAP, THERMAL_W, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, footOf, hasFoot, planeFaces, planeNet, polarity, schNet, pads, tracks, viasOf, mountHoles } from '../core/pcb';
 
 // Convention KiCad des diodes et LED, la même que dans l'export du schéma : cathode = 1, anode = 2.
 const DIODE_PAD: Record<string, string> = { K: '1', A: '2' };
@@ -32,6 +32,10 @@ ${marks}
  (net 0 "")
 ${nets}
 ${fps}
+${mountHoles(B).map((h, i) => ` (footprint "MountingHole:MountingHole_3.2mm_M3" (layer "F.Cu") (uuid "${uu()}") (at ${n(h.x)} ${n(h.y)})
+  (property "Reference" "H${i + 1}" (at 0 -4 0) (layer "F.SilkS") (uuid "${uu()}") (effects (font (size 1 1) (thickness 0.15))))
+  (pad "" np_thru_hole circle (at 0 0) (size ${n(h.d)} ${n(h.d)}) (drill ${n(h.d)}) (layers "*.Cu" "*.Mask"))
+ )`).join('\n')}
 ${segs}
 ${vias}
 ${zone}

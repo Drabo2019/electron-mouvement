@@ -21,6 +21,23 @@ function Box({ w, h, d, c, x, y, z = 0, children, anim, label }: { w: number; h:
   </div>;
 }
 
+// Version plate (appareil léger) : ESP32 DevKit vue de dessus, un seul SVG, sans animation.
+const PINS = Array.from({ length: 15 }, (_, i) => 40 + i * 7.4);
+function Esp32Flat({ label }: { label: string }) {
+  return <svg viewBox="-12 -4 114 182" role="img" aria-label={label}>
+    <rect width="90" height="165" rx="4" fill="#1b1f2a" stroke="#19e3d1" strokeOpacity=".55" strokeWidth="1.5" />
+    <path d="M14 28V10H24V24H34V10H44V24H54V10H64V24H74V10" fill="none" stroke="#d9b77e" strokeWidth="2.2" strokeLinejoin="round" />
+    <rect x="12" y="34" width="66" height="62" rx="2" fill="#b9c2c9" /><rect x="22" y="52" width="46" height="22" rx="1" fill="#8e99a3" />
+    <text x="45" y="66" textAnchor="middle" fontSize="9" fill="#1b1f2a" fontFamily="ui-monospace,monospace">ESP32</text>
+    <g fill="#d9b77e">{PINS.flatMap(y => [<circle key={'l' + y} cx="5" cy={y} r="2" />, <circle key={'r' + y} cx="85" cy={y} r="2" />])}</g>
+    <rect x="34" y="112" width="22" height="20" rx="1" fill="#0b0c10" />
+    <circle cx="24" cy="106" r="2.6" fill="#ff4d5e" /><circle cx="66" cy="106" r="2.6" fill="#3b82f6" />
+    <rect x="14" y="146" width="12" height="10" rx="1.5" fill="#8e99a3" /><rect x="64" y="146" width="12" height="10" rx="1.5" fill="#8e99a3" />
+    <rect x="29" y="157" width="32" height="12" rx="1.5" fill="#c7ced4" />
+    <g fontSize="7" fill="#cfe" fontFamily="system-ui" textAnchor="middle"><text x="20" y="143">EN</text><text x="70" y="143">BOOT</text></g>
+  </svg>;
+}
+
 export default function Home({ t, lite, go }: { t: Dict; lite: boolean; go: (tab: string, view?: string) => void }) {
   const st = useRef<HTMLDivElement>(null); const sc = useRef<HTMLDivElement>(null); const a = useRef<{ rx: number; ry: number; vx: number; vy: number; drag: boolean; auto: boolean; goal: readonly [number, number] | null }>({ rx: 54, ry: -30, vx: 0, vy: 0, drag: false, auto: true, goal: null });
   const [auto, setAuto] = useState(!lite); const [labels, setLabels] = useState(true); const [view, setView] = useState<keyof typeof VIEWS>('v34');
@@ -30,7 +47,12 @@ export default function Home({ t, lite, go }: { t: Dict; lite: boolean; go: (tab
   const apply = () => { const el = st.current, box = sc.current; if (!el || !box) return; const s = a.current; const k = Math.min(box.clientWidth / 560, box.clientHeight / (460 * Math.cos(s.rx * Math.PI / 180) + 150), 1.5);
     el.style.setProperty('--rx', s.rx.toFixed(2)); el.style.setProperty('--ry', s.ry.toFixed(2)); box.style.setProperty('--k', k.toFixed(3)); };
   useEffect(() => { a.current.auto = auto && !still; }, [auto, still]);
-  useEffect(() => { const o = new ResizeObserver(apply); o.observe(sc.current!); return () => o.disconnect(); }, []);
+  useEffect(() => { if (!sc.current) return; const o = new ResizeObserver(apply); o.observe(sc.current); return () => o.disconnect(); }, [lite]);
+  // La scène 3D (rendu coûteux sur petit appareil) n'est montée qu'une fois le texte affiché et le navigateur au repos.
+  const [ready, setReady] = useState(false);
+  useEffect(() => { if (lite) return; const go = () => setReady(true);
+    if ('requestIdleCallback' in window) { const id = window.requestIdleCallback(go, { timeout: 1500 }); return () => window.cancelIdleCallback(id); }
+    const id = setTimeout(go, 300); return () => clearTimeout(id); }, [lite]);
   useEffect(() => {
     apply(); if (still) return; let raf = 0; const s = a.current;
     const tick = () => {
@@ -62,8 +84,9 @@ export default function Home({ t, lite, go }: { t: Dict; lite: boolean; go: (tab
       <p className="hnote">{t.home_eyebrow}</p>
     </div>
     <div className="hbench">
+      {lite ? <div className="hflat"><Esp32Flat label={t.home_alt} /></div> : <>
       <div className="hscene" ref={sc} onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu} role="img" aria-label={t.home_alt}>
-        <div className="persp"><div className="stage" ref={st}>
+        {ready && <div className="persp"><div className="stage" ref={st}>
           <div className="board">
             <svg viewBox="0 0 400 260" className="traces" aria-hidden="true">
               <defs><linearGradient id="cu" x1="0" x2="1"><stop offset="0" stopColor="var(--primary)" /><stop offset="1" stopColor="var(--spark)" /></linearGradient></defs>
@@ -80,13 +103,13 @@ export default function Home({ t, lite, go }: { t: Dict; lite: boolean; go: (tab
           <Box w={30} h={30} d={34} c="#ff4d5e" x={290} y={150} anim="bob b3 led" label={L('LED')} />
           <Box w={78} h={40} d={26} c="#2b3350" x={60} y={150} anim="bob b4" label={L('9 V')}><span className="chip" style={{ color: 'var(--spark)' }}>9V</span></Box>
           <Box w={26} h={46} d={22} c="#3b82f6" x={330} y={130} anim="bob b5" label={L('C')} />
-        </div></div>
+        </div></div>}
       </div>
       <div className="hbar" role="toolbar" aria-label={t.view}>
         {([['v34', '3/4'], ['top', t.home_top], ['front', t.home_front]] as const).map(([k, l]) => <button key={k} aria-pressed={view === k} onClick={() => setV(k)}>{l}</button>)}
         <button aria-pressed={auto} disabled={still} onClick={() => { a.current.goal = null; setAuto(!auto); }}>⟳ {t.home_rotate}</button>
         <button aria-pressed={labels} onClick={() => setLabels(!labels)}>{t.home_labels}</button>
-      </div>
+      </div></>}
     </div>
     <div className="hchips">{chips.map(([k, l]) => <button key={k} onClick={() => k === 'bb' ? go('view', 'breadboard') : go(k)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[k]} /></svg><span>{l}</span></button>)}</div>
   </section>;

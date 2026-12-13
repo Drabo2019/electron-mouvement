@@ -1,5 +1,6 @@
 import type { BoardId, Text } from '../core/boardinfo';
 export default {
+  part_names: { resistor: 'Resistor', capacitor: 'Capacitor', led: 'LED', diode: 'Diode', battery: 'Battery / source', connector4: '4-pin connector', dip8: 'DIP-8 chip', button: 'Push button', npn: 'NPN transistor', motor: 'DC motor', relay: 'Relay', potentiometer: 'Potentiometer', buzzer: 'Passive buzzer (piezo)', servo: 'Servo motor', ground: 'Ground' } as Record<string, string>,
   app: 'Électron Mouvement', tagline: 'The electronics workshop that fits in your pocket',
   tab_view: 'Circuit', tab_ai: 'AI assistant', tab_community: 'Community', tab_modules: 'Modules', tab_about: 'Licenses',
   example: 'Example', save: 'Save', view: 'View', parts: 'parts', wires: 'wires',

@@ -1,6 +1,6 @@
 // Plaque d'essai : géométrie, connectivité, comparaison avec le schéma, placement et câblage automatiques. Unités : mils (pas de 100).
 import type { Circuit, Part, Wire } from './circuit';
-import { LIB, canonPin, npnOf } from './library';
+import { LIB, canonPin, npnOf, pinPos } from './library';
 
 export const COLS = 30;
 export const ROWS: [string, number][] = [['T+', 0], ['T-', 100], ['a', 300], ['b', 400], ['c', 500], ['d', 600], ['e', 700], ['f', 900], ['g', 1000], ['h', 1100], ['i', 1200], ['j', 1300], ['B+', 1500], ['B-', 1600]];
@@ -118,7 +118,21 @@ export function autoWire(c: Circuit): { circuit: Circuit; warnings: string[] } {
     const A = strip(l[i - 1].hole), B = strip(l[i].hole); if (u.f(A) === u.f(B)) continue;
     const ha = free(A, holeXY(l[i].hole)[0]); used.add(ha ?? ''); const hb = free(B, holeXY(l[i - 1].hole)[0]);
     if (!ha || !hb) { warnings.push('Plus de trou libre pour relier ' + l[i - 1].k + ' et ' + l[i].k); continue; }
-    used.add(hb); u.u(A, B); wires.push({ id: id++, view: 'breadboard', points: [holeXY(ha), holeXY(hb)] });
+    used.add(hb); u.u(A, B); wires.push({ id: id++, view: 'breadboard', points: [holeXY(ha), holeXY(hb)], gen: 'sch' });
   }
   return { circuit: { ...c, wires, nextId: id }, warnings };
+}
+
+// Plaque → schéma : toute liaison réalisée sur la plaque (fils, rails, bandes) mais absente du schéma devient un fil de schéma (gen « bb »).
+// Les fils « bb » précédents sont recalculés ; les fils tracés à la main dans le schéma ne sont jamais touchés.
+export function linkFromBoard(c: Circuit): Circuit {
+  const keep = c.wires.filter(w => !(w.view === 'schematic' && w.gen === 'bb')); const sch = schNets({ ...c, wires: keep });
+  const groups = new Map<string, string[]>(); for (const [k, n] of bbNets(c)) groups.set(n, [...(groups.get(n) ?? []), k]);
+  let id = c.nextId; const add: Wire[] = []; const ref = (k: string) => ({ part: parseInt(k), pin: k.slice(k.indexOf('.') + 1) });
+  const at = (k: string): [number, number] => { const r = ref(k), p = c.parts.find(x => x.id === r.part); return (p?.views.schematic && pinPos(p, r.pin)) || [0, 0]; };
+  for (const l of groups.values()) for (let i = 1; i < l.length; i++) {
+    if (sch.f(l[0]) === sch.f(l[i])) continue; sch.u(l[0], l[i]);
+    add.push({ id: id++, view: 'schematic', points: [at(l[0]), at(l[i])], from: ref(l[0]), to: ref(l[i]), gen: 'bb' });
+  }
+  return add.length || keep.length !== c.wires.length ? { ...c, wires: [...keep, ...add], nextId: id } : c;
 }

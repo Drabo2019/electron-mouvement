@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { Circuit } from '../core/circuit';
 import type { Dict, Lang } from '../i18n';
 import { ask, loadSettings, saveSettings, review, type AiSettings } from '../ai/assistant';
+import { tr } from '../core/errLang';
 
 export default function AiPanel({ t, lang, circuit, setCircuit }: { t: Dict; lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void }) {
   const [s, setS] = useState<AiSettings>(loadSettings);
@@ -12,7 +13,7 @@ export default function AiPanel({ t, lang, circuit, setCircuit }: { t: Dict; lan
   const go = async () => {
     if (!prompt.trim()) return; setBusy(true); ctl.current = new AbortController();
     try { const r = await ask(s, circuit, prompt, lang, ctl.current.signal); if (r.circuit !== circuit) { setBefore(circuit); setCircuit(r.circuit); } setLog(l => [...l, '› ' + prompt, r.text]); setPrompt(''); }
-    catch (e) { setLog(l => [...l, '⚠ ' + (e as Error).message]); } finally { setBusy(false); }
+    catch (e) { setLog(l => [...l, '⚠ ' + tr((e as Error).message)]); } finally { setBusy(false); }
   };
   return <>
     <div className="card"><p style={{ marginTop: 0 }}>{t.ai_intro}</p><p className="warn">{t.ai_warn}</p>
@@ -28,7 +29,7 @@ export default function AiPanel({ t, lang, circuit, setCircuit }: { t: Dict; lan
       <textarea value={prompt} placeholder={t.ai_prompt} onChange={e => setPrompt(e.target.value)} />
       <div className="row" style={{ marginTop: 8 }}>
         <button className="p" disabled={busy} onClick={go}>{busy ? t.ai_busy : t.ai_send}</button>
-        <button onClick={() => setLog(l => [...l, review(circuit).join('\n') || '✓'])}>{t.ai_check}</button>
+        <button onClick={() => setLog(l => [...l, review(circuit).map(tr).join('\n') || '✓'])}>{t.ai_check}</button>
         {busy && <button onClick={() => ctl.current?.abort()}>✕</button>}
         {before && !busy && <button onClick={() => { setCircuit(before); setBefore(null); }}>↶ {t.ed_undo}</button>}
       </div>

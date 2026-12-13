@@ -3,6 +3,7 @@ import qz from './qz-sw';
 import bi from './bi-sw';
 export default {
   ...en,
+  part_names: { resistor: 'Kipingamizi', capacitor: 'Kapasita', led: 'LED', diode: 'Diodi', battery: 'Betri / chanzo', connector4: 'Kiunganishi cha pini 4', dip8: 'Saketi ya DIP-8', button: 'Kitufe cha kubonyeza', npn: 'Transistori ya NPN', motor: 'Motori ya DC', relay: 'Relei', potentiometer: 'Potentiomita', buzzer: 'Buzzer tulivu (piezo)', servo: 'Servomota', ground: 'Ardhi' } as Record<string, string>,
   tagline: 'Karakana ya elektroniki mfukoni mwako',
   tab_view: 'Mzunguko', tab_ai: 'Msaidizi wa AI', tab_community: 'Jamii', tab_modules: 'Moduli', tab_about: 'Leseni',
   example: 'Mfano', save: 'Hifadhi', view: 'Mwonekano', parts: 'vipuri', wires: 'waya',

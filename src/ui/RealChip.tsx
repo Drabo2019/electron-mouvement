@@ -5,6 +5,7 @@ import { parseHex, parseUf2, toBase64 } from '../core/firmware';
 import { codeOf, isPython } from '../core/mcu';
 import { flashUno, openWire, sendMain } from '../hw/flash';
 import type { Dict } from '../i18n';
+import { tr } from '../core/errLang';
 
 const MAX_FILE = 1.5e6; // au-delà, le projet ne tiendrait plus dans le stockage du navigateur
 
@@ -23,7 +24,7 @@ export default function RealChip({ t, board, set }: { t: Dict; board: Part; set:
       if (uno) { data = await f.text(); parseHex(data, 0x8000); }
       else { const bytes = new Uint8Array(await f.arrayBuffer()); parseUf2(bytes); data = toBase64(bytes); }
       set({ fw: data, fwName: f.name, fwId: String(Date.now()) });
-    } catch (e) { setFailed((e as Error).message); }
+    } catch (e) { setFailed(tr((e as Error).message)); }
   };
   const send = async () => {
     setAsking(false); setFailed(''); setBusy(true); setStatus(t.send_busy);
@@ -33,7 +34,7 @@ export default function RealChip({ t, board, set }: { t: Dict; board: Part; set:
       if (py) await sendMain(wire, codeOf(board)); else await flashUno(wire, fw!, p => setStatus(`${t.send_busy} ${p} %`));
       setStatus(t.send_done);
     } catch (e) {
-      setStatus(''); setFailed((e as Error).name === 'NotFoundError' ? t.send_noport : (e as Error).message); // NotFoundError : aucun port choisi
+      setStatus(''); setFailed((e as Error).name === 'NotFoundError' ? t.send_noport : tr((e as Error).message)); // NotFoundError : aucun port choisi
     } finally { await wire?.close(); setBusy(false); }
   };
   return <>

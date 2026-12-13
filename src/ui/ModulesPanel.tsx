@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import type { Dict } from '../i18n';
 import { plugins } from '../core/plugins';
 import { download, exportModule, installFromFile, installed, manifest, remove, type ModInfo } from '../core/modules';
+import { tr } from '../core/errLang';
 
 export default function ModulesPanel({ t }: { t: Dict }) {
   const [list, setList] = useState<ModInfo[]>([]); const [have, setHave] = useState<Set<string>>(new Set()); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState('');
   const refresh = async () => { setList(await manifest()); setHave(await installed()); };
   useEffect(() => { refresh(); }, []);
-  const run = async (id: string, f: () => Promise<unknown>) => { setBusy(id); setMsg(''); try { await f(); await refresh(); } catch (e) { setMsg('⚠ ' + (e as Error).message); } finally { setBusy(''); } };
+  const run = async (id: string, f: () => Promise<unknown>) => { setBusy(id); setMsg(''); try { await f(); await refresh(); } catch (e) { setMsg('⚠ ' + tr((e as Error).message)); } finally { setBusy(''); } };
   const share = async (m: ModInfo) => { const b = await exportModule(m.id); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = m.id + '.empack'; a.click(); URL.revokeObjectURL(a.href); };
   const kb = (n: number) => (n / 1024).toFixed(1) + ' Ko';
   return <>

@@ -1,0 +1,20 @@
+import type { Lang } from '../i18n';
+import type { Cat, Level } from './projects';
+import type { Kind, Topic } from './resources';
+
+export const LEARN_LABEL: Record<Lang, string> = { fr: 'Apprendre', en: 'Learn', de: 'Lernen', pt: 'Aprender', ar: 'تعلّم', sw: 'Jifunze', es: 'Aprender' };
+export const PROJECTS_LABEL: Record<Lang, string> = { fr: 'Projets', en: 'Projects', de: 'Projekte', pt: 'Projetos', ar: 'مشاريع', sw: 'Miradi', es: 'Proyectos' };
+
+type Two = { fr: string; en: string };
+export const LEVEL: Record<Level, Two> = { 1: { fr: 'Débutant', en: 'Beginner' }, 2: { fr: 'Intermédiaire', en: 'Intermediate' }, 3: { fr: 'Avancé', en: 'Advanced' } };
+export const KIND: Record<Kind, Two> = {
+  docs: { fr: 'Documentation', en: 'Docs' }, tuto: { fr: 'Tutoriel', en: 'Tutorial' }, course: { fr: 'Cours', en: 'Course' }, video: { fr: 'Vidéo', en: 'Video' },
+  github: { fr: 'GitHub', en: 'GitHub' }, community: { fr: 'Forum / communauté', en: 'Forum / community' }, chat: { fr: 'Discord / chat', en: 'Discord / chat' },
+  projects: { fr: 'Galerie de projets', en: 'Project gallery' }, tool: { fr: 'Outil', en: 'Tool' },
+};
+export const TOPIC: Record<Topic, Two> = {
+  basics: { fr: 'Bases de l\'électronique', en: 'Electronics basics' }, digital: { fr: 'Numérique et logique', en: 'Digital and logic' }, arduino: { fr: 'Arduino', en: 'Arduino' },
+  micro: { fr: 'Pico / ESP32 / MicroPython', en: 'Pico / ESP32 / MicroPython' }, iot: { fr: 'Objets connectés', en: 'Connected devices' }, pcb: { fr: 'Circuit imprimé (PCB)', en: 'Printed circuit boards (PCB)' }, sim: { fr: 'Simulation', en: 'Simulation' },
+};
+export const CAT: Record<Cat, Two> = { basics: { fr: 'Fondamentaux', en: 'Fundamentals' }, arduino: { fr: 'Arduino', en: 'Arduino' }, micro: { fr: 'Pico / ESP32', en: 'Pico / ESP32' }, analog: { fr: 'Analogique et puissance', en: 'Analog and power' }, pcb: { fr: 'Conception de carte', en: 'Board design' } };
+export const two = (m: Two, lang: Lang) => lang === 'fr' ? m.fr : m.en;

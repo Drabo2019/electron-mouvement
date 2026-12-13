@@ -6,6 +6,7 @@ import PartArt from './PartArt';
 import { NextStep, Palette, Project, useKeys, useZoom } from './bench';
 import { usePress, useSim } from './useSim';
 import type { Dict } from '../i18n';
+import { tr } from '../core/errLang';
 
 const JC = ['#e5484d', '#3b82f6', '#f5a524', '#22c55e', '#a855f7', '#06b6d4'];
 const nearRow = (y: number) => { const r = ROWS.reduce((a, b) => Math.abs(b[1] - y) < Math.abs(a[1] - y) ? b : a); return Math.abs(r[1] - y) <= 150 ? r[1] : Math.round(y / 100) * 100; };
@@ -88,8 +89,8 @@ export default function Breadboard({ t, circuit, setCircuit }: { t: Dict; circui
       {selPart.type === 'relay' && <p className="warn" style={{ margin: '6px 0 0' }}>⚠ {t.pcb_mains}</p>}
       {icOf(selPart) && <p style={{ margin: '6px 0 0' }}>{icOf(selPart)!.names.map((n, i) => `${i + 1} ${n}`).join(' · ')}</p>}</div>}
     {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
-    {msgs && <div className="card" role="status">{msgs.map((m, i) => <p key={i} className={m === t.bb_ok || m === t.bb_wired ? '' : 'warn'} style={{ margin: '2px 0' }}>{m === t.bb_ok || m === t.bb_wired ? '✓ ' : '⚠ '}{m}</p>)}</div>}
-    {on && res && <div className="card" role="status">{circuit.parts.some(p => p.type === 'button') && <p style={{ margin: '0 0 6px' }}>{t.sim_press}</p>}{res.warnings.map((w, i) => <p key={i} className="warn">⚠ {w}</p>)}<p style={{ margin: 0 }}>{Object.entries(res.sol.iElem).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></div>}
+    {msgs && <div className="card" role="status">{msgs.map((m, i) => <p key={i} className={m === t.bb_ok || m === t.bb_wired ? '' : 'warn'} style={{ margin: '2px 0' }}>{m === t.bb_ok || m === t.bb_wired ? '✓ ' : '⚠ '}{tr(m)}</p>)}</div>}
+    {on && res && <div className="card" role="status">{circuit.parts.some(p => p.type === 'button') && <p style={{ margin: '0 0 6px' }}>{t.sim_press}</p>}{res.warnings.map((w, i) => <p key={i} className="warn">⚠ {tr(w)}</p>)}<p style={{ margin: 0 }}>{Object.entries(res.sol.iElem).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></div>}
     {!sel && <Project t={t} circuit={circuit} setCircuit={setCircuit} />}
     <p className="hint">{t.bb_note}</p>
     </aside>

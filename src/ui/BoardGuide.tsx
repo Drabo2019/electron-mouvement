@@ -10,11 +10,11 @@ const COLS: [keyof Info['specs'], string][] = [['mcu', 'bd_mcu'], ['clock', 'bd_
 export default function BoardGuide({ t, lang, use }: { t: Dict; lang: Lang; use: (type: string) => void }) {
   const [id, setId] = useState<BoardId>('uno'); const [copied, setCopied] = useState(false);
   const b = INFO.find(x => x.id === id)!; const tx = lang === 'fr' ? b.text.fr : t.bi.b?.[id] ?? b.text.en; const misc = lang === 'fr' ? undefined : lang === 'en' ? MISC_EN : t.bi.m; // fr dans les données ; en ; sinon dictionnaire de la langue, repli anglais
-  // Caractéristiques : unités et mots convertis depuis le français ; virgule décimale gardée en de/pt, point ailleurs ; mots traduits par le dictionnaire.
+  // Caractéristiques : unités et mots convertis depuis le français ; virgule décimale gardée en de/pt/es, point ailleurs ; mots traduits par le dictionnaire.
   const loc = (v: string) => {
     if (lang === 'fr') return v;
     let s = v.replace(/ Ko\b/g, ' KB').replace(/ Mo\b/g, ' MB').replace(/ Go\b/g, ' GB').replace(' octets', ' bytes').replace('aucune', 'none').replace('carte microSD', 'microSD card').replace('cœurs', 'cores').replace(/(\d) bits/g, '$1-bit').replace(' à ', ' to ').replace('utiles', 'usable');
-    if (lang !== 'de' && lang !== 'pt') s = s.replace(/(\d),(\d)/g, '$1.$2');
+    if (lang !== 'de' && lang !== 'pt' && lang !== 'es') s = s.replace(/(\d),(\d)/g, '$1.$2');
     return lang === 'en' ? s : s.replace(/microSD card|\bbytes\b|\bnone\b|\bcores\b|\bto\b|\busable\b|\bmax\b|-bit/g, w => t.bi.m?.[w] ?? w);
   };
   const copy = async () => { try { await navigator.clipboard.writeText(localize(b.code!.code, misc)); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* presse-papiers refusé */ } };

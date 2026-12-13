@@ -4,11 +4,12 @@ export type View = 'breadboard' | 'schematic' | 'pcb';
 export interface Part {
   id: number; type: string; label: string;
   props: Record<string, string>;
-  views: Partial<Record<View, { at: [number, number]; rot?: number; flip?: boolean; hidden?: boolean }>>;
+  views: Partial<Record<View, { at: [number, number]; rot?: number; flip?: boolean; hidden?: boolean; auto?: boolean /* posé par la synchro : peut être replacé */ }>>;
 }
 export interface Wire {
   id: number; view: View; points: [number, number][]; layer?: 'F' | 'B'; width?: number;
   from?: { part: number; pin: string }; to?: { part: number; pin: string }; color?: string;
+  gen?: 'sch' | 'bb' | 'pcb'; // fil produit par la synchronisation (cavalier de plaque, fil de schéma issu de la plaque, piste routée) : recalculé quand le circuit change
 }
 export interface Circuit {
   format: 'designElectronics' | 'electronmouvement';

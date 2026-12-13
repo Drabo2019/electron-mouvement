@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Circuit } from '../core/circuit';
 import type { Dict, Lang } from '../i18n';
 import { LICENSES, makePack, readPack, type ProjectPack } from '../community/pack';
+import { tr } from '../core/errLang';
 
 export default function CommunityPanel({ t, lang, circuit, setCircuit }: { t: Dict; lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void }) {
   const [f, setF] = useState({ title: circuit.title, author: '', license: 'CC-BY-SA-4.0' as ProjectPack['meta']['license'], level: 1 as 1 | 2 | 3, tags: '', ai: false, readme: '' });
@@ -13,7 +14,7 @@ export default function CommunityPanel({ t, lang, circuit, setCircuit }: { t: Di
       const text = JSON.stringify(p); setJson(text);
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = f.title.replace(/\W+/g, '_') + '.emproject.json'; a.click(); URL.revokeObjectURL(a.href);
       setMsg(t.pub_done);
-    } catch (e) { setMsg('⚠ ' + (e as Error).message); }
+    } catch (e) { setMsg('⚠ ' + tr((e as Error).message)); }
   };
   const imp = async (file?: File) => {
     if (!file) return;
@@ -32,6 +33,6 @@ export default function CommunityPanel({ t, lang, circuit, setCircuit }: { t: Di
         {json && <button onClick={() => navigator.clipboard?.writeText(json).catch(() => {})}>{t.pub_copy}</button>}</div>
     </div>
     <div className="card"><label style={{ margin: 0 }}>{t.pub_import}</label><input type="file" accept=".json" onChange={e => imp(e.target.files?.[0])} />
-      {warn.map((w, i) => <p key={i} className="warn">⚠ {w}</p>)}</div>
+      {warn.map((w, i) => <p key={i} className="warn">⚠ {tr(w)}</p>)}</div>
     {msg && <p role="status">{msg}</p>}</>;
 }

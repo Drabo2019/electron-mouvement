@@ -3,6 +3,7 @@ import qz from './qz-pt';
 import bi from './bi-pt';
 export default {
   ...en,
+  part_names: { resistor: 'Resistência', capacitor: 'Condensador', led: 'LED', diode: 'Díodo', battery: 'Pilha / fonte', connector4: 'Conector de 4 pinos', dip8: 'Circuito DIP-8', button: 'Botão de pressão', npn: 'Transístor NPN', motor: 'Motor CC', relay: 'Relé', potentiometer: 'Potenciómetro', buzzer: 'Buzzer passivo (piezo)', servo: 'Servomotor', ground: 'Massa' } as Record<string, string>,
   tagline: 'A oficina de eletrónica que cabe no bolso',
   tab_view: 'Circuito', tab_ai: 'Assistente IA', tab_community: 'Comunidade', tab_modules: 'Módulos', tab_about: 'Licenças',
   example: 'Exemplo', save: 'Guardar', view: 'Vista', parts: 'peças', wires: 'fios',

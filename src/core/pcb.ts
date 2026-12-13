@@ -3,9 +3,12 @@ import type { Circuit, Part, Wire } from './circuit';
 import { LIB, canonPin, npnOf, parseValue } from './library';
 
 export const PAD_D = 60, DRILL = 32, CLEAR = 8, TRACK_W = 16, GRID = 25, VIA_D = 32, VIA_DRILL = 16, VIA_COST = 10;
-export interface Via { id: number; x: number; y: number; gnd?: boolean; stitch?: boolean } // gnd : via de masse, relié au plan ; stitch : posé par la couture auto
+export interface Via { id: number; x: number; y: number; gnd?: boolean; stitch?: boolean; gen?: 'pcb' /* posé par le routeur */ } // gnd : via de masse, relié au plan ; stitch : posé par la couture auto
 export const viasOf = (c: Circuit): Via[] => (c.vias as Via[] | undefined) ?? [];
-export interface Board { w: number; h: number; plane?: 'F' | 'B' | 'FB' }
+export interface Board { w: number; h: number; plane?: 'F' | 'B' | 'FB'; custom?: boolean /* dimensions fixées par l'utilisateur */; holes?: boolean /* 4 trous de fixation M3 aux coins */ }
+// Trous de fixation M3 : perçage 3,2 mm, centre à 3,2 mm des bords. Réservent le cuivre autour (pastilles, pistes, vias).
+export const HOLE_D = 126, HOLE_OFF = 125;
+export const mountHoles = (B: Board): { x: number; y: number; d: number }[] => B.holes ? [[HOLE_OFF, HOLE_OFF], [B.w - HOLE_OFF, HOLE_OFF], [HOLE_OFF, B.h - HOLE_OFF], [B.w - HOLE_OFF, B.h - HOLE_OFF]].map(([x, y]) => ({ x, y, d: HOLE_D })) : [];
 export const planeFaces = (B: Board) => [...(B.plane ?? '')] as ('F' | 'B')[];
 export const PLANE_EDGE = 20; // marge du plan de masse au bord de la carte (0,5 mm)
 // Frein thermique : une pastille de masse n'est reliée au plan que par 4 rayons (soudure à la main possible). Les vias restent pleins.
@@ -173,6 +176,8 @@ export function drc(c: Circuit): string[] {
       let d = Infinity; for (let a = 1; a < T[i].points.length; a++) for (let b = 1; b < T[j].points.length; b++) d = Math.min(d, segSeg(T[i].points[a - 1], T[i].points[a], T[j].points[b - 1], T[j].points[b]));
       if (d < wi / 2 + (T[j].width ?? TRACK_W) / 2 + CLEAR) out.push(`Pistes ${T[i].id} et ${T[j].id} trop proches.`); }
   }
+  for (const h of mountHoles(B)) { for (const p of P) if (dist([h.x, h.y], [p.x, p.y]) < h.d / 2 + p.d / 2 + CLEAR) out.push(`${p.part.label}.${p.pin} trop près d'un trou de fixation.`);
+    for (const w of T) { let d = Infinity; for (let k = 1; k < w.points.length; k++) d = Math.min(d, segDist([h.x, h.y], w.points[k - 1], w.points[k])); if (d < h.d / 2 + (w.width ?? TRACK_W) / 2 + CLEAR) out.push(`Piste ${w.id} trop près d'un trou de fixation.`); } }
   const V = viasOf(c);
   for (const v of V) {
     if (v.x - VIA_D / 2 < 0 || v.y - VIA_D / 2 < 0 || v.x + VIA_D / 2 > B.w || v.y + VIA_D / 2 > B.h) out.push(`Via ${v.id} : hors de la carte.`);
@@ -226,7 +231,7 @@ export function autoRoute(c0: Circuit): { circuit: Circuit; routed: number; fail
     const fresh = (l: { a: Pad; b: Pad }[]) => l.filter(e => !tried.has(e.a.key + e.b.key)); let edges = fresh(ratsnest(c)); if (!edges.length) edges = fresh(planeEdges(c)); edges = edges.sort((p, q) => dist([p.a.x, p.a.y], [p.b.x, p.b.y]) - dist([q.a.x, q.a.y], [q.b.x, q.b.y])); if (!edges.length) break;
     const e = edges[0]; tried.add(e.a.key + e.b.key); const net = schNet(c); const myNet = net(e.a.key); const P = pads(c); const { comp } = copper(c);
     const mine = (k: string) => P.some(p => comp(p.key) === comp(k) && net(p.key) === myNet);
-    const fPads = P.filter(p => net(p.key) !== myNet), fT = tracks(c).filter(w => !mine(`t${w.id}`)), fV = viasOf(c).filter(v => !mine(`v${v.id}`));
+    const holes = mountHoles(B); const fPads = [...P.filter(p => net(p.key) !== myNet), ...holes.map((h, i) => ({ key: 'hole' + i, x: h.x, y: h.y, d: h.d + 2 * CLEAR }) as Pad)], fT = tracks(c).filter(w => !mine(`t${w.id}`)), fV = viasOf(c).filter(v => !mine(`v${v.id}`));
     // éviter de couper les rayons des freins thermiques : coût en plus près des pastilles de masse, sur les faces du plan
     const gnd = planeNet(c); const th = B.plane && gnd && gnd !== myNet ? P.filter(p => net(p.key) === gnd) : [];
     const nearTh = (l: number, x: number, y: number) => B.plane!.includes(LY[l]) && th.some(q => dist([x * GRID, y * GRID], [q.x, q.y]) < q.d / 2 + THERMAL_GAP + CLEAR + THERMAL_W) ? THERMAL_COST : 0;
@@ -255,9 +260,12 @@ export function autoRoute(c0: Circuit): { circuit: Circuit; routed: number; fail
       if (!cur) cur = { l, pts: [p] }; else if (cur.l !== l) { newVias.push(p); runs.push(cur); cur = { l, pts: [p] }; } else cur.pts.push(p); }
     if (cur) runs.push(cur);
     const simp = (pts: Pt[]) => pts.filter((q, i) => i === 0 || i === pts.length - 1 || ((q[0] - pts[i - 1][0]) * (pts[i + 1][1] - q[1]) - (q[1] - pts[i - 1][1]) * (pts[i + 1][0] - q[0])) !== 0);
-    let id = c.nextId; const wires = [...c.wires]; for (const r of runs) if (r.pts.length >= 2) wires.push({ id: id++, view: 'pcb', points: simp(r.pts), layer: LY[r.l], width: TRACK_W });
-    const vias = [...viasOf(c), ...newVias.map(p => ({ id: id++, x: p[0], y: p[1] }))]; nvias += newVias.length;
+    let id = c.nextId; const wires = [...c.wires]; for (const r of runs) if (r.pts.length >= 2) wires.push({ id: id++, view: 'pcb', points: simp(r.pts), layer: LY[r.l], width: TRACK_W, gen: 'pcb' });
+    const vias = [...viasOf(c), ...newVias.map(p => ({ id: id++, x: p[0], y: p[1], gen: 'pcb' as const }))]; nvias += newVias.length;
     c = { ...c, nextId: id, wires, vias }; routed++;
   }
   return { circuit: stitched ? stitchVias(c).circuit : c, routed, failed, vias: nvias };
 }
+
+// Clé de géométrie du circuit imprimé : change quand une pièce bouge, tourne, se retourne, ou quand la carte change. Sert à refaire le routage automatique.
+export const pcbKey = (c: Circuit): string => { const B = boardOf(c); return pads(c).map(q => `${q.key}@${q.x},${q.y}`).join(';') + '|' + B.w + 'x' + B.h + (B.holes ? 'h' : '') + (B.plane ?? '') + '|' + [...new Set(c.wires.filter(w => w.view === 'schematic' && w.from && w.to).map(w => `${w.from!.part}.${w.from!.pin}-${w.to!.part}.${w.to!.pin}`))].sort().join(','); };

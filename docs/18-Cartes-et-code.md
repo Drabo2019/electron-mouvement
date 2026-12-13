@@ -110,6 +110,10 @@ HTML/CSS : aperçu, dans un cadre isolé, de la page qu'une carte Wi-Fi servirai
 - **Uno compilé (12/12)** : cœur `arduino:avr` 1.8.8, cible `arduino:avr:uno`. Le clignotement d'exemple de l'application (`LED_BUILTIN` + `Serial`) compile (1 994 o, 6 % de la flash, 204 o de RAM) et son `.hex` tourne dans l'émulateur : LED 13 alternée, série « allumé / éteint ». Le sketch `scripts/fixtures/avr-test` compile aussi (2 680 o, 8 %). Envoi sur un vrai Uno toujours jamais essayé.
 - Toujours à faire : page web sur téléphone. L'envoi sur une vraie Blue Pill est abandonné faute de carte (l'utilisateur n'en possède pas) : STM32 reste validé par compilation et par Wokwi seulement.
 
+- **Essai téléphone préparé (12/12, soir)** : croquis de diagnostic Arduino flashé (WPA2 `atelier1234`, canal 6, 11 dBm) qui affiche sur le port série l'association (MAC), l'IP attribuée et les requêtes, avec une route `http://192.168.4.1/test` (nombre de clients et IP vue par la carte). Carte démarrée correctement, `clients:0` pendant 4 min d'enregistrement, mais le téléphone n'a pas été essayé : **résultat non obtenu**, page sur téléphone toujours non validée. Au prochain essai : oublier le réseau sur le téléphone, se reconnecter, ouvrir `/test`, relever l'IP du téléphone.
+- Piège : lecture série avec l'outil Arduino MCP : le paramètre est `baudRate` (sinon 9600 par défaut, aucune sortie). Une sauvegarde de flash à 460 800 bauds a échoué (« Corrupt data ») ; à 115 200 elle réussit (~6 min).
+- Fin d'essai (12/12) : station restaurée depuis `station-meteo_2026-12-12_2007.bin` (hachage vérifié) ; relevé : 21,2 °C, 38,3 %, Wi-Fi −52 dBm, MQTT toujours hors ligne (`192.168.0.99`, code −2).
+
 ## Règles
 - Premier chargement ≤ 300 Ko : éditeur et moteurs chargés à la demande.
 - Un programme importé ne doit jamais pouvoir exécuter du JavaScript : interpréteur dédié, pas d'`eval`.

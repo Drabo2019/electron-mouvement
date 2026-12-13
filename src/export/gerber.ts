@@ -1,6 +1,6 @@
 // Export de fabrication : Gerber RS-274X (cuivre, masque, contour, sérigraphie) + perçage Excellon, dans une archive ZIP. Unités : mm.
 import type { Circuit } from '../core/circuit';
-import { CLEAR, DRILL, FOOT, PLANE_EDGE, THERMAL_GAP, THERMAL_W, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, pads, planeFaces, polarity, planeGroups, planeNet, schNet, tracks, viasOf } from '../core/pcb';
+import { CLEAR, DRILL, FOOT, PLANE_EDGE, THERMAL_GAP, THERMAL_W, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, pads, planeFaces, polarity, planeGroups, planeNet, schNet, tracks, viasOf, HOLE_D, mountHoles } from '../core/pcb';
 
 const MM = 0.0254; const mm = (v: number) => v * MM;
 const gx = (v: number) => String(Math.round(mm(v) * 1e6)).replace(/^-/, '-');
@@ -82,7 +82,7 @@ export function gerberFiles(c: Circuit): { name: string; text: string }[] {
     const lb = LB.get(p.id)!; strokeText(SG.g, p.label, lb.x, lb.y, 50, !!v.flip); }
   const files = [F, Bk, MF, MB, E, S, ...(c.parts.some(p => p.views.pcb?.flip && FOOT[p.type]) ? [SB] : [])].map(x => ({ name: x.name, text: x.g.text() }));
   // perçage Excellon (mm) : T1 pastilles courantes, T2 vias, puis les autres diamètres de pastille
-  const tools: [number, number, { x: number; y: number }[]][] = [[1, DRILL, P.filter(p => p.drill === DRILL)], ...(V.length ? [[2, VIA_DRILL, V] as [number, number, typeof V]] : []), ...[...new Set(P.map(p => p.drill))].filter(d => d !== DRILL).map((d, i) => [3 + i, d, P.filter(p => p.drill === d)] as [number, number, typeof P])];
+  const tools: [number, number, { x: number; y: number }[]][] = [[1, DRILL, P.filter(p => p.drill === DRILL)], ...(V.length ? [[2, VIA_DRILL, V] as [number, number, typeof V]] : []), ...[...new Set(P.map(p => p.drill))].filter(d => d !== DRILL).map((d, i) => [3 + i, d, P.filter(p => p.drill === d)] as [number, number, typeof P]), ...(mountHoles(B).length ? [[20, HOLE_D, mountHoles(B)] as [number, number, { x: number; y: number }[]]] : [])]; // T20 : trous de fixation
   const dr = ['M48', '; Electron Mouvement', 'FMAT,2', 'METRIC,TZ', ...tools.map(([n, d]) => `T${n}C${mm(d).toFixed(3)}`), '%', 'G90', 'G05', ...tools.flatMap(([n, d, pts]) => [`T${n}`, ...pts.map(p => `X${mm(p.x).toFixed(4)}Y${mm(H - p.y).toFixed(4)}`)]), 'M30', ''];
   files.push({ name: `${base}.drl`, text: dr.join('\n') });
   return files;
@@ -91,10 +91,10 @@ export function gerberFiles(c: Circuit): { name: string; text: string }[] {
 // ZIP sans compression (méthode 0), suffisant pour des fichiers texte légers.
 const crcT = (() => { const t: number[] = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc32 = (b: Uint8Array) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-export function zip(files: { name: string; text: string }[]): Uint8Array {
+export function zip(files: { name: string; text?: string; data?: Uint8Array }[]): Uint8Array {
   const enc = new TextEncoder(); const chunks: Uint8Array[] = []; const cen: Uint8Array[] = []; let off = 0;
   const u16 = (v: number) => [v & 255, v >> 8 & 255], u32 = (v: number) => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24 & 255];
-  for (const f of files) { const n = enc.encode(f.name), d = enc.encode(f.text), crc = crc32(d);
+  for (const f of files) { const n = enc.encode(f.name), d = f.data ?? enc.encode(f.text ?? ''), crc = crc32(d);
     const lh = new Uint8Array([0x50, 0x4b, 3, 4, ...u16(20), ...u16(0x800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(d.length), ...u32(d.length), ...u16(n.length), ...u16(0), ...n]);
     cen.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0x800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(d.length), ...u32(d.length), ...u16(n.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off), ...n]));
     chunks.push(lh, d); off += lh.length + d.length; }

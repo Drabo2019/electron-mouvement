@@ -32,4 +32,4 @@ export function highlight(src: string, py: boolean): Span[][] {
 }
 
 // Numéro de ligne d'un message d'erreur des interpréteurs (« Ligne 3 : … »), 0 sinon.
-export const errorLine = (message?: string) => +(/^Ligne (\d+)/.exec(message ?? '')?.[1] ?? 0);
+export const errorLine = (message?: string) => +(/^(?:Ligne|Line|Zeile|Linha|Línea|Mstari|السطر) (\d+)/.exec(message ?? '')?.[1] ?? 0);

@@ -3,6 +3,7 @@ import qz from './qz-ar';
 import bi from './bi-ar';
 export default {
   ...en,
+  part_names: { resistor: 'مقاومة', capacitor: 'مكثف', led: 'LED', diode: 'دايود', battery: 'بطارية / مصدر', connector4: 'موصل بأربعة أطراف', dip8: 'دارة DIP-8', button: 'زر ضغط', npn: 'ترانزستور NPN', motor: 'محرك تيار مستمر', relay: 'مرحّل', potentiometer: 'مقاومة متغيرة (بوتنشيومتر)', buzzer: 'صافرة سلبية (بيزو)', servo: 'محرك سيرفو', ground: 'أرضي' } as Record<string, string>,
   tagline: 'ورشة الإلكترونيات في جيبك',
   tab_view: 'الدارة', tab_ai: 'مساعد الذكاء الاصطناعي', tab_community: 'المجتمع', tab_modules: 'الوحدات', tab_about: 'التراخيص',
   example: 'مثال', save: 'حفظ', view: 'عرض', parts: 'قطع', wires: 'أسلاك',

@@ -10,6 +10,7 @@ import { useBeep, usePress, useSim } from './useSim';
 import { buildNetlist, toSpice } from '../sim/netlist';
 import { solveTransient } from '../sim/solver';
 import type { Dict } from '../i18n';
+import { tr } from '../core/errLang';
 
 type Sel = { k: 'part' | 'wire'; id: number } | null;
 const snap = (n: number) => Math.round(n / 100) * 100;
@@ -140,7 +141,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
       <defs><pattern id="g" width={100} height={100} patternUnits="userSpaceOnUse"><circle cx={0} cy={0} r={5} fill="var(--line)" /></pattern></defs>
       <rect x={-5000} y={-5000} width={10000} height={10000} fill="url(#g)" />
       {circuit.wires.filter(w => w.view === 'schematic').map(w => { const pts = wirePts(w).map(p => p.join(',')).join(' '); const s = sel?.k === 'wire' && sel.id === w.id; return <g key={w.id} onPointerDown={e => { e.stopPropagation(); setSel({ k: 'wire', id: w.id }); }}>
-        <polyline points={pts} fill="none" stroke="transparent" strokeWidth={90} /><polyline points={pts} fill="none" stroke={s ? 'var(--primary)' : 'var(--accent)'} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" /></g>; })}
+        <polyline points={pts} fill="none" stroke="transparent" strokeWidth={90} /><polyline points={pts} fill="none" stroke={s ? 'var(--primary)' : 'var(--accent)'} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={w.gen === 'bb' ? '45 30' : undefined} /></g>; })}
       {circuit.parts.map(p => { const v = p.views.schematic; if (!v) return null; const d = LIB[p.type]; const cur = r?.sol.iElem[p.label] ?? 0; const s = sel?.k === 'part' && sel.id === p.id; const board = d?.kind === 'M'; const tall = d?.kind === 'X'; const angle = res?.servos?.[p.id] ?? 90;
         return <g key={p.id}>
           <g transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0})`} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>
@@ -171,9 +172,9 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
     {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
     {on && <div className="card" role="status">
       {circuit.parts.some(p => p.type === 'button') && <p style={{ margin: '0 0 6px' }}>{t.sim_press}</p>}
-      {res?.e && <p className="err">{res.e}</p>}
+      {res?.e && <p className="err">{tr(res.e)}</p>}
       {circuit.parts.filter(p => p.type === 'potentiometer').map(knob)}
-      {r && <>{r.warnings.map((w, i) => <p key={i} className="warn">⚠ {w}</p>)}
+      {r && <>{r.warnings.map((w, i) => <p key={i} className="warn">⚠ {tr(w)}</p>)}
         <p style={{ margin: 0 }}>{Object.entries(r.sol.iElem).filter(([k, i]) => !k.includes('.') || Math.abs(i) > 1e-6).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></>}
       {circuit.parts.some(p => p.type === 'capacitor') && <div className="row" style={{ marginTop: 8 }}>
         <select aria-label={t.tr_probe} value={probe} onChange={e => setProbe(e.target.value)} style={{ width: 'auto' }}>{pins.map(k => { const [id, pin] = k.split('.'); return <option key={k} value={k}>{circuit.parts.find(p => p.id === +id)?.label}.{pin}</option>; })}</select>

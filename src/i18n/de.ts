@@ -2,6 +2,7 @@ import type en from './en';
 import qz from './qz-de';
 import bi from './bi-de';
 const de: typeof en = {
+  part_names: { resistor: 'Widerstand', capacitor: 'Kondensator', led: 'LED', diode: 'Diode', battery: 'Batterie / Quelle', connector4: '4-poliger Steckverbinder', dip8: 'DIP-8-Schaltkreis', button: 'Taster', npn: 'NPN-Transistor', motor: 'Gleichstrommotor', relay: 'Relais', potentiometer: 'Potentiometer', buzzer: 'Passiver Buzzer (Piezo)', servo: 'Servomotor', ground: 'Masse' },
   app: 'Électron Mouvement', tagline: 'Die Elektronikwerkstatt für die Hosentasche',
   tab_view: 'Schaltung', tab_ai: 'KI-Assistent', tab_community: 'Community', tab_modules: 'Module', tab_about: 'Lizenzen',
   example: 'Beispiel', save: 'Speichern', view: 'Ansicht', parts: 'Bauteile', wires: 'Leitungen',

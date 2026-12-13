@@ -2,7 +2,8 @@
 // Sûreté : le texte du programme n'est jamais évalué comme du JavaScript (aucun eval) ; les noms sont cherchés dans des Map,
 // les indices de tableau sont des entiers vérifiés. Un programme importé ne peut donc agir que sur les broches et le moniteur série.
 
-export class SketchError extends Error { constructor(public line: number, message: string) { super(`Ligne ${line} : ${message}`); } }
+import { trErr } from './errLang';
+export class SketchError extends Error { constructor(public line: number, message: string) { const m = `Ligne ${line} : ${message}`; super(trErr ? trErr(m) : m); } }
 export interface Hardware { pinMode(pin: number, mode: number): void; write(pin: number, value: number): void; read(pin: number): number; print(text: string): void; millis(): number;
   analogRead(pin: number): number /* -1 : pas d'entrée analogique */; analogWrite(pin: number, value: number): void; tone(pin: number, hz: number, ms: number): void; noTone(pin: number): void; servo(pin: number, deg: number): void /* -1 : détaché */;
   pwm(pin: number, duty: number /* 0 à 1 */, hz: number): void /* MicroPython : PWM à fréquence choisie */ }

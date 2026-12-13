@@ -9,7 +9,7 @@ if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
   // chercher une nouvelle version au retour sur l'onglet, pas seulement à l'ouverture
   document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => { /* hors ligne */ }); });
 }
-const TXT: Record<string, [string, string]> = { fr: ['Nouvelle version disponible', 'Recharger'], en: ['New version available', 'Reload'], de: ['Neue Version verfügbar', 'Neu laden'], pt: ['Nova versão disponível', 'Recarregar'], ar: ['إصدار جديد متاح', 'إعادة التحميل'], sw: ['Toleo jipya linapatikana', 'Pakia upya'] };
+const TXT: Record<string, [string, string]> = { fr: ['Nouvelle version disponible', 'Recharger'], en: ['New version available', 'Reload'], de: ['Neue Version verfügbar', 'Neu laden'], pt: ['Nova versão disponível', 'Recarregar'], ar: ['إصدار جديد متاح', 'إعادة التحميل'], sw: ['Toleo jipya linapatikana', 'Pakia upya'], es: ['Nueva versión disponible', 'Recargar'] };
 function banner() {
   let l = 'fr'; try { l = localStorage.getItem('electronmouvement.lang') || navigator.language.slice(0, 2); } catch { /* */ }
   const [msg, btn] = TXT[l] ?? TXT.fr, d = document.createElement('div');

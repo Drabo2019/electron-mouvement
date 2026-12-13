@@ -5,6 +5,7 @@ import { compare, type Bridge } from '../hw/bridge';
 import { Session } from '../hw/session';
 import { BleBridge, DemoBridge, SerialBridge, WsBridge } from '../hw/transports';
 import { simulate } from '../sim';
+import { tr } from '../core/errLang';
 
 type Kind = 'demo' | 'serial' | 'ble' | 'ws';
 const COLORS = ['#19E3D1', '#FFD54A', '#FF8A4C', '#FF4D8D', '#8EA2FF', '#7CE38B'];
@@ -42,7 +43,7 @@ export default function HardwarePanel({ t, circuit }: { t: Dict; circuit: Circui
         <button className="p" disabled={!supported[kind]} onClick={connect}>{t.hw_connect}</button>
         {s?.open && <button onClick={() => s.disconnect()}>{t.hw_disconnect}</button>}
         <span style={{ color: s?.open ? 'var(--accent)' : 'var(--muted)' }}>{s?.open ? '● ' + t.hw_on : '○ ' + t.hw_off}</span></div>
-      {s?.error && <p className="err" role="alert">{s.error}</p>}
+      {s?.error && <p className="err" role="alert">{tr(s.error)}</p>}
     </div>
     {s && <>
       <div className="card"><svg viewBox="0 0 400 140" style={{ width: '100%', maxHeight: 240 }} role="img" aria-label={t.hw_plot}>
