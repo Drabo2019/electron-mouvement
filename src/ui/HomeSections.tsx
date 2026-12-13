@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Lang } from '../i18n';
 import { PROJECTS, pick, type Cat } from '../learn/projects';
 import { IDEAS, LINKS, PATHS, type Link } from '../learn/resources';
-import { CAT, KIND, LEVEL, catName, two } from '../learn/labels';
+import { CAT, KIND, catName, levelName, two } from '../learn/labels';
 import { Scene, Thumb } from './HomeScenes';
 import { EXTRA } from './homeText';
 
@@ -150,7 +150,7 @@ function Projects({ c, lang, go, openProject }: { c: Tx; lang: Lang; go: Go; ope
       {shown.map((p, n) => { const T = pick(p.t, lang); return <button key={p.id} type="button" className="pcard spot" style={{ animationDelay: n * 50 + 'ms' }} onClick={() => openProject(p.id)}>
         <Thumb cat={p.cat} id={p.id} />
         <div className="pb">
-          <div className="lr-head"><span className="lr-tag" data-l={p.level}>{two(LEVEL[p.level], lang)}</span><span className="lr-tag">{p.min} {c.pj.min}</span></div>
+          <div className="lr-head"><span className="lr-tag" data-l={p.level}>{levelName(p.level, lang)}</span><span className="lr-tag">{p.min} {c.pj.min}</span></div>
           <h3>{T.title}</h3><p>{T.goal}</p>
           <span className="link">{c.pj.start}<Ic k="arrow" /></span>
         </div>
@@ -167,7 +167,7 @@ function Paths({ c, lang, go }: { c: Tx; lang: Lang; go: Go }) {
     <div className="paths">
       {PATHS.map((p, n) => { const T = fr ? p.fr : p.en; return <button key={p.id} type="button" className="path spot rv" style={{ transitionDelay: n * 80 + 'ms' }} onClick={() => go('learn')}>
         <span className="num" aria-hidden="true">{n + 1}</span>
-        <span className="lr-tag" data-l={p.level}>{two(LEVEL[p.level], lang)}</span>
+        <span className="lr-tag" data-l={p.level}>{levelName(p.level, lang)}</span>
         <h3>{T.title}</h3><p>{T.desc}</p>
         <span className="track" aria-hidden="true">{p.steps.map((s, k) => <i key={k} data-p={s.project ? 1 : 0} />)}</span>
         <span className="link">{c.pa.steps(p.steps.length)}<Ic k="arrow" /></span>
@@ -185,7 +185,7 @@ function Ideas({ c, lang, openProject }: { c: Tx; lang: Lang; openProject: (id: 
     <div className="rail" ref={rail} tabIndex={0} role="region" aria-label={c.id.h}>
       {IDEAS.map(d => { const T = fr ? d.fr : d.en; const r = LINKS.find(l => l.id === d.res[0]);
         return <article key={d.id} className="idea spot">
-          <span className="lr-tag" data-l={d.level}>{two(LEVEL[d.level], lang)}</span>
+          <span className="lr-tag" data-l={d.level}>{levelName(d.level, lang)}</span>
           <h3>{T.title}</h3><p>{T.desc}</p>
           <div className="skills">{d.skills.map(s => <span key={s}>{s}</span>)}</div>
           {d.project ? <button type="button" className="link" onClick={() => openProject(d.project!)}>{c.id.guided}<Ic k="arrow" /></button>
@@ -211,7 +211,7 @@ function Resources({ c, lang }: { c: Tx; lang: Lang }) {
     <div className="chips rv" role="group" aria-label={c.rs.e}>{tabs.map(k => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>{c.rs.tabs[k]}</button>)}</div>
     <div className="rgrid" key={tab}>
       {items.map((r, n) => <a key={r.key} className="rcard spot" style={{ animationDelay: n * 40 + 'ms' }} href={r.url} target="_blank" rel="noreferrer noopener">
-        <div className="lr-head"><span className="lr-tag">{r.kind}</span>{r.level > 0 && <span className="lr-tag" data-l={r.level}>{two(LEVEL[r.level as 1 | 2 | 3], lang)}</span>}</div>
+        <div className="lr-head"><span className="lr-tag">{r.kind}</span>{r.level > 0 && <span className="lr-tag" data-l={r.level}>{levelName(r.level as 1 | 2 | 3, lang)}</span>}</div>
         <h3>{r.name}</h3><p>{r.desc}</p>
         <span className="host">{r.sub}<Ic k="out" /></span>
       </a>)}

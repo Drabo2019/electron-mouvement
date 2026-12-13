@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Lang } from '../i18n';
-import { KIND, LEVEL, TOPIC, two } from '../learn/labels';
+import { KIND, TOPIC, levelName, two } from '../learn/labels';
 import { PROJECTS, pick } from '../learn/projects';
 import { IDEAS, LINKS, PATHS, type Kind, type Link, type Topic } from '../learn/resources';
 
@@ -28,7 +28,7 @@ function Item({ l, lang, s }: { l: Link; lang: Lang; s: typeof S.en }) {
     <div className="lr-head">
       <a href={l.url} target="_blank" rel="noopener noreferrer" dir="ltr">{l.must && <span title={s.must}>★ </span>}{l.name} ↗</a>
       <span className="lr-tag">{two(KIND[l.kind], lang)}</span>
-      {l.level ? <span className="lr-tag" data-l={l.level}>{two(LEVEL[l.level], lang)}</span> : null}
+      {l.level ? <span className="lr-tag" data-l={l.level}>{levelName(l.level, lang)}</span> : null}
       {l.site === 'fr' && <span className="lr-tag">FR</span>}
     </div>
     <p>{lang === 'fr' ? l.fr : l.en}</p>
@@ -53,7 +53,7 @@ export default function LearnPanel({ lang, go }: { lang: Lang; go: (tab: 'projec
 
     <h2>{s.paths}</h2>
     {PATHS.map(p => { const x = lang === 'fr' ? p.fr : p.en; return <details className="card lr-path" key={p.id} open={p.level === 1}>
-      <summary><b>{x.title}</b> <span className="lr-tag" data-l={p.level}>{two(LEVEL[p.level], lang)}</span> <span className="lr-tag">{p.steps.length} {s.steps}</span></summary>
+      <summary><b>{x.title}</b> <span className="lr-tag" data-l={p.level}>{levelName(p.level, lang)}</span> <span className="lr-tag">{p.steps.length} {s.steps}</span></summary>
       <p style={{ color: 'var(--muted)' }}>{x.desc}</p>
       <ol className="lr-steps">{p.steps.map((st, i) => <li key={i}>
         <div>{lang === 'fr' ? st.fr : st.en}</div>
@@ -67,7 +67,7 @@ export default function LearnPanel({ lang, go }: { lang: Lang; go: (tab: 'projec
 
     <h2>{s.ideas}</h2>
     <div className="lr-grid">{IDEAS.map(i => { const x = lang === 'fr' ? i.fr : i.en; return <div className="card" key={i.id}>
-      <div className="lr-head"><b>{x.title}</b><span className="lr-tag" data-l={i.level}>{two(LEVEL[i.level], lang)}</span></div>
+      <div className="lr-head"><b>{x.title}</b><span className="lr-tag" data-l={i.level}>{levelName(i.level, lang)}</span></div>
       <p>{x.desc}</p>
       <p className="lr-skills">{s.skills} : {i.skills.join(' · ')}</p>
       <div className="lr-acts">{i.project && pj(i.project) && <button onClick={() => go('projects', i.project)}>▶ {pick(pj(i.project)!.t, lang).title}</button>}{chips(i.res)}</div>
@@ -82,7 +82,7 @@ export default function LearnPanel({ lang, go }: { lang: Lang; go: (tab: 'projec
     <div className="card">
       <div className="row">
         <input type="search" aria-label={s.search} placeholder={s.search} value={q} onChange={e => setQ(e.target.value)} style={{ flex: '1 1 200px' }} />
-        <select aria-label={s.level} value={level} onChange={e => setLevel(+e.target.value)} style={{ width: 'auto' }}><option value={0}>{s.level} : {s.all}</option>{([1, 2, 3] as const).map(n => <option key={n} value={n}>{two(LEVEL[n], lang)}</option>)}</select>
+        <select aria-label={s.level} value={level} onChange={e => setLevel(+e.target.value)} style={{ width: 'auto' }}><option value={0}>{s.level} : {s.all}</option>{([1, 2, 3] as const).map(n => <option key={n} value={n}>{levelName(n, lang)}</option>)}</select>
         <select aria-label={s.kind} value={kind} onChange={e => setKind(e.target.value as Kind | '')} style={{ width: 'auto' }}><option value="">{s.kind} : {s.all}</option>{(Object.keys(KIND) as Kind[]).map(k => <option key={k} value={k}>{two(KIND[k], lang)}</option>)}</select>
         <select aria-label={s.topic} value={topic} onChange={e => setTopic(e.target.value as Topic | '')} style={{ width: 'auto' }}><option value="">{s.topic} : {s.all}</option>{(Object.keys(TOPIC) as Topic[]).map(k => <option key={k} value={k}>{two(TOPIC[k], lang)}</option>)}</select>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={must} onChange={e => setMust(e.target.checked)} />{s.onlyMust}</label>

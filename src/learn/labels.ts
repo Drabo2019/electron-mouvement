@@ -26,4 +26,13 @@ const CAT_X: Record<'de' | 'pt' | 'ar' | 'sw' | 'es', Record<Cat, string>> = {
   es: { basics: 'Fundamentos', arduino: 'Arduino', micro: 'Pico / ESP32', analog: 'Analógico y potencia', pcb: 'Diseño de placas' },
 };
 export const catName = (c: Cat, lang: Lang) => lang === 'fr' ? CAT[c].fr : lang === 'en' ? CAT[c].en : CAT_X[lang][c];
+// Niveaux : fr/en dans LEVEL, les cinq autres langues ici.
+const LEVEL_X: Record<'de' | 'pt' | 'ar' | 'sw' | 'es', Record<Level, string>> = {
+  de: { 1: 'Einsteiger', 2: 'Fortgeschritten', 3: 'Experte' },
+  pt: { 1: 'Iniciante', 2: 'Intermédio', 3: 'Avançado' },
+  ar: { 1: 'مبتدئ', 2: 'متوسط', 3: 'متقدم' },
+  sw: { 1: 'Anayeanza', 2: 'Kati', 3: 'Juu' },
+  es: { 1: 'Principiante', 2: 'Intermedio', 3: 'Avanzado' },
+};
+export const levelName = (n: Level, lang: Lang) => lang === 'fr' ? LEVEL[n].fr : lang === 'en' ? LEVEL[n].en : LEVEL_X[lang][n];
 export const two = (m: Two, lang: Lang) => lang === 'fr' ? m.fr : m.en;
