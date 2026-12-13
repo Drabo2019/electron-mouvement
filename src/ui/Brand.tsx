@@ -1,4 +1,4 @@
-// Marque : logo animé + nom, un seul endroit à modifier quand le nom ou le logo changeront.
+// Marque : logo animé + nom, un seul endroit à modifier quand le nom ou le logo changeront (le logo animé remplace l'image icon.svg dans l'en-tête).
 // Le nom vient du dictionnaire (t.app) ; le dessin est ci-dessous. Un clic ramène à l'accueil.
 export function Logo() {
   return <svg className="logo" viewBox="0 0 512 512" aria-hidden="true">
