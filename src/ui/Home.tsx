@@ -5,6 +5,7 @@ import { LANGS } from '../i18n';
 import { PROJECTS } from '../learn/projects';
 import { LINKS } from '../learn/resources';
 import HomeSections from './HomeSections';
+import { STATS } from './homeText';
 import './home.css';
 
 // [inclinaison, rotation] : 0° = carte vue de dessus, 72° = vue presque de face.
@@ -101,9 +102,9 @@ export default function Home({ t, lang, lite, go, openProject }: { t: Dict; lang
         <button onClick={() => go('view', 'breadboard')}>{t.view_breadboard}</button>
       </div>
       <dl className="stats">
-        <div><dt>{PROJECTS.length}</dt><dd>{lang === 'fr' ? 'projets guidés' : 'guided projects'}</dd></div>
-        <div><dt>{LINKS.length}</dt><dd>{lang === 'fr' ? 'ressources choisies' : 'curated resources'}</dd></div>
-        <div><dt>{Object.keys(LANGS).length}</dt><dd>{lang === 'fr' ? 'langues' : 'languages'}</dd></div>
+        <div><dt>{PROJECTS.length}</dt><dd>{STATS[lang][0]}</dd></div>
+        <div><dt>{LINKS.length}</dt><dd>{STATS[lang][1]}</dd></div>
+        <div><dt>{Object.keys(LANGS).length}</dt><dd>{STATS[lang][2]}</dd></div>
       </dl>
     </div>
     <div className="hbench">

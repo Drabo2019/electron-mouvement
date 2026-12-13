@@ -183,3 +183,14 @@ export const EXTRA: Record<'de' | 'pt' | 'ar' | 'sw' | 'es', Tx> = {
     foot: 'Licencia MIT · funciona sin conexión',
   },
 };
+
+// Libellés des trois compteurs du héros : projets guidés, ressources choisies, langues.
+export const STATS: Record<'fr' | 'en' | 'de' | 'pt' | 'ar' | 'sw' | 'es', [string, string, string]> = {
+  fr: ['projets guidés', 'ressources choisies', 'langues'],
+  en: ['guided projects', 'curated resources', 'languages'],
+  de: ['geführte Projekte', 'ausgewählte Ressourcen', 'Sprachen'],
+  pt: ['projetos guiados', 'recursos selecionados', 'idiomas'],
+  ar: ['مشروع موجَّه', 'مصدر مختار', 'لغات'],
+  sw: ['miradi yenye mwongozo', 'rasilimali zilizochaguliwa', 'lugha'],
+  es: ['proyectos guiados', 'recursos seleccionados', 'idiomas'],
+};
