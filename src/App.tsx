@@ -7,6 +7,7 @@ import { sync } from './core/sync';
 import { detectLang, LANGS, loadDict, RTL, type Dict, type Lang } from './i18n';
 import fr from './i18n/fr';
 import { xt } from './ui/xt';
+import Brand from './ui/Brand';
 import { DOCS_LABEL } from './ui/docsLabels';
 import { LEARN_LABEL, PROJECTS_LABEL } from './learn/labels';
 import { MissionCtx, TITLES, missionTitle, RELAY_NAME } from './ui/missionContext';
@@ -63,6 +64,7 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; store('electronmouvement.theme', theme); }, [theme]);
   useEffect(() => { store('electronmouvement.sym', sym); }, [sym]);
   useEffect(() => { document.body.classList.toggle('lite', lite); }, [lite]);
+  useEffect(() => { window.scrollTo(0, 0); }, [tab]);
 
   const [report, setReport] = useState<string[]>([]);
   // Reconnaît le format du texte (KiCad, EasyEDA, Wokwi, projet communautaire, .dez, programme, circuit en texte), charge le résultat et remplit le rapport.
@@ -106,16 +108,18 @@ export default function App() {
   const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['learn', LEARN_LABEL[lang]], ['projects', PROJECTS_LABEL[lang]], ['boards', t.tab_boards], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['docs', DOCS_LABEL[lang]], ['about', t.tab_about]];
 
   return (<>
+    <div className="top">
     <header>
-      <img src="icon.svg" alt="" /><h1>{t.app}</h1>
+      <Brand name={t.app} onHome={() => { setTab('home'); window.scrollTo({ top: 0 }); }} />
       <select aria-label={t.lang} value={lang} onChange={e => setLang(e.target.value as Lang)} style={{ width: 'auto' }}>{Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       <select aria-label={t.sym} value={sym} onChange={e => setSym(e.target.value)} style={{ width: 'auto' }}><option value="iec">CEI</option><option value="ansi">ANSI</option></select>
       <button aria-label={t.theme} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>◐</button>
       <button aria-pressed={lite} title={t.lite} onClick={() => { store('electronmouvement.lite', lite ? '0' : '1'); setLite(!lite); }}>{lite ? '⚡✓' : '⚡'}</button>
     </header>
     <nav role="tablist">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</nav>
+    </div>
     <main>
-      {tab === 'home' && <Suspense fallback={<p>…</p>}><Home t={t} lite={lite} go={(k, v) => { setTab(k as Tab); if (v) setView(v as View); else if (k === 'view') setView('schematic'); }} /></Suspense>}
+      {tab === 'home' && <Suspense fallback={<p>…</p>}><Home t={t} lang={lang} lite={lite} go={(k, v) => { setTab(k as Tab); if (v) setView(v as View); else if (k === 'view') setView('schematic'); }} openProject={id => { setProjFocus(id); setTab('projects'); }} /></Suspense>}
       {tab === 'learn' && <Suspense fallback={<p>…</p>}><LearnPanel lang={lang} go={(k, project) => { setTab(k); setProjFocus(project); }} /></Suspense>}
       {tab === 'projects' && <Suspense fallback={<p>…</p>}><ProjectsPanel lang={lang} circuit={circuit} focus={projFocus} onOpen={(c, v) => { setReport([]); setError(''); load(c); setView(v); setTab('view'); }} onImport={async (text, name) => { await importText(text, name); setView('schematic'); setTab('view'); }} /></Suspense>}
       {tab === 'boards' && <Suspense fallback={<p>…</p>}><BoardGuide t={t} lang={lang} use={type => { setCircuit(addPart(circuit, type, (BOARDS[type]?.prefix ?? 'U') + (circuit.parts.filter(p => p.type === type).length + 1))); setView('schematic'); setTab('view'); }} /></Suspense>}

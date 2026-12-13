@@ -1,16 +1,15 @@
 // Accueil 3D en CSS pur (aucune bibliothèque) : carte électronique orbitable, composants flottants, courant animé.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { Dict } from '../i18n';
+import type { Dict, Lang } from '../i18n';
+import { LANGS } from '../i18n';
+import { PROJECTS } from '../learn/projects';
+import { LINKS } from '../learn/resources';
+import HomeSections from './HomeSections';
+import './home.css';
 
 // [inclinaison, rotation] : 0° = carte vue de dessus, 72° = vue presque de face.
 const VIEWS = { v34: [54, -30], top: [0, 0], front: [72, 0] } as const;
 const tilt = (v: number) => Math.max(0, Math.min(75, v));
-// Icônes des accès rapides : traits de même épaisseur, grille 24 × 24.
-const ICONS: Record<string, string> = {
-  view: 'M2 12h4l2-5 4 10 3-8 1.5 3H22', bb: 'M3 5h18v14H3zM7 9h.01M12 9h.01M17 9h.01M7 15h.01M12 15h.01M17 15h.01M3 12h18',
-  hw: 'M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5', ai: 'M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z',
-  community: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5a6.5 6.5 0 0 1 3.5 5.5', modules: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7',
-};
 type Face = { cls: string; w: number; h: number; tr: string };
 function Box({ w, h, d, c, x, y, z = 0, children, anim, label }: { w: number; h: number; d: number; c: string; x: number; y: number; z?: number; children?: ReactNode; anim?: string; label?: string }) {
   const F = (cls: string, fw: number, fh: number, tr: string): Face => ({ cls, w: fw, h: fh, tr });
@@ -38,7 +37,7 @@ function Esp32Flat({ label }: { label: string }) {
   </svg>;
 }
 
-export default function Home({ t, lite, go }: { t: Dict; lite: boolean; go: (tab: string, view?: string) => void }) {
+export default function Home({ t, lang, lite, go, openProject }: { t: Dict; lang: Lang; lite: boolean; go: (tab: string, view?: string) => void; openProject: (id: string) => void }) {
   const st = useRef<HTMLDivElement>(null); const sc = useRef<HTMLDivElement>(null); const a = useRef<{ rx: number; ry: number; vx: number; vy: number; drag: boolean; auto: boolean; goal: readonly [number, number] | null }>({ rx: 54, ry: -30, vx: 0, vy: 0, drag: false, auto: true, goal: null });
   const [auto, setAuto] = useState(!lite); const [labels, setLabels] = useState(true); const [view, setView] = useState<keyof typeof VIEWS>('v34');
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -70,18 +69,42 @@ export default function Home({ t, lite, go }: { t: Dict; lite: boolean; go: (tab
   const pm = (e: React.PointerEvent) => { const s = a.current; if (!s.drag) return; const dx = e.clientX - last.current[0], dy = e.clientY - last.current[1]; last.current = [e.clientX, e.clientY]; s.vy = dx * 0.35; s.vx = -dy * 0.35; s.ry += s.vy; s.rx = tilt(s.rx + s.vx); if (still) apply(); };
   const pu = () => { a.current.drag = false; };
   const L = (n: string) => labels ? n : undefined;
-  const chips: [string, string][] = [['view', t.tab_view], ['bb', t.view_breadboard], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules]];
 
-  return <section className={'home' + (lite ? ' still' : '')} aria-label={t.app}>
+  // Apparition au défilement, halo qui suit le pointeur, barre de progression : tout est coupé en mode léger ou si l'utilisateur réduit les animations.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = root.current; if (!el) return; const items = el.querySelectorAll<HTMLElement>('.rv');
+    if (still || !('IntersectionObserver' in window)) { items.forEach(i => i.classList.add('in')); return; }
+    const o = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); o.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    items.forEach(i => o.observe(i)); return () => o.disconnect();
+  }, [still]);
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (still) return; let raf = 0;
+    const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const d = document.documentElement; bar.current?.style.setProperty('--sp', String(d.scrollTop / Math.max(1, d.scrollHeight - d.clientHeight))); }); };
+    on(); addEventListener('scroll', on, { passive: true }); return () => { removeEventListener('scroll', on); cancelAnimationFrame(raf); };
+  }, [still]);
+  const spot = (e: React.PointerEvent) => { if (still || e.pointerType !== 'mouse') return; const el = (e.target as Element).closest<HTMLElement>('.spot'); if (!el) return; const r = el.getBoundingClientRect(); el.style.setProperty('--mx', e.clientX - r.left + 'px'); el.style.setProperty('--my', e.clientY - r.top + 'px'); };
+  // Titre : les deux derniers mots portent le dégradé.
+  const words = t.tagline.split(' '), cut = Math.max(1, words.length - 2);
+
+  return <div ref={root} className={'home' + (lite ? ' still' : '')} onPointerMove={spot}>
+    <div className="sprog" ref={bar} aria-hidden="true" />
+    <section className="hero" aria-label={t.app}>
+    <div className="aurora" aria-hidden="true"><i /><i /></div>
     <div className="hintro">
-      <h2>{t.app}</h2>
-      <p className="lead">{t.tagline}</p>
+      <p className="badge">{t.home_eyebrow}</p>
+      <h1>{words.slice(0, cut).join(' ')} <span className="grad">{words.slice(cut).join(' ')}</span></h1>
       <p className="sub">{t.home_sub}</p>
       <div className="hcta">
         <button className="p" onClick={() => go('view')}>{t.home_open}</button>
         <button onClick={() => go('view', 'breadboard')}>{t.view_breadboard}</button>
       </div>
-      <p className="hnote">{t.home_eyebrow}</p>
+      <dl className="stats">
+        <div><dt>{PROJECTS.length}</dt><dd>{lang === 'fr' ? 'projets guidés' : 'guided projects'}</dd></div>
+        <div><dt>{LINKS.length}</dt><dd>{lang === 'fr' ? 'ressources choisies' : 'curated resources'}</dd></div>
+        <div><dt>{Object.keys(LANGS).length}</dt><dd>{lang === 'fr' ? 'langues' : 'languages'}</dd></div>
+      </dl>
     </div>
     <div className="hbench">
       {lite ? <div className="hflat"><Esp32Flat label={t.home_alt} /></div> : <>
@@ -111,6 +134,7 @@ export default function Home({ t, lite, go }: { t: Dict; lite: boolean; go: (tab
         <button aria-pressed={labels} onClick={() => setLabels(!labels)}>{t.home_labels}</button>
       </div></>}
     </div>
-    <div className="hchips">{chips.map(([k, l]) => <button key={k} onClick={() => k === 'bb' ? go('view', 'breadboard') : go(k)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[k]} /></svg><span>{l}</span></button>)}</div>
-  </section>;
+    </section>
+    <HomeSections lang={lang} still={still} go={go} openProject={openProject} />
+  </div>;
 }
