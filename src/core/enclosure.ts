@@ -15,7 +15,12 @@ export interface EncParams {
   standoff: number;            // hauteur des plots sous la carte ; 0 = automatique
   screw: 'M2.5' | 'M3'; vent: 'none' | 'lid' | 'sides'; material: 'PLA' | 'PETG' | 'ABS' | 'ASA' | 'resin';
   cutouts: Cutout[]; nextId: number; made: boolean; // made : ouvertures déjà générées automatiquement une première fois
+  look?: Look;                 // aspect et position des pièces (sans effet sur la géométrie ni sur les exports STL)
 }
+// Apparence : couleur (hex, RVB libre), finition, visibilité et décalage (mm) de chaque pièce ; dessins (PNG) posés sur les faces du boîtier.
+export type Finish = 'matte' | 'gloss' | 'metal' | 'glass';
+export interface PartLook { color?: string; finish?: Finish; hidden?: boolean; off?: [number, number, number] }
+export interface Look { tray?: PartLook; lid?: PartLook; board?: PartLook; hiddenParts?: number[]; art?: Partial<Record<Face, string>> }
 export const SCREWS = { 'M2.5': { pilot: 2.1, clear: 2.9, head: 5, len: 0 }, M3: { pilot: 2.5, clear: 3.4, head: 6, len: 0 } } as const;
 export const DENSITY: Record<EncParams['material'], number> = { PLA: 1.24, PETG: 1.27, ABS: 1.04, ASA: 1.07, resin: 1.15 };
 export const defaults = (): EncParams => ({ wall: 2.4, floor: 2, lid: 2.4, gapX: 1, gapY: 1, radius: 3, headroom: 2, standoff: 0, screw: 'M3', vent: 'none', material: 'PLA', cutouts: [], nextId: 1, made: false });

@@ -12,6 +12,7 @@ import { DOCS_LABEL } from './ui/docsLabels';
 import { LEARN_LABEL, PROJECTS_LABEL } from './learn/labels';
 import { MissionCtx, TITLES, missionTitle, RELAY_NAME } from './ui/missionContext';
 import { tr } from './core/errLang';
+import { canFullscreen, detach, popParam, toggleFullscreen } from './ui/popout';
 
 const Editor = lazy(() => import('./ui/Editor'));
 const Home = lazy(() => import('./ui/Home'));
@@ -37,7 +38,8 @@ export default function App() {
   const [theme, setTheme] = useState(store('electronmouvement.theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
   const [lite, setLite] = useState(() => { const c = store('electronmouvement.lite'); return c === null ? weakDevice() : c === '1'; });
   const [sym, setSym] = useState(store('electronmouvement.sym') ?? 'iec');
-  const [tab, setTab] = useState<Tab>('home');
+  const pop = useState(popParam)[0]; // fenêtre détachée : une seule vue, en pleine page
+  const [tab, setTab] = useState<Tab>(pop ? 'view' : 'home');
   // le montage en cours est gardé sur l'appareil
   const [circuit, setRaw] = useState<Circuit>(() => { try { return parseDez(store('electronmouvement.circuit')!); } catch { return sample; } });
   // synchro des vues : suspendue pendant les missions qui enseignent justement le placement à la main
@@ -51,12 +53,14 @@ export default function App() {
   const [loaded, setLoaded] = useState(0);
   const [won, setWon] = useState(() => (store('electronmouvement.won') ?? '').split(',').filter(Boolean));
   useEffect(() => { store('electronmouvement.circuit', serialize(circuit)); }, [circuit]);
+  // une autre fenêtre (vue détachée) a modifié le montage : on le recharge (le contenu identique ne relance rien)
+  useEffect(() => { const on = (e: StorageEvent) => { if (e.key !== 'electronmouvement.circuit' || !e.newValue) return; try { const c = parseDez(e.newValue); setRaw(cur => serialize(cur) === e.newValue ? cur : c); } catch { /* */ } }; addEventListener('storage', on); return () => removeEventListener('storage', on); }, []);
   useEffect(() => { store('electronmouvement.prev', prev ? serialize(prev) : ''); }, [prev]);
   useEffect(() => { store('electronmouvement.mission', mission); }, [mission]);
   useEffect(() => { store('electronmouvement.won', won.join(',')); }, [won]);
   // d'une mission à l'autre, le « montage précédent » reste celui de l'utilisateur
   const load = (c: Circuit, next = '') => { if (!(mission && next)) setPrev(circuit); setRaw(syncFor(next) ? sync(c, 'schematic') : c); setMission(next); setLoaded(n => n + 1); };
-  const [view, setView] = useState<View | 'enclosure'>('schematic');
+  const [view, setView] = useState<View | 'enclosure'>(pop ?? 'schematic');
   const [error, setError] = useState('');
   const [projFocus, setProjFocus] = useState<string>();
 
@@ -107,6 +111,17 @@ export default function App() {
   const state = mission ? { id: mission, lang, setView, quit: () => setMission(''), start: startMission, win: (id: string) => setWon(w => w.includes(id) ? w : [...w, id]) } : null;
   const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['learn', LEARN_LABEL[lang]], ['projects', PROJECTS_LABEL[lang]], ['boards', t.tab_boards], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['docs', DOCS_LABEL[lang]], ['about', t.tab_about]];
 
+  const viewEl = view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor key={loaded} t={t} circuit={circuit} setCircuit={c => setCircuit(c, 'schematic')} iec={sym === 'iec'} /></Suspense> : view === 'breadboard' ? <Suspense fallback={<p>…</p>}><Breadboard key={loaded} t={t} lang={lang} circuit={circuit} setCircuit={c => setCircuit(c, 'breadboard')} /></Suspense> : view === 'pcb' ? <Suspense fallback={<p>…</p>}><Pcb key={loaded} t={t} lang={lang} auto={syncNow} circuit={circuit} setCircuit={c => setCircuit(c, 'pcb')} /></Suspense> : view === 'enclosure' ? <Suspense fallback={<p>…</p>}><Enclosure key={loaded} t={t} lang={lang} circuit={circuit} setCircuit={c => setCircuit(c, 'pcb')} /></Suspense> : null;
+  const fs = canFullscreen();
+  if (pop) return (<div className="popshell">
+    <div className="popbar"><strong>{pop === 'enclosure' ? xt(lang).enc : ({ breadboard: t.view_breadboard, schematic: t.view_schematic, pcb: t.view_pcb })[pop]}</strong><span className="meta">{circuit.title} · {circuit.parts.length} {t.parts}</span><span className="gap" />
+      <button aria-label={t.theme} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>◐</button>
+      {fs && <button onClick={toggleFullscreen} title={xt(lang).fullscreen}>⛶ {xt(lang).fullscreen}</button>}
+      <button onClick={() => window.close()} title={xt(lang).pop_close}>✕ {xt(lang).pop_close}</button></div>
+    {error && <p className="err" role="alert">{tr(error)}</p>}
+    <MissionCtx.Provider value={null}>{viewEl}</MissionCtx.Provider>
+  </div>);
+
   return (<>
     <div className="top">
     <header>
@@ -126,6 +141,8 @@ export default function App() {
       {tab === 'view' && <>
         <div className="appbar">
           <div className="views" role="group" aria-label={t.view}>{([['breadboard', t.view_breadboard], ['schematic', t.view_schematic], ['pcb', t.view_pcb], ['enclosure', xt(lang).enc]] as const).map(([v, l]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>)}</div>
+          <button title={xt(lang).detach_hint} onClick={() => { if (!detach(view)) setError(xt(lang).pop_blocked); }}>⧉ {xt(lang).detach}</button>
+          {fs && <button title={xt(lang).fullscreen} aria-label={xt(lang).fullscreen} onClick={toggleFullscreen}>⛶</button>}
           <select aria-label={t.examples} value="" onChange={e => example(e.target.value)}><option value="">{t.examples}…</option><option value="led">LED</option><option value="555">NE555</option><option value="relay">{RELAY_NAME[lang] ?? 'Relais'}</option><option value="esp32">ESP32</option><option value="new">+ {t.new_circuit}</option></select>
           <select aria-label={t.missions} value="" onChange={e => startMission(e.target.value)}><option value="">{t.missions}{won.length ? ` (${won.length}/${Object.keys(TITLES).length})` : ''}…</option>{Object.entries(TITLES).map(([k, v], i) => <option key={k} value={k}>{won.includes(k) ? '✓' : `${i + 1}.`} {missionTitle(k as keyof typeof TITLES, lang)}</option>)}</select>
           <label className="file"><input type="file" accept=".dez,.json,.kicad_sch" hidden onChange={e => { openFile(e.target.files?.[0]); e.target.value = ''; }} /><span role="button" tabIndex={0}>{t.open}</span></label>
@@ -137,7 +154,7 @@ export default function App() {
         {error && <p className="err" role="alert">{tr(error)}</p>}
         {report.length > 0 && <div className="card" role="status">{report.map((w, i) => <p key={i} className={i ? "warn" : ""} style={{ margin: "2px 0" }}>{i ? "⚠ " : "✓ "}{tr(w)}</p>)}</div>}
         <MissionCtx.Provider value={state}>
-        {view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor key={loaded} t={t} circuit={circuit} setCircuit={c => setCircuit(c, 'schematic')} iec={sym === 'iec'} /></Suspense> : view === 'breadboard' ? <Suspense fallback={<p>…</p>}><Breadboard key={loaded} t={t} circuit={circuit} setCircuit={c => setCircuit(c, 'breadboard')} /></Suspense> : view === 'pcb' ? <Suspense fallback={<p>…</p>}><Pcb key={loaded} t={t} lang={lang} auto={syncNow} circuit={circuit} setCircuit={c => setCircuit(c, 'pcb')} /></Suspense> : view === 'enclosure' ? <Suspense fallback={<p>…</p>}><Enclosure key={loaded} t={t} lang={lang} circuit={circuit} setCircuit={c => setCircuit(c, 'pcb')} /></Suspense> : null}
+        {viewEl}
         </MissionCtx.Provider>
       </>}
       <Suspense fallback={<p>…</p>}>

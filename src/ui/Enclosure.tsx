@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Circuit } from '../core/circuit';
-import { FACES, SCREWS, DENSITY, autoCutouts, cutPrims, datasheet, dimsOf, dxf, encOf, modelOf, planSvg, scad, type Cutout, type EncParams, type Face } from '../core/enclosure';
+import { FACES, SCREWS, DENSITY, autoCutouts, cutPrims, datasheet, dimsOf, dxf, encOf, modelOf, planSvg, scad, type Cutout, type Dims, type EncParams, type Face, type Finish, type Look, type PartLook } from '../core/enclosure';
 import { matName } from '../core/encText';
 import { pcbKey } from '../core/pcb';
 import { zip } from '../export/gerber';
@@ -14,24 +14,47 @@ import { buildBoard, type BoardScene } from './pcb3d/build';
 import { Stage, type ViewName } from './pcb3d/stage';
 import { outline, solid, toMesh } from './enclosure/geo';
 import { xt } from './xt';
+import ColorPicker from './ColorPicker';
 
-type Tool = 'select' | 'orbit' | 'pan' | 'zoom' | 'pull' | 'measure' | 'cut';
+type Tool = 'select' | 'orbit' | 'pan' | 'zoom' | 'pull' | 'measure' | 'cut' | 'draw';
+type PartKey = 'tray' | 'lid' | 'board';
+type BrushMode = 'pen' | 'eraser' | 'line' | 'rect' | 'ellipse' | 'text';
+interface Brush { mode: BrushMode; size: number; color: string; text: string }
 type Sel = { k: 'tray' | 'lid' | 'board' } | { k: 'part'; id: number } | { k: 'cut'; id: number } | null;
-const TOOLS: [Tool, string, string][] = [['select', '↖', 'S'], ['orbit', '⟲', 'O'], ['pan', '✥', 'H'], ['zoom', '⌕', 'Z'], ['pull', '⇕', 'P'], ['measure', '📏', 'T'], ['cut', '◎', 'A']];
-const COLORS = ['#e9edf2', '#9aa3b2', '#2b2f38', '#ff8a4c', '#3b82f6', '#22c55e'];
+const TOOLS: [Tool, string, string][] = [['select', '↖', 'S'], ['orbit', '⟲', 'O'], ['pan', '✥', 'H'], ['zoom', '⌕', 'Z'], ['pull', '⇕', 'P'], ['measure', '📏', 'T'], ['cut', '◎', 'A'], ['draw', '✎', 'D']];
+const DEF_COLOR = '#e9edf2';
+const FINISH: Record<Finish, { roughness: number; metalness: number; clearcoat: number; opacity: number }> = { matte: { roughness: 0.9, metalness: 0, clearcoat: 0, opacity: 1 }, gloss: { roughness: 0.14, metalness: 0, clearcoat: 1, opacity: 1 }, metal: { roughness: 0.32, metalness: 0.95, clearcoat: 0, opacity: 1 }, glass: { roughness: 0.05, metalness: 0, clearcoat: 1, opacity: 0.42 } };
+const FACE_VIEW: Record<Face, ViewName> = { top: 'top', bottom: 'bottom', front: 'front', back: 'back', left: 'left', right: 'right' };
+// Taille d'une face du boîtier (mm) : dessus et dessous, faces avant et arrière, côtés.
+const faceMm = (f: Face, d: Dims): [number, number] => f === 'top' || f === 'bottom' ? [d.outerW, d.outerH] : f === 'front' || f === 'back' ? [d.outerW, d.trayH] : [d.outerH, d.trayH];
+interface Decal { mesh: THREE.Mesh; cv: HTMLCanvasElement; ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; hist: ImageData[]; saved: string; k: number }
+// Dessin sur un décalque : segment de crayon ou de gomme, forme tracée entre deux points, texte posé en un point (tailles en mm × k pixels/mm).
+function stroke(d: Decal, b: Brush, a: [number, number], c: [number, number]) {
+  const g = d.ctx; g.save(); g.globalCompositeOperation = b.mode === 'eraser' ? 'destination-out' : 'source-over'; g.strokeStyle = g.fillStyle = b.color; g.lineWidth = b.size * d.k; g.lineCap = g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(c[0] + 0.01, c[1]); g.stroke(); g.restore();
+}
+function shape(d: Decal, b: Brush, snap: ImageData, a: [number, number], c: [number, number]) {
+  const g = d.ctx; g.putImageData(snap, 0, 0); g.save(); g.strokeStyle = b.color; g.lineWidth = b.size * d.k; g.lineCap = g.lineJoin = 'round'; g.beginPath();
+  if (b.mode === 'line') { g.moveTo(a[0], a[1]); g.lineTo(c[0], c[1]); } else if (b.mode === 'rect') g.rect(a[0], a[1], c[0] - a[0], c[1] - a[1]); else g.ellipse((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, Math.abs(c[0] - a[0]) / 2 || 0.5, Math.abs(c[1] - a[1]) / 2 || 0.5, 0, 0, Math.PI * 2);
+  g.stroke(); g.restore();
+}
+function stampText(d: Decal, b: Brush, p: [number, number]) { const g = d.ctx; g.save(); g.fillStyle = b.color; g.font = `700 ${Math.max(6, b.size * d.k * 3)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.text || 'Abc', p[0], p[1]); g.restore(); }
 const save = (name: string, data: BlobPart, type: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+const dataUrlBlob = (u: string) => { const bin = atob(u.split(',')[1] ?? ''); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
 const r1 = (n: number) => Math.round(n * 2) / 2;
 const toCad = (v: THREE.Vector3) => ({ x: v.x, y: -v.z, z: v.y });
 
 export default function Enclosure({ t, lang, circuit, setCircuit }: { t: Dict; lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void }) {
-  void t; const x = xt(lang); const P = encOf(circuit); const D = useMemo(() => dimsOf(circuit, P), [circuit]);
+  const x = xt(lang); const P = encOf(circuit); const D = useMemo(() => dimsOf(circuit, P), [circuit]);
   const host = useRef<HTMLDivElement>(null); const st = useRef<Stage | null>(null); const lab = useRef<HTMLDivElement>(null);
   const enc = useRef(new THREE.Group()); const trayM = useRef<THREE.Mesh | undefined>(undefined); const lidM = useRef<THREE.Mesh | undefined>(undefined); const cutsG = useRef(new THREE.Group()); const board = useRef<BoardScene | null>(null); const boardHolder = useRef(new THREE.Group());
   const meas = useRef<THREE.Line | null>(null); const selBox = useRef<THREE.Box3Helper | null>(null); const first = useRef(true);
   const [tool, setTool] = useState<Tool>('select'); const [sel, setSel] = useState<Sel>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  const [xray, setXray] = useState(false); const [showBoard, setShowBoard] = useState(true); const [showCuts, setShowCuts] = useState(true); const [explode, setExplode] = useState(0); const [section, setSection] = useState(1);
-  const [color, setColor] = useState(COLORS[0]); const [vol, setVol] = useState<{ tray: number; lid: number } | null>(null); const [note, setNote] = useState(''); const [pts, setPts] = useState<THREE.Vector3[]>([]);
-  const meshes = useRef<{ tray: Mesh; lid: Mesh } | null>(null); const live = useRef({ P, D, circuit, tool, setCircuit }); live.current = { P, D, circuit, tool, setCircuit };
+  const [xray, setXray] = useState(false); const [showCuts, setShowCuts] = useState(true); const [explode, setExplode] = useState(0); const [section, setSection] = useState(1);
+  const [solo, setSolo] = useState<PartKey | null>(null); const [brush, setBrush] = useState<Brush>({ mode: 'pen', size: 1.5, color: '#e5484d', text: '' }); const [artFace, setArtFace] = useState<Face>('top'); const [vol, setVol] = useState<{ tray: number; lid: number } | null>(null); const [note, setNote] = useState(''); const [pts, setPts] = useState<THREE.Vector3[]>([]);
+  const meshes = useRef<{ tray: Mesh; lid: Mesh } | null>(null); const decals = useRef<Partial<Record<Face, Decal>>>({}); const live = useRef({ P, D, circuit, tool, setCircuit, brush, xray, explode, section, solo }); live.current = { P, D, circuit, tool, setCircuit, brush, xray, explode, section, solo };
+  const L: Look = P.look ?? {}; const pl = (k: PartKey): PartLook => L[k] ?? {};
+  const setLook = (q: Partial<Look>) => patch({ look: { ...(P.look ?? {}), ...q } }); const setPL = (k: PartKey, q: Partial<PartLook>) => setLook({ [k]: { ...(P.look?.[k] ?? {}), ...q } });
 
   // ─ paramètres : tout est enregistré dans le circuit (fichier .dez) ─
   const patch = (q: Partial<EncParams>) => setCircuit({ ...circuit, enclosure: { ...P, ...q } });
@@ -42,11 +65,40 @@ export default function Enclosure({ t, lang, circuit, setCircuit }: { t: Dict; l
   // première ouverture de l'atelier : trous de fixation sur la carte, ouvertures déduites des composants
   useEffect(() => { const b = circuit.board as { holes?: boolean } | undefined; if (!P.made && circuit.parts.some(p => p.views.pcb)) { const c1 = b?.holes ? circuit : { ...circuit, board: { ...(circuit.board as object ?? { w: 2400, h: 1400 }), holes: true } as never }; const d = dimsOf(c1, P); const cuts = autoCutouts(c1, P, d); setCircuit({ ...c1, enclosure: { ...P, cutouts: cuts, nextId: P.nextId + cuts.length + 1, made: true } }); } }, []);
 
+  // ─ dessins sur le boîtier : un décalque (canevas) par face, enregistré dans le fichier du montage ─
+  const commitArt = (f: Face, blank = false) => { const d = decals.current[f]; if (!d) return; const url = blank ? '' : d.cv.toDataURL('image/png'); d.saved = url; const { P: PP, circuit: cc, setCircuit: sc } = live.current; const art = { ...(PP.look?.art ?? {}) }; if (url) art[f] = url; else delete art[f]; sc({ ...cc, enclosure: { ...PP, look: { ...(PP.look ?? {}), art } } }); };
+  const syncDecals = () => {
+    const s = st.current; if (!s) return; const { D: DD, P: PP } = live.current;
+    for (const f of FACES) {
+      const [w, h] = faceMm(f, DD); let d = decals.current[f]; const parent = f === 'top' ? lidM.current : trayM.current; if (!parent) continue;
+      if (!d) { const k = Math.min(8, 1100 / Math.max(w, h)); const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k); const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false })); mesh.userData.decal = f; mesh.renderOrder = 3;
+        d = { mesh, cv, ctx: cv.getContext('2d')!, tex, hist: [], saved: '', k }; decals.current[f] = d; }
+      if (d.mesh.parent !== parent) parent.add(d.mesh);
+      const m = d.mesh; m.rotation.set(0, 0, 0); m.quaternion.identity(); m.scale.set(w, h, 1); const e = 0.04, ox = DD.outerW / 2, oy = DD.outerH / 2;
+      if (f === 'top') m.position.set(0, 0, DD.totalH + e);
+      else if (f === 'bottom') { m.position.set(0, 0, -e); m.rotateX(Math.PI); }
+      else if (f === 'front') { m.position.set(0, -oy - e, DD.trayH / 2); m.rotateX(Math.PI / 2); }
+      else if (f === 'back') { m.position.set(0, oy + e, DD.trayH / 2); m.rotateZ(Math.PI); m.rotateX(Math.PI / 2); }
+      else if (f === 'right') { m.position.set(ox + e, 0, DD.trayH / 2); m.rotateZ(Math.PI / 2); m.rotateX(Math.PI / 2); }
+      else { m.position.set(-ox - e, 0, DD.trayH / 2); m.rotateZ(-Math.PI / 2); m.rotateX(Math.PI / 2); }
+      m.updateMatrixWorld(true);
+      const url = PP.look?.art?.[f] ?? ''; if (url !== d.saved) loadArt(f, url);
+    }
+  };
+  const loadArt = (f: Face, url: string) => { const d = decals.current[f]; if (!d) return; d.saved = url; d.ctx.clearRect(0, 0, d.cv.width, d.cv.height); d.tex.needsUpdate = true;
+    if (url) { const img = new Image(); img.onload = () => { if (d.saved !== url) return; d.ctx.clearRect(0, 0, d.cv.width, d.cv.height); d.ctx.drawImage(img, 0, 0, d.cv.width, d.cv.height); d.tex.needsUpdate = true; st.current?.render(); }; img.src = url; } else st.current?.render(); };
+  const artUndo = () => { const d = decals.current[artFace]; const h = d?.hist.pop(); if (d && h) { d.ctx.putImageData(h, 0, 0); d.tex.needsUpdate = true; commitArt(artFace); st.current?.render(); } };
+  const artFill = () => { const d = decals.current[artFace]; if (!d) return; d.hist.push(d.ctx.getImageData(0, 0, d.cv.width, d.cv.height)); d.ctx.save(); d.ctx.globalCompositeOperation = 'source-over'; d.ctx.fillStyle = brush.color; d.ctx.fillRect(0, 0, d.cv.width, d.cv.height); d.ctx.restore(); d.tex.needsUpdate = true; commitArt(artFace); st.current?.render(); };
+  const artClear = () => { const d = decals.current[artFace]; if (!d) return; d.hist.push(d.ctx.getImageData(0, 0, d.cv.width, d.cv.height)); d.ctx.clearRect(0, 0, d.cv.width, d.cv.height); d.tex.needsUpdate = true; commitArt(artFace, true); st.current?.render(); };
+  const artImage = (f?: File) => { const d = decals.current[artFace]; if (!f || !d) return; const img = new Image(); const u = URL.createObjectURL(f); img.onload = () => { d.hist.push(d.ctx.getImageData(0, 0, d.cv.width, d.cv.height)); const sc = Math.min(d.cv.width * 0.8 / img.width, d.cv.height * 0.8 / img.height); const w = img.width * sc, h = img.height * sc; d.ctx.drawImage(img, (d.cv.width - w) / 2, (d.cv.height - h) / 2, w, h); d.tex.needsUpdate = true; URL.revokeObjectURL(u); commitArt(artFace); st.current?.render(); }; img.src = u; };
+  const artAll = () => { for (const f of FACES) { const url = decals.current[f]?.cv.toDataURL('image/png'); if (url && P.look?.art?.[f]) save(`${base}-${f}.png`, dataUrlBlob(url), 'image/png'); } };
+
   // ─ scène ─
   useEffect(() => {
     let s: Stage; try { s = new Stage(host.current!, document.body.classList.contains('lite')); } catch (e) { setErr(String((e as Error).message || e)); return; }
     st.current = s; s.renderer.localClippingEnabled = true; enc.current.rotation.x = -Math.PI / 2; s.root.add(enc.current, boardHolder.current); enc.current.add(cutsG.current);
-    const el = host.current!; type Drag = { n: THREE.Vector3; p0: THREE.Vector3; key: 'headroom' | 'floor' | 'gapX' | 'gapY'; v0: number; plane: THREE.Plane }; let drag: Drag | null = null; let down: [number, number] | null = null; const ptrs = new Set<number>(); let pend: { d: Drag; id: number; x: number; y: number } | null = null;
+    const el = host.current!; type Drag = { n: THREE.Vector3; p0: THREE.Vector3; key: 'headroom' | 'floor' | 'gapX' | 'gapY'; v0: number; plane: THREE.Plane }; let drag: Drag | null = null; let down: [number, number] | null = null; const ptrs = new Set<number>(); type Paint = { f: Face; last: [number, number]; start: [number, number]; snap: ImageData | null }; let paint: Paint | null = null; let pend: { d: Drag; id: number; x: number; y: number } | null = null;
     const objs = () => [trayM.current, lidM.current, board.current?.parts].filter(Boolean) as THREE.Object3D[];
     // visée de la face à tirer (au contact : la caméra n'a pas encore bougé)
     const prep = (e: PointerEvent): Drag | null => {
@@ -60,20 +112,29 @@ export default function Enclosure({ t, lang, circuit, setCircuit }: { t: Dict; l
     const cancel = () => { if (!drag) return; live.current.setCircuit({ ...live.current.circuit, enclosure: { ...live.current.P, [drag.key]: drag.v0 } }); drag = null; setNote(''); s.controls.enabled = true; };
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return; ptrs.add(e.pointerId);
-      if (ptrs.size > 1) { cancel(); pend = null; down = null; return; }
+      if (ptrs.size > 1) { cancel(); pend = null; down = null; if (paint) { const d = decals.current[paint.f]!; const h = d.hist.pop(); if (h) { d.ctx.putImageData(h, 0, 0); d.tex.needsUpdate = true; } paint = null; } return; }
       down = [e.clientX, e.clientY];
+      if (live.current.tool === 'draw') { // dessin : le contact sur un décalque pose le premier point, le fond reste libre pour tourner la vue
+        const h = s.pick(e, Object.values(decals.current).map(q => q!.mesh)); if (h?.uv) { const f = h.object.userData.decal as Face; const d = decals.current[f]!; const p: [number, number] = [h.uv.x * d.cv.width, (1 - h.uv.y) * d.cv.height]; const b = live.current.brush;
+          d.hist.push(d.ctx.getImageData(0, 0, d.cv.width, d.cv.height)); if (d.hist.length > 8) d.hist.shift(); setArtFace(f); paint = { f, last: p, start: p, snap: b.mode === 'line' || b.mode === 'rect' || b.mode === 'ellipse' ? d.ctx.getImageData(0, 0, d.cv.width, d.cv.height) : null };
+          if (b.mode === 'text') stampText(d, b, p); else if (b.mode === 'pen' || b.mode === 'eraser') stroke(d, b, p, p); d.tex.needsUpdate = true; s.render(); s.controls.enabled = false; el.setPointerCapture(e.pointerId); return; } }
       const d = prep(e); if (e.pointerType === 'touch') pend = d ? { d, id: e.pointerId, x: e.clientX, y: e.clientY } : null; else if (d) start(d, e.pointerId);
     };
     // en capture : coupe l'orbite avant qu'OrbitControls voie le mouvement qui franchit le seuil
     const early = (e: PointerEvent) => { if (pend && ptrs.size === 1 && e.pointerId === pend.id && Math.hypot(e.clientX - pend.x, e.clientY - pend.y) > 6) { const p = pend; pend = null; start(p.d, p.id); } };
     const onMove = (e: PointerEvent) => {
+      if (paint) { const d = decals.current[paint.f]!; const r0 = s.renderer.domElement.getBoundingClientRect(); const rc0 = new THREE.Raycaster(); rc0.setFromCamera(new THREE.Vector2(((e.clientX - r0.left) / r0.width) * 2 - 1, -((e.clientY - r0.top) / r0.height) * 2 + 1), s.camera);
+        const h = rc0.intersectObject(d.mesh)[0]; if (h?.uv) { const p: [number, number] = [h.uv.x * d.cv.width, (1 - h.uv.y) * d.cv.height]; const b = live.current.brush;
+          if (paint.snap) shape(d, b, paint.snap, paint.start, p); else if (b.mode === 'pen' || b.mode === 'eraser') { stroke(d, b, paint.last, p); paint.last = p; } d.tex.needsUpdate = true; s.render(); } return; }
       if (!drag) return; const r = s.renderer.domElement.getBoundingClientRect(); const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), s.camera);
       const q = new THREE.Vector3(); if (!rc.ray.intersectPlane(drag.plane, q)) return; const dist = r1(q.sub(drag.p0).dot(drag.n)); const lim = { headroom: [0, 40], floor: [1, 12], gapX: [0.2, 30], gapY: [0.2, 30] }[drag.key];
       const v = Math.min(lim[1], Math.max(lim[0], r1(drag.v0 + dist))); if (v !== live.current.P[drag.key]) live.current.setCircuit({ ...live.current.circuit, enclosure: { ...live.current.P, [drag.key]: v } });
       setNote(`${x['p_' + drag.key.toLowerCase()]} : \u2066${v.toFixed(1)} mm (${dist >= 0 ? '+' : ''}${dist.toFixed(1)})\u2069`);
     };
     const onUp = (e: PointerEvent) => {
-      ptrs.delete(e.pointerId); pend = null; s.controls.enabled = true; if (drag) { drag = null; setNote(''); return; }
+      ptrs.delete(e.pointerId); pend = null; s.controls.enabled = true;
+      if (paint) { const f = paint.f; paint = null; down = null; commitArt(f); return; }
+      if (drag) { drag = null; setNote(''); return; }
       if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return; const tl = live.current.tool;
       const hit = s.pick(e, objs()); if (tl === 'select') { if (!hit) return setSel(null); let o: THREE.Object3D | null = hit.object; while (o && o.userData.partId === undefined && o !== trayM.current && o !== lidM.current) o = o.parent;
         setSel(!o ? null : o === trayM.current ? { k: 'tray' } : o === lidM.current ? { k: 'lid' } : { k: 'part', id: o.userData.partId }); }
@@ -87,7 +148,7 @@ export default function Enclosure({ t, lang, circuit, setCircuit }: { t: Dict; l
         if (k) { const id = PP.nextId; live.current.setCircuit({ ...live.current.circuit, enclosure: { ...PP, cutouts: [...PP.cutouts, { ...k, id }], nextId: id + 1 } }); setSel({ k: 'cut', id }); }
       }
     };
-    const keys = (e: KeyboardEvent) => { if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'SELECT') return; const m = TOOLS.find(q => q[2] === e.key.toUpperCase()); if (m) setTool(m[0]); else if (e.key === 'Escape') { setTool('select'); setSel(null); setPts([]); } };
+    const keys = (e: KeyboardEvent) => { if (e.ctrlKey || e.metaKey) return; if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'SELECT') return; const m = TOOLS.find(q => q[2] === e.key.toUpperCase()); if (m) setTool(m[0]); else if (e.key === 'Escape') { setTool('select'); setSel(null); setPts([]); } };
     el.addEventListener('pointerdown', onDown, true); el.addEventListener('pointermove', early, true); window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp); window.addEventListener('keydown', keys);
     return () => { el.removeEventListener('pointerdown', onDown, true); el.removeEventListener('pointermove', early, true); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); window.removeEventListener('keydown', keys); s.dispose(); st.current = null; first.current = true; board.current = null; trayM.current = undefined; lidM.current = undefined; };
   }, []);
@@ -95,18 +156,18 @@ export default function Enclosure({ t, lang, circuit, setCircuit }: { t: Dict; l
   useEffect(() => { const s = st.current; if (!s) return; const c = s.controls; const R = THREE.MOUSE.ROTATE, Pn = THREE.MOUSE.PAN, Z = THREE.MOUSE.DOLLY; c.mouseButtons = { LEFT: tool === 'pan' ? Pn : tool === 'zoom' ? Z : R, MIDDLE: Z, RIGHT: Pn }; s.renderer.domElement.style.cursor = tool === 'select' || tool === 'orbit' ? '' : tool === 'pan' ? 'move' : 'crosshair'; }, [tool]);
 
   // ─ géométrie du boîtier (union/soustraction réelles) ─
-  const sig = JSON.stringify(P) + '|' + D.outerW.toFixed(2) + D.outerH.toFixed(2) + D.trayH.toFixed(2) + D.holes.length;
+  const sig = JSON.stringify({ ...P, look: undefined }) + '|' + D.outerW.toFixed(2) + D.outerH.toFixed(2) + D.trayH.toFixed(2) + D.holes.length;
   useEffect(() => {
     const s = st.current; if (!s) return; setBusy(true); let live_ = true;
     const h = setTimeout(() => {
       try {
         const m = modelOf(circuit, P); const g1 = solid(m.tray), g2 = solid(m.lid); if (!live_) return;
-        const mk = (g: THREE.BufferGeometry, old?: THREE.Mesh) => { if (old) { old.geometry.dispose(); old.geometry = g; return old; } const o = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color, roughness: 0.55, metalness: 0, clearcoat: 0.2, side: THREE.DoubleSide })); o.castShadow = true; o.receiveShadow = true; enc.current.add(o); return o; };
+        const mk = (g: THREE.BufferGeometry, old?: THREE.Mesh) => { if (old) { old.geometry.dispose(); old.geometry = g; return old; } const o = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: DEF_COLOR, roughness: 0.55, metalness: 0, clearcoat: 0.2, side: THREE.DoubleSide })); o.castShadow = true; o.receiveShadow = true; enc.current.add(o); return o; };
         trayM.current = mk(g1, trayM.current); lidM.current = mk(g2, lidM.current); meshes.current = { tray: toMesh('base', g1), lid: toMesh('couvercle', g2) };
         setVol({ tray: volume(meshes.current.tray) / 1000, lid: volume(meshes.current.lid) / 1000 });
         cutsG.current.clear(); for (const k of P.cutouts) for (const q of cutPrims(k, D, P)) { const l = new THREE.LineSegments(outline(q), new THREE.LineBasicMaterial({ color: sel?.k === 'cut' && sel.id === k.id ? '#ffe14a' : k.on ? '#ff7a1a' : '#888', depthTest: false, transparent: true, opacity: 0.95 })); l.renderOrder = 5; l.userData.cut = k.id; cutsG.current.add(l); }
         s.frame(new THREE.Box3(new THREE.Vector3(-D.outerW / 2, 0, -D.outerH / 2), new THREE.Vector3(D.outerW / 2, D.totalH, D.outerH / 2)), -0.5); if (first.current) { s.view('iso'); first.current = false; }
-        apply(); setBusy(false); setErr('');
+        syncDecals(); apply(); setBusy(false); setErr('');
       } catch (e) { setErr(String((e as Error).message || e)); setBusy(false); }
     }, 220);
     return () => { live_ = false; clearTimeout(h); };
@@ -120,22 +181,31 @@ export default function Enclosure({ t, lang, circuit, setCircuit }: { t: Dict; l
     const s = st.current; if (!s) return; const h = setTimeout(() => { if (board.current) { boardHolder.current.remove(board.current.group); board.current.dispose(); } const b = buildBoard(circuit); board.current = b; boardHolder.current.add(b.group); apply(); }, 160);
     return () => clearTimeout(h);
   }, [bKey]);
-  // affichage : transparence, coupe, éclaté, visibilités
+  // affichage : couleur et finition de chaque pièce, transparence, coupe, éclaté, visibilités, décalages
   const apply = () => {
-    const s = st.current; if (!s) return; const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), section * (D.totalH + 12)); const clip = section < 1 ? [plane] : [];
-    for (const m of [trayM.current, lidM.current]) if (m) { const mat = m.material as THREE.MeshPhysicalMaterial; mat.color.set(color); mat.transparent = xray; mat.opacity = xray ? 0.22 : 1; mat.depthWrite = !xray; mat.clippingPlanes = clip; mat.needsUpdate = true; }
-    if (lidM.current) lidM.current.position.z = explode * 40; // z de la CAO = hauteur
-    boardHolder.current.position.y = D.zPcbBottom + explode * 18; boardHolder.current.visible = showBoard;
+    const s = st.current; if (!s) return; const { P: PP, D: DD, xray: xr, explode: ex, section: sec, solo: so } = live.current; const lk = PP.look ?? {};
+    const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), sec * (DD.totalH + 12)); const clip = sec < 1 ? [plane] : [];
+    const shown = (k: PartKey) => !lk[k]?.hidden && (!so || so === k);
+    for (const [k, m] of [['tray', trayM.current], ['lid', lidM.current]] as const) if (m) {
+      const l = lk[k] ?? {}; const f = FINISH[l.finish ?? 'matte' as Finish] ?? FINISH.matte; const mat = m.material as THREE.MeshPhysicalMaterial;
+      mat.color.set(l.color ?? DEF_COLOR); mat.roughness = f.roughness; mat.metalness = f.metalness; mat.clearcoat = f.clearcoat; mat.transparent = xr || f.opacity < 1; mat.opacity = xr ? 0.22 : f.opacity; mat.depthWrite = !mat.transparent; mat.clippingPlanes = clip; mat.needsUpdate = true;
+      const o = l.off ?? [0, 0, 0]; m.visible = shown(k); m.position.set(o[0], o[1], o[2] + (k === 'lid' ? ex * 40 : 0)); // z de la CAO = hauteur
+    }
+    for (const d of Object.values(decals.current)) if (d) { (d.mesh.material as THREE.Material).clippingPlanes = clip; (d.mesh.material as THREE.Material).needsUpdate = true; }
+    const bo = lk.board?.off ?? [0, 0, 0]; boardHolder.current.position.set(bo[0], DD.zPcbBottom + ex * 18 + bo[2], -bo[1]); boardHolder.current.visible = shown('board');
     boardHolder.current.traverse(o => { const m = (o as THREE.Mesh).material; for (const mm of Array.isArray(m) ? m : m ? [m] : []) { (mm as THREE.Material).clippingPlanes = clip; (mm as THREE.Material).needsUpdate = true; } });
+    board.current?.parts.children.forEach(c => { c.visible = !(lk.hiddenParts ?? []).includes(c.userData.partId); });
     cutsG.current.visible = showCuts; cutsG.current.position.z = 0; s.render();
   };
-  useEffect(apply, [xray, showBoard, showCuts, explode, section, color, D.zPcbBottom, D.totalH]);
+  const lookKey = JSON.stringify({ ...P.look, art: undefined });
+  useEffect(apply, [xray, showCuts, explode, section, solo, lookKey, D.zPcbBottom, D.totalH]);
+  useEffect(() => { syncDecals(); st.current?.render(); }, [P.look?.art, sig]);
   // sélection et mètre
   useEffect(() => {
     const s = st.current; if (!s) return; if (selBox.current) { s.scene.remove(selBox.current); selBox.current = null; }
     let o: THREE.Object3D | undefined; if (sel?.k === 'tray') o = trayM.current; else if (sel?.k === 'lid') o = lidM.current; else if (sel?.k === 'board') o = board.current?.group; else if (sel?.k === 'part') board.current?.parts.children.forEach(c => { if (c.userData.partId === sel.id) o = c; });
     if (o) { selBox.current = new THREE.Box3Helper(new THREE.Box3().setFromObject(o), new THREE.Color('#ffd54a')); s.scene.add(selBox.current); } s.render();
-  }, [sel, sig, bKey]);
+  }, [sel, sig, bKey, lookKey, explode]);
   useEffect(() => {
     const s = st.current; if (!s) return; if (meas.current) { s.scene.remove(meas.current); meas.current = null; }
     if (pts.length === 2) { const g = new THREE.BufferGeometry().setFromPoints(pts); meas.current = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#00e0ff', depthTest: false })); meas.current.renderOrder = 9; s.scene.add(meas.current);
@@ -176,6 +246,15 @@ export default function Enclosure({ t, lang, circuit, setCircuit }: { t: Dict; l
       <button className="p" onClick={all}>⬇ {x.ex_zip}</button>
     </div>
     <aside className="left">
+      {tool === 'draw' && <div className="card draw"><strong>✎ {x.d_title}</strong>
+        <div className="seg" role="group" aria-label={x.d_title} style={{ marginTop: 6, flexWrap: 'wrap' }}>{(['pen', 'eraser', 'line', 'rect', 'ellipse', 'text'] as BrushMode[]).map(m => <button key={m} aria-pressed={brush.mode === m} onClick={() => setBrush({ ...brush, mode: m })}>{x['b_' + m]}</button>)}</div>
+        <label>{x.b_size} · <bdi dir="ltr">{brush.size.toFixed(1)} mm</bdi><input type="range" min={0.3} max={20} step={0.1} value={brush.size} onChange={e => setBrush({ ...brush, size: +e.target.value })} /></label>
+        {brush.mode === 'text' && <label>{x.b_text}<input value={brush.text} placeholder="Abc" onChange={e => setBrush({ ...brush, text: e.target.value })} /></label>}
+        <ColorPicker x={x} value={brush.color} onChange={c => setBrush({ ...brush, color: c })} />
+        <label>{x.b_face}</label><div className="seg" style={{ flexWrap: 'wrap' }}>{FACES.map(f => <button key={f} aria-pressed={artFace === f} onClick={() => { setArtFace(f); view(FACE_VIEW[f]); }}>{x['f_' + f]}</button>)}</div>
+        <div className="exg" style={{ marginTop: 8 }}><button onClick={artUndo}>↶ {t.ed_undo}</button><button onClick={artFill}>▨ {x.b_fill}</button><button onClick={artClear}>🗑 {x.b_clear}</button>
+          <label className="file"><input type="file" accept="image/*" hidden onChange={e => { artImage(e.target.files?.[0]); e.target.value = ''; }} /><span role="button" tabIndex={0}>🖼 {x.b_image}</span></label></div>
+        <p className="hint">{x.b_note}</p></div>}
       <div className="card"><strong>{x.e_params}</strong>
         <div className="grid2">{nField(x.p_wall, 'wall', 1.2, 6)}{nField(x.p_floor, 'floor', 1, 12)}{nField(x.p_lid, 'lid', 1.2, 8)}{nField(x.p_radius, 'radius', 0, 15)}{nField(x.p_gapx, 'gapX', 0.2, 30)}{nField(x.p_gapy, 'gapY', 0.2, 30)}{nField(x.p_headroom, 'headroom', 0, 40)}
           <label className="nf">{x.p_standoff}<input type="number" step={0.5} min={0} max={30} value={P.standoff} onChange={e => num('standoff', 0, 30)(e.target.value)} title={x.p_auto} /></label></div>
@@ -187,11 +266,9 @@ export default function Enclosure({ t, lang, circuit, setCircuit }: { t: Dict; l
         <button style={{ marginTop: 8, width: '100%' }} onClick={regen}>↻ {x.regen}</button></div>
       <div className="card"><strong>{x.e_display}</strong>
         <div className="seg" style={{ marginTop: 6 }}><button aria-pressed={!xray} onClick={() => setXray(false)}>{x.d_shaded}</button><button aria-pressed={xray} onClick={() => setXray(true)}>{x.d_xray}</button></div>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={showBoard} onChange={e => setShowBoard(e.target.checked)} />{x.d_board}</label>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={showCuts} onChange={e => setShowCuts(e.target.checked)} />{x.d_cuts}</label>
         <label>{x.d_explode}<input type="range" min={0} max={1} step={0.05} value={explode} onChange={e => setExplode(+e.target.value)} /></label>
-        <label>{x.d_section}<input type="range" min={0.05} max={1} step={0.01} value={section} onChange={e => setSection(+e.target.value)} /></label>
-        <div className="row" style={{ marginTop: 8, gap: 6 }}>{COLORS.map(c => <button key={c} aria-label={c} aria-pressed={color === c} onClick={() => setColor(c)} style={{ width: 26, height: 26, minHeight: 0, padding: 0, borderRadius: 99, background: c, outline: color === c ? '2px solid var(--primary)' : 'none' }} />)}</div></div>
+        <label>{x.d_section}<input type="range" min={0.05} max={1} step={0.01} value={section} onChange={e => setSection(+e.target.value)} /></label></div>
     </aside>
     <div className="work">
       <div className="v3d"><div className="v3dhost" ref={host} />
@@ -202,11 +279,20 @@ export default function Enclosure({ t, lang, circuit, setCircuit }: { t: Dict; l
     <aside className="right">
       <div className="card"><strong>{x.e_outliner}</strong>
         <ul className="tree">
-          <li><button aria-pressed={sel?.k === 'tray'} onClick={() => setSel({ k: 'tray' })}>▣ {x.o_tray}</button></li>
-          <li><button aria-pressed={sel?.k === 'lid'} onClick={() => setSel({ k: 'lid' })}>▭ {x.o_lid}</button></li>
-          <li><button aria-pressed={sel?.k === 'board'} onClick={() => setSel({ k: 'board' })}>▦ {x.o_board} ({circuit.parts.filter(p => p.views.pcb).length})</button></li>
+          {(['tray', 'lid', 'board'] as PartKey[]).map(k => <li key={k} className="orow"><button className="eye" aria-pressed={!pl(k).hidden} aria-label={x.look_show} title={x.look_show} onClick={() => setPL(k, { hidden: !pl(k).hidden })}>{pl(k).hidden ? '◌' : '●'}</button>
+            <button aria-pressed={sel?.k === k} onClick={() => setSel({ k })}>{k === 'tray' ? '▣' : k === 'lid' ? '▭' : '▦'} {k === 'tray' ? x.o_tray : k === 'lid' ? x.o_lid : `${x.o_board} (${circuit.parts.filter(p => p.views.pcb).length})`}</button>
+            {pl(k).color && k !== 'board' && <i className="dot" style={{ background: pl(k).color }} />}{pl(k).off && pl(k).off!.some(v => v) && <small title={x.look_move}>↔</small>}</li>)}
+          <li><ul className="sub">{circuit.parts.filter(p => p.views.pcb).map(p => <li key={p.id} className="orow"><button className="eye" aria-pressed={!(L.hiddenParts ?? []).includes(p.id)} aria-label={x.look_show} onClick={() => setLook({ hiddenParts: (L.hiddenParts ?? []).includes(p.id) ? (L.hiddenParts ?? []).filter(i => i !== p.id) : [...(L.hiddenParts ?? []), p.id] })}>{(L.hiddenParts ?? []).includes(p.id) ? '◌' : '●'}</button><button aria-pressed={sel?.k === 'part' && sel.id === p.id} onClick={() => setSel({ k: 'part', id: p.id })}>{p.label}</button></li>)}</ul></li>
           <li>◎ {x.o_cuts} ({P.cutouts.length})<ul>{P.cutouts.map(k => <li key={k.id}><label className="inl"><input type="checkbox" checked={k.on} onChange={e => setCut(k.id, { on: e.target.checked })} /><button aria-pressed={sel?.k === 'cut' && sel.id === k.id} onClick={() => setSel({ k: 'cut', id: k.id })}>{k.label} · {x['f_' + k.face]}</button></label></li>)}</ul></li>
         </ul></div>
+      {(sel?.k === 'tray' || sel?.k === 'lid' || sel?.k === 'board') && (() => { const k = sel.k; const l = pl(k); const off = l.off ?? [0, 0, 0]; return <div className="card look"><strong>{k === 'tray' ? x.o_tray : k === 'lid' ? x.o_lid : x.o_board}</strong>
+        <div className="seg" style={{ margin: '6px 0' }}><button aria-pressed={!l.hidden} onClick={() => setPL(k, { hidden: !l.hidden })}>{l.hidden ? x.look_hidden : x.look_show}</button><button aria-pressed={solo === k} onClick={() => setSolo(solo === k ? null : k)}>{x.look_solo}</button></div>
+        {k !== 'board' && <><label>{x.look_color}</label><ColorPicker x={x} value={l.color ?? DEF_COLOR} onChange={c => setPL(k, { color: c })} />
+          <div className="row" style={{ gap: 6, marginTop: 6 }}><button onClick={() => setLook({ tray: { ...pl('tray'), color: l.color ?? DEF_COLOR }, lid: { ...pl('lid'), color: l.color ?? DEF_COLOR } })}>{x.look_all}</button></div>
+          <label>{x.look_finish}<select value={l.finish ?? 'matte'} onChange={e => setPL(k, { finish: e.target.value as Finish })}>{(['matte', 'gloss', 'metal', 'glass'] as Finish[]).map(f => <option key={f} value={f}>{x['fi_' + f]}</option>)}</select></label></>}
+        <label>{x.look_move}</label>{(['X', 'Y', 'Z'] as const).map((ax, i) => <label key={ax} className="rgbrow" dir="ltr"><span>{ax}</span><input type="range" min={-150} max={150} step={0.5} value={off[i]} onChange={e => { const o: [number, number, number] = [...off]; o[i] = +e.target.value; setPL(k, { off: o }); }} /><input type="number" step={0.5} value={off[i]} onChange={e => { const o: [number, number, number] = [...off]; o[i] = +e.target.value || 0; setPL(k, { off: o }); }} /></label>)}
+        <div className="exg" style={{ marginTop: 6 }}><button onClick={() => setPL(k, { off: undefined })}>↺ {x.look_reset}</button>{k !== 'board' && <button onClick={() => one(k === 'tray' ? '-base.stl' : '-couvercle.stl')}>⬇ STL</button>}</div>
+        {k === 'tray' && <div className="grid2">{nField(x.p_wall, 'wall', 1.2, 6)}{nField(x.p_floor, 'floor', 1, 12)}{nField(x.p_radius, 'radius', 0, 15)}</div>}{k === 'lid' && <div className="grid2">{nField(x.p_lid, 'lid', 1.2, 8)}</div>}</div>; })()}
       <div className="card" aria-live="polite"><strong>{x.e_info}</strong>
         {!sel && <p className="hint">{x.info_none}</p>}
         {(sel?.k === 'tray' || sel?.k === 'lid') && <p style={{ margin: '6px 0 0' }}>{sel.k === 'tray' ? x.o_tray : x.o_lid}<br /><bdi dir="ltr">{D.outerW.toFixed(1)} × {D.outerH.toFixed(1)} × {(sel.k === 'tray' ? D.trayH : P.lid).toFixed(1)} mm</bdi><br />{vol ? <bdi dir="ltr">{(sel.k === 'tray' ? vol.tray : vol.lid).toFixed(1)} cm³</bdi> : ''}</p>}
@@ -224,7 +310,7 @@ export default function Enclosure({ t, lang, circuit, setCircuit }: { t: Dict; l
         <ul className="chk">{checks.map(([ok, m], i) => <li key={i} className={ok ? 'ok' : 'warn'}>{ok ? '✓' : '⚠'} {m}</li>)}</ul></div>
       <div className="card"><strong>{x.e_export}</strong>
         <div className="exg"><button onClick={() => one('-base.stl')}>STL · {x.ex_base}</button><button onClick={() => one('-couvercle.stl')}>STL · {x.ex_lid}</button><button onClick={() => one('-plateau.stl')}>STL · {x.ex_plate}</button><button onClick={() => one('.3mf')}>3MF</button><button onClick={() => one('.obj')}>OBJ</button>
-          <button onClick={() => one('.scad')}>OpenSCAD</button><button onClick={() => one('-plans.svg')}>{x.ex_svg}</button><button onClick={() => one('-gabarits.dxf')}>DXF</button><button onClick={() => one('-fiche.md')}>{x.ex_sheet}</button><button onClick={glb}>GLB</button><button onClick={png}>📷 PNG</button></div>
+          <button onClick={() => one('.scad')}>OpenSCAD</button><button onClick={() => one('-plans.svg')}>{x.ex_svg}</button><button onClick={() => one('-gabarits.dxf')}>DXF</button><button onClick={() => one('-fiche.md')}>{x.ex_sheet}</button><button onClick={glb}>GLB</button><button onClick={artAll} disabled={!Object.keys(P.look?.art ?? {}).length}>🖼 {x.ex_art}</button><button onClick={png}>📷 PNG</button></div>
         <p className="hint">{x.ex_note}</p></div>
     </aside>
   </div>;

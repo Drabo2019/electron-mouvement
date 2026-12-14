@@ -42,18 +42,30 @@ const keyOf = (id: number, pin: string) => `${id}.${pin}`;
 // Bandes reliées à travers un boîtier (même broche sortie deux fois).
 function joinInside(c: Circuit, u: U) { for (const p of c.parts) { const first = new Map<string, string>(); for (const q of partPins(p)) if (q.hole) { const o = first.get(q.pin); if (o) u.u(o, strip(q.hole)); else first.set(q.pin, strip(q.hole)); } } }
 
-// Réseaux de la plaque : broche → réseau (absent si hors plaque). Les masses sont réunies, comme dans le simulateur.
-export function bbNets(c: Circuit): Map<string, string> {
+// Réseaux de la plaque : bandes reliées par les fils, à travers les boîtiers, et masses réunies, comme dans le simulateur.
+function boardUnion(c: Circuit): U {
   const u = new U();
   for (const w of bbWires(c)) { const [a, b] = jumperEnds(w); if (a && b) u.u(strip(a), strip(b)); }
   joinInside(c, u);
   const gs: string[] = [];
-  const out = new Map<string, string>();
   for (const p of c.parts) for (const q of partPins(p)) if (q.hole) { if (p.type === 'ground') gs.push(strip(q.hole)); }
   for (let i = 1; i < gs.length; i++) u.u(gs[0], gs[i]);
+  return u;
+}
+// Réseaux de la plaque : broche → réseau (absent si hors plaque).
+export function bbNets(c: Circuit): Map<string, string> {
+  const u = boardUnion(c); const out = new Map<string, string>();
   for (const p of c.parts) for (const q of partPins(p)) if (q.hole) out.set(keyOf(p.id, q.pin), u.f(strip(q.hole)));
   return out;
 }
+// Broche (« id.broche ») portée par le même réseau qu'un trou : sert aux instruments de mesure (sonde posée dans un trou quelconque).
+export function pinAtHole(c: Circuit, hole: string): string | null {
+  const u = boardUnion(c), n = u.f(strip(hole));
+  for (const p of c.parts) for (const q of partPins(p)) if (q.hole && u.f(strip(q.hole)) === n) return keyOf(p.id, q.pin);
+  return null;
+}
+// Tension d'un trou d'après les tensions de broches d'une simulation.
+export const holeVoltage = (c: Circuit, hole: string, pinV: Record<string, number>): number | undefined => { const k = pinAtHole(c, hole); return k ? pinV[k] : undefined; };
 // Circuit dont les fils du schéma sont remplacés par la connectivité de la plaque (pour simuler ce qui est réellement câblé).
 export function deriveFromBoard(c: Circuit): Circuit {
   const nets = new Map<string, { part: number; pin: string }[]>();

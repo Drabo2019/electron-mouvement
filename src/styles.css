@@ -149,3 +149,17 @@ main:has(.mission){padding-bottom:30vh}
 .lr-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .lr-chip{display:inline-block;font-size:.8rem;padding:4px 10px;border:1px solid var(--line);border-radius:99px;text-decoration:none}.lr-chip:hover{border-color:var(--primary)}
 .lr-path summary{cursor:pointer}.lr-detail pre{overflow:auto}
+
+/* Établi réaliste, fenêtres détachées, sélecteur de couleur */
+:root{--wire:#12804e;--desk-a:#dde2ea;--desk-b:#c8cfdb;--desk-line:#0000000f}[data-theme=dark]{--wire:#37d98f;--desk-a:#1d2536;--desk-b:#141b2b;--desk-line:#ffffff0c}
+svg.canvas.bbcanvas{background:var(--desk-b)}
+.popshell{flex:1;min-height:0;height:100dvh;display:flex;flex-direction:column;gap:8px;padding:8px 10px;box-sizing:border-box}.popshell .bench{flex:1;min-height:0}
+.popbar{display:flex;align-items:center;gap:8px;flex:none}.popbar .gap{flex:1}.popbar .meta{margin-inline-start:0}
+.cpick .swatches{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}.cpick .swatches button{min-height:0;aspect-ratio:1;padding:0;border-radius:8px;border:1px solid var(--line)}.cpick .swatches button[aria-pressed=true]{outline:2px solid var(--primary);outline-offset:1px}
+.rgbrow{display:grid;grid-template-columns:16px minmax(0,1fr) 58px;gap:6px;align-items:center;margin:4px 0;color:var(--text)}.rgbrow span{font-weight:700;font-size:.8rem}.rgbrow input[type=number]{padding:4px 6px;min-height:0}.rgbrow input[type=range]{padding:0;border:0;background:none}
+.inst label{margin:6px 0 2px}
+
+.enc .orow{display:flex;align-items:center;gap:2px}.enc .orow>button:not(.eye){flex:1}.enc .eye{min-height:26px;width:26px;padding:0;border:0;background:none;color:var(--accent);font-size:.8rem}.enc .eye[aria-pressed=false]{color:var(--muted)}
+.enc .dot{width:12px;height:12px;border-radius:99px;border:1px solid var(--line);display:inline-block}.enc .sub{list-style:none;margin:0 0 4px 14px;padding:0}.enc .tree small{color:var(--accent)}
+.enc .card.look .rgbrow{margin:2px 0}.enc .draw .seg button{padding:2px 8px}.enc .draw label.file{display:contents}
+.enc .left .cpick,.enc .right .cpick{margin-top:6px}

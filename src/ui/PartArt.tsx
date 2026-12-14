@@ -1,25 +1,58 @@
-// Dessin des composants réels (plaque d'essai et tiroir de pièces).
+// Dessin des composants réels (plaque d'essai et tiroir de pièces), vus de dessus : volumes ombrés, pattes métalliques, marquages réels
+// (code couleur des résistances, repère de l'ergot des LED, encoche des circuits intégrés).
 import type { Part } from '../core/circuit';
+import { parseValue } from '../core/library';
+
+const BAND = ['#111111', '#7c3f00', '#d62839', '#f57c00', '#fbc02d', '#2e7d32', '#1565c0', '#7b1fa2', '#757575', '#f5f5f5'];
+const GOLD = '#c9a227', SILVER = '#b8bcc4';
+export const LED_COLORS: Record<string, string> = { red: '#ff2a2a', green: '#22d36a', yellow: '#ffd426', orange: '#ff8a1f', blue: '#2f6bff', white: '#f4f7ff' };
+export const ledColor = (name: unknown) => { const n = String(name ?? 'red'); return LED_COLORS[n.toLowerCase()] ?? (/^#|^rgb/i.test(n) ? n : n.toLowerCase()); };
+
+// bandes d'une résistance de valeur « 4k7 », « 330 »… : deux chiffres, multiplicateur, tolérance
+export function bands(value: string | undefined): string[] {
+  const R = parseValue(value, 1000); if (!(R > 0)) return [BAND[1], BAND[0], BAND[2], GOLD];
+  const [m, e] = R.toExponential(1).split('e'); const d = m.replace('.', ''); const mult = +e - 1;
+  const mc = mult === -1 ? GOLD : mult === -2 ? SILVER : BAND[Math.max(0, Math.min(9, mult))];
+  return [BAND[+d[0]], BAND[+d[1]], mc, GOLD];
+}
+
+// patte : trait sombre puis trait clair par-dessus = cylindre métallique
+const Leg = ({ d }: { d: string }) => <g fill="none" strokeLinecap="round"><path d={d} stroke="#5d6470" strokeWidth={15} /><path d={d} stroke="#d5d9e0" strokeWidth={9} /><path d={d} stroke="#fff" strokeWidth={3} opacity={0.7} transform="translate(0 -2)" /></g>;
+const Shade = ({ x, y, w, h, r = 0 }: { x: number; y: number; w: number; h: number; r?: number }) => <><rect x={x} y={y} width={w} height={h * 0.45} rx={r} fill="#fff" opacity={0.28} /><rect x={x} y={y + h * 0.62} width={w} height={h * 0.38} rx={r} fill="#000" opacity={0.18} /></>;
 
 export default function PartArt({ p, glow }: { p: Part; glow: number }) {
-  const s = { stroke: 'var(--text)', strokeWidth: 8, strokeLinecap: 'round' } as const;
-  const legs = <path d="M-200 0H200" stroke="#9aa4b2" strokeWidth={10} strokeLinecap="round" />;
+  const s = { stroke: 'rgba(0,0,0,.55)', strokeWidth: 6, strokeLinecap: 'round' } as const;
+  const legs = <Leg d="M-200 0H200" />;
   switch (p.type) {
-    case 'resistor': return <g>{legs}<rect x={-110} y={-36} width={220} height={72} rx={30} fill="#d9b77e" {...s} />{[-60, -20, 20].map((x, i) => <rect key={x} x={x} y={-36} width={14} height={72} fill={['#7c3f00', '#111', '#e5484d'][i]} />)}</g>;
-    case 'capacitor': return <g>{legs}<rect x={-50} y={-70} width={100} height={140} rx={20} fill="#3b82f6" {...s} /></g>;
-    case 'led': { const col = String(p.props.color ?? 'red').toLowerCase(); return <g>{legs}<circle r={70} fill={col} {...s} opacity={0.35 + 0.65 * glow} /><circle r={110} fill={col} stroke="none" opacity={glow * 0.4} /></g>; }
-    case 'diode': return <g>{legs}<rect x={-100} y={-34} width={200} height={68} rx={14} fill="#222" {...s} /><rect x={60} y={-34} width={18} height={68} fill="#ddd" /></g>;
-    case 'battery': return <g>{legs}<rect x={-140} y={-55} width={280} height={110} rx={14} fill="var(--surface)" {...s} /><text x={0} y={16} textAnchor="middle" fontSize={50} fill="var(--spark)" stroke="none">{p.props.voltage}</text><text x={-170} y={-18} fontSize={50} fill="#e5484d" stroke="none" textAnchor="middle">+</text></g>;
-    case 'dip8': return <g><path d="M-100-100V100M0-100V100M100-100V100M200-100V100" stroke="#9aa4b2" strokeWidth={18} /><rect x={-140} y={-72} width={380} height={144} rx={12} fill="#222" {...s} /><path d="M-140-28A28 28 0 0 1-140 28" fill="none" {...s} /><circle cx={-100} cy={38} r={11} fill="#ddd" /></g>;
-    case 'button': return <g><path d="M0-100V100M200-100V100" stroke="#9aa4b2" strokeWidth={18} /><rect x={-20} y={-80} width={240} height={160} rx={18} fill="#333" {...s} /><circle cx={100} r={55} fill={glow ? '#e8590c' : '#9aa4b2'} {...s} /></g>;
-    case 'npn': return <g><rect x={-140} y={-70} width={280} height={140} rx={60} fill="#222" {...s} /><path d="M-120 62H120" stroke="#ddd" strokeWidth={14} /></g>;
-    case 'motor': return <g>{legs}<circle r={80} fill="#9aa4b2" {...s} /><text y={22} textAnchor="middle" fontSize={64} fill="#111" stroke="none">M</text></g>;
-    case 'relay': return <g><rect x={-240} y={-80} width={480} height={160} rx={14} fill={glow ? '#1d4ed8' : '#2563eb'} {...s} />{['A1', 'A2', 'COM', 'NO', 'NC'].map((k, i) => <text key={k} x={(i - 2) * 100} y={62} textAnchor="middle" fontSize={36} fill="#fff" stroke="none">{k}</text>)}</g>;
-    case 'connector4': return <g><rect x={-150} y={-50} width={400} height={100} rx={10} fill="#222" {...s} /><text x={-100} y={85} textAnchor="middle" fontSize={40} fill="var(--text)" stroke="none">1</text></g>;
-    case 'potentiometer': return <g><path d="M-100 0V90M0 0V90M100 0V90" stroke="#9aa4b2" strokeWidth={18} /><rect x={-150} y={-80} width={300} height={140} rx={16} fill="#2563eb" {...s} /><circle cy={-10} r={50} fill="#d9b77e" {...s} /><path d="M-30-10H30" {...s} /></g>;
-    case 'buzzer': return <g>{legs}<circle r={100} fill="#222" {...s} /><circle r={22} fill="#9aa4b2" /><text x={-55} y={-25} textAnchor="middle" fontSize={56} fill="#fff" stroke="none">+</text></g>;
-    case 'servo': return <g><path d="M-100 0V80M0 0V80M100 0V80" stroke="#9aa4b2" strokeWidth={18} /><rect x={-150} y={-80} width={300} height={150} rx={14} fill="#1d4ed8" {...s} /><circle cx={60} cy={-35} r={30} fill="#eee" {...s} /><path d="M60-35H-90" stroke="#eee" strokeWidth={20} strokeLinecap="round" />{['G', 'V', 'S'].map((k, i) => <text key={k} x={(i - 1) * 100} y={52} textAnchor="middle" fontSize={40} fill="#fff" stroke="none">{k}</text>)}</g>;
-    case 'ground': return <g {...s} fill="none"><path d="M0-80V0M-90 0H90M-55 40H55M-22 80H22" /></g>;
+    case 'resistor': { const [a, b, c, d] = bands(p.props.resistance); return <g>{legs}
+      <path d="M-128-26C-150-26-150 26-128 26H128C150 26 150-26 128-26Z" fill="#dcc08a" {...s} /><rect x={-110} y={-40} width={220} height={80} rx={34} fill="#e6cc96" {...s} />
+      {[[-62, a], [-22, b], [18, c], [76, d]].map(([x, col], i) => <rect key={i} x={x as number} y={-40} width={i === 3 ? 12 : 16} height={80} fill={col as string} />)}<Shade x={-110} y={-40} w={220} h={80} r={34} /></g>; }
+    case 'capacitor': { const big = parseValue(p.props.capacitance, 1e-7) >= 1e-6; return big
+      ? <g>{legs}<rect x={-95} y={-62} width={190} height={124} rx={22} fill="#1d3a6e" {...s} /><rect x={-95} y={-62} width={52} height={124} rx={22} fill="#c9ced6" /><rect x={-60} y={-62} width={17} height={124} fill="#c9ced6" />{[-36, 0, 36].map(y => <rect key={y} x={-84} y={y - 5} width={24} height={10} rx={4} fill="#1d3a6e" />)}<Shade x={-95} y={-62} w={190} h={124} r={22} />
+        <text x={30} y={14} textAnchor="middle" fontSize={44} fontWeight={700} fill="#dbe6ff" stroke="none">{p.props.capacitance}</text></g>
+      : <g>{legs}<rect x={-62} y={-72} width={124} height={144} rx={30} fill="#e0a53a" {...s} /><Shade x={-62} y={-72} w={124} h={144} r={30} /><text x={0} y={14} textAnchor="middle" fontSize={40} fontWeight={700} fill="#5a3a00" stroke="none">{p.props.capacitance}</text></g>; }
+    case 'led': { const col = ledColor(p.props.color); const on = glow > 0.05; return <g><Leg d="M-200 0H-40" /><Leg d="M200 0H40" />
+      {on && <circle r={150} fill={col} opacity={Math.min(0.5, glow * 0.5)} stroke="none" />}
+      <circle r={92} fill="#d9dde3" {...s} /><path d="M92-30A97 97 0 0 1 92 30" fill="none" /><rect x={74} y={-60} width={34} height={120} fill="#eef0f4" opacity={0.0} />
+      <circle r={74} fill={col} opacity={on ? 1 : 0.62} {...s} /><circle r={74} fill="url(#ledshine)" stroke="none" /><ellipse cx={-26} cy={-30} rx={26} ry={16} fill="#fff" opacity={on ? 0.85 : 0.5} transform="rotate(-35 -26 -30)" stroke="none" />
+      <path d="M92-48V48" stroke="rgba(0,0,0,.5)" strokeWidth={6} />
+      <defs><radialGradient id="ledshine" cx="40%" cy="38%" r="70%"><stop offset="0" stopColor="#fff" stopOpacity={0.55} /><stop offset="0.5" stopColor="#fff" stopOpacity={0} /><stop offset="1" stopColor="#000" stopOpacity={0.35} /></radialGradient></defs></g>; }
+    case 'diode': return <g>{legs}<rect x={-110} y={-38} width={220} height={76} rx={16} fill="#1c1f26" {...s} /><rect x={58} y={-38} width={24} height={76} fill="#cfd3da" /><Shade x={-110} y={-38} w={220} h={76} r={16} /></g>;
+    case 'battery': return <g><Leg d="M-200 0H-150" /><Leg d="M200 0H150" /><rect x={-150} y={-62} width={300} height={124} rx={18} fill="#2b3340" {...s} /><rect x={-150} y={-62} width={150} height={124} rx={18} fill="#c83b3b" /><rect x={-20} y={-62} width={20} height={124} fill="#c83b3b" />
+      <Shade x={-150} y={-62} w={300} h={124} r={18} /><text x={-75} y={16} textAnchor="middle" fontSize={50} fontWeight={800} fill="#fff" stroke="none">+</text><text x={75} y={16} textAnchor="middle" fontSize={50} fontWeight={800} fill="#fff" stroke="none">−</text>
+      <text x={0} y={-76} textAnchor="middle" fontSize={44} fontWeight={700} fill="var(--spark)" stroke="none">{p.props.voltage}</text></g>;
+    case 'dip8': return <g>{[0, 1, 2, 3].map(i => <g key={i}><rect x={i * 100 - 120} y={-118} width={40} height={60} rx={6} fill="#cfd3da" {...s} /><rect x={i * 100 - 120} y={58} width={40} height={60} rx={6} fill="#cfd3da" {...s} /></g>)}
+      <rect x={-140} y={-76} width={380} height={152} rx={10} fill="#20242c" {...s} /><Shade x={-140} y={-76} w={380} h={152} r={10} /><path d="M-140-26A26 26 0 0 1-140 26" fill="#0c0e12" stroke="rgba(255,255,255,.25)" strokeWidth={4} /><circle cx={-98} cy={42} r={11} fill="#8b93a1" stroke="none" /></g>;
+    case 'button': return <g>{[[0, -100], [0, 100], [200, -100], [200, 100]].map(([x, y], i) => <rect key={i} x={x - 14} y={y - 14} width={28} height={28} rx={6} fill="#cfd3da" {...s} />)}
+      <rect x={-30} y={-84} width={260} height={168} rx={18} fill="#303640" {...s} /><Shade x={-30} y={-84} w={260} h={168} r={18} /><circle cx={100} r={62} fill={glow ? '#d94a0b' : '#b8bdc7'} {...s} /><circle cx={100} r={44} fill={glow ? '#ff7a2b' : '#2a2f38'} stroke="rgba(255,255,255,.18)" strokeWidth={4} /><ellipse cx={86} cy={-14} rx={16} ry={9} fill="#fff" opacity={0.35} stroke="none" /></g>;
+    case 'npn': return <g><path d="M-140 70V-4A140 76 0 0 1 140-4V70Z" fill="#1f232b" {...s} /><path d="M-140 70H140" stroke="#d9dde3" strokeWidth={10} /><Shade x={-140} y={-72} w={280} h={140} r={30} />{[-100, 0, 100].map(x => <rect key={x} x={x - 6} y={70} width={12} height={34} rx={4} fill="#cfd3da" stroke="none" />)}</g>;
+    case 'motor': return <g>{legs}<circle r={86} fill="#aeb4be" {...s} /><circle r={62} fill="#8b929e" {...s} /><circle r={16} fill="#2a2f38" stroke="none" /><text y={-96} textAnchor="middle" fontSize={44} fontWeight={700} fill="var(--text)" stroke="none">M</text></g>;
+    case 'relay': return <g><rect x={-244} y={-84} width={488} height={168} rx={14} fill={glow ? '#1d4ed8' : '#2563eb'} {...s} /><Shade x={-244} y={-84} w={488} h={168} r={14} />{['A1', 'A2', 'COM', 'NO', 'NC'].map((k, i) => <text key={k} x={(i - 2) * 100} y={62} textAnchor="middle" fontSize={34} fill="#fff" stroke="none">{k}</text>)}</g>;
+    case 'connector4': return <g><rect x={-150} y={-52} width={400} height={104} rx={10} fill="#1f232b" {...s} />{[0, 1, 2, 3].map(i => <circle key={i} cx={i * 100 - 100} r={20} fill="#c9a227" stroke="rgba(0,0,0,.5)" strokeWidth={4} />)}<Shade x={-150} y={-52} w={400} h={104} r={10} /><text x={-100} y={88} textAnchor="middle" fontSize={36} fill="var(--text)" stroke="none">1</text></g>;
+    case 'potentiometer': return <g>{[-100, 0, 100].map(x => <rect key={x} x={x - 8} y={50} width={16} height={46} rx={4} fill="#cfd3da" stroke="none" />)}<rect x={-150} y={-82} width={300} height={140} rx={14} fill="#1f5bd6" {...s} /><Shade x={-150} y={-82} w={300} h={140} r={14} /><circle cy={-12} r={52} fill="#d9b77e" {...s} /><circle cy={-12} r={36} fill="#b9954f" {...s} /><path d="M-30-12H30" stroke="#3a2a00" strokeWidth={10} strokeLinecap="round" /></g>;
+    case 'buzzer': return <g>{legs}<circle r={104} fill="#1c1f26" {...s} /><circle r={78} fill="none" stroke="rgba(255,255,255,.1)" strokeWidth={6} /><circle r={20} fill="#8b93a1" stroke="none" /><text x={-62} y={-30} textAnchor="middle" fontSize={50} fill="#fff" stroke="none">+</text></g>;
+    case 'servo': return <g>{[-100, 0, 100].map((x, i) => <rect key={x} x={x - 8} y={60} width={16} height={46} rx={4} fill={['#7a4a22', '#d62839', '#f5a524'][i]} stroke="none" />)}<rect x={-150} y={-84} width={300} height={150} rx={14} fill="#1d4ed8" {...s} /><Shade x={-150} y={-84} w={300} h={150} r={14} /><circle cx={60} cy={-36} r={32} fill="#eee" {...s} /><path d="M60-36H-90" stroke="#eee" strokeWidth={20} strokeLinecap="round" />{['G', 'V', 'S'].map((k, i) => <text key={k} x={(i - 1) * 100} y={46} textAnchor="middle" fontSize={38} fill="#fff" stroke="none">{k}</text>)}</g>;
+    case 'ground': return <g {...s} fill="none"><path d="M0-80V0M-90 0H90M-55 40H55M-22 80H22" stroke="var(--text)" strokeWidth={8} /></g>;
     case 'esp32': case 'uno': case 'pico': case 'stm32': case 'pic': return <g><rect x={-200} y={-100} width={400} height={200} rx={16} fill={p.type === 'uno' ? '#00778b' : p.type === 'pico' ? '#2e7d32' : p.type === 'stm32' ? '#1e4fa3' : '#222'} {...s} /><rect x={-90} y={-55} width={180} height={110} rx={8} fill="#9aa4b2" {...s} /><path d="M-180-80H180M-180 80H180" stroke="#d4a72c" strokeWidth={16} strokeDasharray="14 22" /></g>;
     default: return <circle r={45} fill="var(--accent)" {...s} />;
   }
