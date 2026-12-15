@@ -2,6 +2,7 @@
 import type { Element, Netlist, Relay, Timer } from './netlist';
 
 const VT = 0.02585, GMIN = 1e-12;
+let NOW = 0; // instant du pas en cours, pour les sources à forme d'onde
 // NPN : modèle d'Ebers-Moll (forme « transport »), mêmes paramètres pour tous les modèles proposés.
 const IS = 1e-14, BF = 200, BR = 2;
 const junction = (x: number) => IS * (Math.exp(Math.min(x / VT, 40)) - 1); // plafond (vers 1 V) : garde la matrice résoluble si la base est reliée à la pile
@@ -42,7 +43,7 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
       else if (e.kind === 'D') {
         const { is, n } = e.model!; const nvt = n * VT; const x = vd.get(e)!; const ex = Math.exp(Math.min(x / nvt, 80));
         const id = is * (ex - 1), gd = is / nvt * ex + GMIN; g(e.a, e.b, gd); inj(e.b, e.a, id - gd * x) ; // i = gd*v + Ieq (a→b)
-      } else { const r = N + k++; if (e.a) { A[e.a - 1][r] += 1; A[r][e.a - 1] += 1; } if (e.b) { A[e.b - 1][r] -= 1; A[r][e.b - 1] -= 1; } z[r] = e.value; }
+      } else { const r = N + k++; if (e.a) { A[e.a - 1][r] += 1; A[r][e.a - 1] += 1; } if (e.b) { A[e.b - 1][r] -= 1; A[r][e.b - 1] -= 1; } z[r] = e.wave ? e.wave(NOW) : e.value; }
     }
     nl.bjts.forEach((q, i) => {
       const [vbe, vbc] = vq[i]; const If = junction(vbe), Ir = junction(vbc);
@@ -95,7 +96,7 @@ function withState(nl: Netlist, q: boolean[], pressed: ReadonlySet<number>): Net
 }
 // Continu : les bascules sont itérées jusqu'à stabilité ; un oscillateur n'en a pas.
 export function solveDC(nl: Netlist, pressed = NONE): Solution & { unstable?: boolean } {
-  const zero = new Array(nl.nodes).fill(0); let q = rest(nl);
+  const zero = new Array(nl.nodes).fill(0); let q = rest(nl); NOW = 0;
   for (let i = 0; ; i++) {
     const s = solveStep(withState(nl, q, pressed), null, zero, zero); const next = states(nl, s.v, q);
     if (next.every((x, k) => x === q[k])) return s; if (i === 6) return { ...s, unstable: true }; q = next;
@@ -103,8 +104,8 @@ export function solveDC(nl: Netlist, pressed = NONE): Solution & { unstable?: bo
 }
 // Transitoire pas à pas (condensateurs déchargés au départ).
 export function stepper(nl: Netlist, h: number) {
-  let prev: number[] = new Array(nl.nodes).fill(0), q = rest(nl);
-  return (pressed = NONE) => { const s = solveStep(withState(nl, q, pressed), h, prev, prev); prev = s.v; q = states(nl, s.v, q); return { sol: s, q }; };
+  let prev: number[] = new Array(nl.nodes).fill(0), q = rest(nl), tt = 0;
+  return (pressed = NONE) => { tt += h; NOW = tt; const s = solveStep(withState(nl, q, pressed), h, prev, prev); prev = s.v; q = states(nl, s.v, q); return { sol: s, q }; };
 }
 
 export function solveTransient(nl: Netlist, tstop: number, steps = 400): { t: number[]; v: number[][] } {

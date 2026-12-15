@@ -2,7 +2,7 @@ import { BOARDS, SUPPLY, isGnd, type Io } from '../core/boards';
 import type { Circuit } from '../core/circuit';
 import { LIB, canonPin, coilOf, npnOf, parseValue, potPos } from '../core/library';
 
-export interface Element { kind: 'R' | 'C' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean } // hidden : élément interne d'un circuit intégré
+export interface Element { kind: 'R' | 'C' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; wave?: (t: number) => number /* source dépendant du temps (générateur) */ } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
 export interface Timer { label: string; gnd: number; trig: number; out: number; reset: number | null; ctrl: number; thr: number; dis: number; vcc: number; tn: number }
 export interface Switch { partId: number; a: number; b: number } // bouton poussoir, ouvert au repos

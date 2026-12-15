@@ -3,12 +3,12 @@
 import { fmt } from '../core/library';
 
 export const BENCH_Y0 = -1150, BENCH_H = 800, BENCH_Y1 = BENCH_Y0 + BENCH_H;
-export const PSU = { x: -200, w: 900 }, DMM = { x: 800, w: 900 }, SCOPE = { x: 1800, w: 1300 };
+export const PSU = { x: -200, w: 900 }, DMM = { x: 800, w: 900 }, SCOPE = { x: 1800, w: 1300 }, GEN = { x: 3200, w: 800 }, SA = { x: 4100, w: 1300 };
 export const JACK: Record<string, [number, number]> = {
   dmmRed: [DMM.x + 250, BENCH_Y1 - 70], dmmBlack: [DMM.x + 650, BENCH_Y1 - 70],
-  ch1: [SCOPE.x + 330, BENCH_Y1 - 70], ch2: [SCOPE.x + 560, BENCH_Y1 - 70],
+  ch1: [SCOPE.x + 330, BENCH_Y1 - 70], ch2: [SCOPE.x + 560, BENCH_Y1 - 70], gen: [GEN.x + 400, BENCH_Y1 - 70],
 };
-export const BENCH_BOX = `-300 ${BENCH_Y0 - 100} 3500 ${BENCH_H + 100}`;
+export const BENCH_BOX = `-300 ${BENCH_Y0 - 100} 5800 ${BENCH_H + 100}`;
 
 const font = 'ui-monospace,Consolas,"Courier New",monospace';
 const Knob = ({ x, y, r = 46, a = -40 }: { x: number; y: number; r?: number; a?: number }) => <g transform={`translate(${x} ${y})`}><circle r={r} fill="#14171c" stroke="#000" strokeWidth={4} /><circle r={r - 8} fill="#3a404b" /><path d={`M0 0V${-(r - 10)}`} stroke="#fff" strokeWidth={6} strokeLinecap="round" transform={`rotate(${a})`} /></g>;
@@ -35,40 +35,75 @@ export function Psu({ volts, amps, on }: { volts: string; amps: string; on: bool
     <Jack x={x + 640} y={BENCH_Y1 - 70} c="#e5484d" label="+" /><Jack x={x + 780} y={BENCH_Y1 - 70} c="#222" label="−" /></g>;
 }
 
-export function Dmm({ reading, unit, state, red, black, onJack }: { reading: string; unit: string; state: string; red?: string; black?: string; onJack: (k: string) => void }) {
-  const x = DMM.x, y = BENCH_Y0; return <g role="img" aria-label="Multimeter">
+export const DMM_MODES = ['dcv', 'acv', 'ohm', 'cont', 'diode'] as const; export type DmmMode = typeof DMM_MODES[number];
+const DMM_SYM = ['V⎓', 'V~', 'Ω', '•))', '▷|'];
+export function Dmm({ reading, unit, state, mode, red, black, onJack, onMode }: { reading: string; unit: string; state: string; mode: DmmMode; red?: string; black?: string; onJack: (k: string) => void; onMode: () => void }) {
+  const x = DMM.x, y = BENCH_Y0, mi = DMM_MODES.indexOf(mode); return <g role="img" aria-label="Multimeter">
     <Body x={x} w={DMM.w} fill="#e8a90d" title="MULTIMETER" />
     <rect x={x + 90} y={y + 100} width={DMM.w - 180} height={250} rx={18} fill="#aebba0" stroke="#222" strokeWidth={8} /><rect x={x + 90} y={y + 100} width={DMM.w - 180} height={250} rx={18} fill="#000" opacity={0.06} />
     <text x={x + DMM.w - 130} y={y + 270} textAnchor="end" fontSize={130} fontFamily={font} fontWeight={700} fill="#1a2418">{reading}</text>
-    <text x={x + DMM.w - 130} y={y + 330} textAnchor="end" fontSize={44} fontFamily={font} fill="#1a2418">{unit}</text><text x={x + 130} y={y + 150} fontSize={34} fontFamily={font} fill="#1a2418">{state}</text>
-    <g transform={`translate(${x + DMM.w / 2} ${y + 500})`}><circle r={120} fill="#1d2027" stroke="#000" strokeWidth={6} />{['V⎓', 'V~', 'Ω', 'A'].map((k, i) => { const a = (-60 + i * 40) * Math.PI / 180; return <text key={k} x={Math.sin(a) * 150} y={-Math.cos(a) * 150 + 10} textAnchor="middle" fontSize={32} fontWeight={i === 0 ? 800 : 500} fill={i === 0 ? '#fff' : '#3a2a00'}>{k}</text>; })}
-      <circle r={78} fill="#3a404b" stroke="#000" strokeWidth={4} /><path d="M0 0L-48-48" stroke="#fff" strokeWidth={10} strokeLinecap="round" /></g>
+    <text x={x + DMM.w - 130} y={y + 330} textAnchor="end" fontSize={44} fontFamily={font} fill="#1a2418">{unit}</text><text x={x + 130} y={y + 150} fontSize={34} fontFamily={font} fill="#1a2418">{state}</text><text x={x + 130} y={y + 330} fontSize={30} fontFamily={font} fill="#1a2418">AUTO · 10 MΩ</text>
+    <g transform={`translate(${x + DMM.w / 2} ${y + 500})`} onPointerDown={e => { e.stopPropagation(); onMode(); }} style={{ cursor: 'pointer' }}><circle r={120} fill="#1d2027" stroke="#000" strokeWidth={6} />{DMM_SYM.map((k, i) => { const a = (-80 + i * 40) * Math.PI / 180; return <text key={k} x={Math.sin(a) * 152} y={-Math.cos(a) * 152 + 10} textAnchor="middle" fontSize={32} fontWeight={i === mi ? 800 : 500} fill={i === mi ? '#fff' : '#3a2a00'}>{k}</text>; })}
+      <circle r={78} fill="#3a404b" stroke="#000" strokeWidth={4} /><path d="M0 0V-62" stroke="#fff" strokeWidth={10} strokeLinecap="round" transform={`rotate(${-80 + mi * 40})`} /></g>
     <Jack x={JACK.dmmRed[0]} y={JACK.dmmRed[1]} c="#e5484d" label={red ? 'V Ω' : 'V Ω ▸'} hot={!red} onClick={() => onJack('red')} />
     <Jack x={JACK.dmmBlack[0]} y={JACK.dmmBlack[1]} c="#222" label={black ? 'COM' : 'COM ▸'} hot={!black} onClick={() => onJack('black')} /></g>;
 }
 
-export type Trace = { c: string; v: number[] | null };
+export interface Trace { c: string; v: number[] | null; vdiv: number; mode: 'dc' | 'ac' | 'gnd'; name: string }
 // Choix d'une sensibilité 1-2-5 pour que la courbe tienne dans l'écran.
 export const niceVdiv = (peak: number, divs: number) => { const need = Math.max(peak, 1e-6) / divs; const e = Math.pow(10, Math.floor(Math.log10(need))); const m = need / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; };
-export function Scope({ t, traces, tdiv, ch1, ch2, onJack, running }: { t: number[]; traces: Trace[]; tdiv: number; ch1?: string; ch2?: string; onJack: (k: string) => void; running: boolean }) {
-  const x = SCOPE.x, y = BENCH_Y0, SX = x + 60, SY = y + 100, SW = 800, SH = 600, dx = SW / 10, dy = SH / 8;
-  const all = traces.flatMap(q => q.v ?? []); const lo = all.length ? Math.min(...all) : 0, hi = all.length ? Math.max(...all) : 0; const unipolar = lo >= -1e-9;
-  const vdiv = niceVdiv(Math.max(Math.abs(hi), Math.abs(lo)), unipolar ? 6.6 : 3.6); const zero = SY + (unipolar ? SH - dy : SH / 2);
-  const tmax = tdiv * 10; const X = (tt: number) => SX + (tt / tmax) * SW; const Y = (v: number) => zero - (v / vdiv) * dy;
+// Voie vue à l'écran : couplage (DC, AC retire la moyenne, GND = zéro) puis sensibilité automatique si elle n'est pas imposée.
+export function shape(raw: number[] | null, mode: 'dc' | 'ac' | 'gnd', manual?: number): { v: number[] | null; vdiv: number; zero: 'mid' | 'low' } {
+  if (!raw) return { v: null, vdiv: manual || 1, zero: 'mid' };
+  const m = raw.reduce((a, b) => a + b, 0) / raw.length; const v = mode === 'gnd' ? raw.map(() => 0) : mode === 'ac' ? raw.map(x => x - m) : raw; const lo = Math.min(...v), hi = Math.max(...v); const uni = mode === 'dc' && lo >= -1e-9 && hi > 1e-9;
+  return { v, zero: uni ? 'low' : 'mid', vdiv: manual || niceVdiv(uni ? hi : Math.max(Math.abs(hi), Math.abs(lo)), uni ? 6.6 : 3.6) };
+}
+// Écran d'oscilloscope (dix divisions sur huit) : réutilisé par l'appareil de la paillasse et par la grande fenêtre d'analyse.
+export function ScopeScreen({ x, y, w, h, fs, t, traces, tdiv, trig, running, fft }: { x: number; y: number; w: number; h: number; fs: number; t: number[]; traces: (Trace & { zero: 'mid' | 'low' })[]; tdiv: number; trig?: { ch: number; level: number }; running: boolean; fft?: boolean }) {
+  const dx = w / 10, dy = h / 8, tmax = tdiv * 10, id = `scr${Math.round(x)}${Math.round(y)}`; const X = (tt: number) => x + (tt / tmax) * w;
+  const zero = (q: { zero: 'mid' | 'low' }) => y + (q.zero === 'low' ? h - dy : h / 2); const Y = (q: Trace & { zero: 'mid' | 'low' }, v: number) => zero(q) - (v / q.vdiv) * dy;
+  return <g>
+    <clipPath id={id}><rect x={x} y={y} width={w} height={h} /></clipPath><rect x={x} y={y} width={w} height={h} fill="#06140f" />
+    <g stroke="#1f5a45" strokeWidth={Math.max(1, fs / 14)}>{Array.from({ length: 11 }, (_, i) => <path key={'v' + i} d={`M${x + i * dx} ${y}V${y + h}`} opacity={i % 5 === 0 ? 0.9 : 0.5} />)}{Array.from({ length: 9 }, (_, i) => <path key={'h' + i} d={`M${x} ${y + i * dy}H${x + w}`} opacity={i === 4 ? 0.9 : 0.5} />)}</g>
+    <g clipPath={`url(#${id})`}>{traces.map((q, k) => q.v && t.length > 1 ? <polyline key={k} fill="none" stroke={q.c} strokeWidth={Math.max(2, fs / 6)} strokeLinejoin="round" points={q.v.map((v, i) => `${X(t[i]).toFixed(1)},${Math.max(y - 40, Math.min(y + h + 40, Y(q, v))).toFixed(1)}`).join(' ')} /> : null)}</g>
+    {traces.map((q, k) => q.v ? <path key={'g' + k} d={`M${x - fs * 0.1} ${zero(q) - fs * 0.35}L${x + fs * 0.55} ${zero(q)}L${x - fs * 0.1} ${zero(q) + fs * 0.35}Z`} fill={q.c} /> : null)}
+    {trig && traces[trig.ch]?.v && <path d={`M${x + w + fs * 0.1} ${Y(traces[trig.ch], trig.level)}l${-fs * 0.6} ${-fs * 0.3}v${fs * 0.6}z`} fill={traces[trig.ch].c} />}
+    {traces.map((q, k) => q.v ? <text key={'l' + k} x={x + 12 + k * fs * 11} y={y + h - fs * 0.5} fontSize={fs} fontFamily={font} fill={q.c}>{`${q.name} ${fmt(q.vdiv, 'V')}/div${q.mode === 'ac' ? ' ~' : q.mode === 'gnd' ? ' GND' : ''}`}</text> : null)}
+    <text x={x + w - 12} y={y + h - fs * 0.5} textAnchor="end" fontSize={fs} fontFamily={font} fill="#9fe8b4">{fft ? 'FFT' : `${fmt(tdiv, 's')}/div`}</text>
+    {!running && <text x={x + w / 2} y={y + h / 2} textAnchor="middle" fontSize={fs * 1.6} fontFamily={font} fill="#9fe8b4" opacity={0.7}>▶ …</text>}</g>;
+}
+export function Scope({ t, traces, tdiv, ch1, ch2, onJack, running, trig }: { t: number[]; traces: (Trace & { zero: 'mid' | 'low' })[]; tdiv: number; ch1?: string; ch2?: string; onJack: (k: string) => void; running: boolean; trig?: { ch: number; level: number } }) {
+  const x = SCOPE.x, y = BENCH_Y0, SX = x + 60, SY = y + 100, SW = 800, SH = 600;
   return <g role="img" aria-label="Oscilloscope">
     <Body x={x} w={SCOPE.w} fill="#2a2f39" title="OSCILLOSCOPE" />
     <rect x={SX - 12} y={SY - 12} width={SW + 24} height={SH + 24} rx={20} fill="#0a0c0f" stroke="#000" strokeWidth={6} />
-    <clipPath id="scr"><rect x={SX} y={SY} width={SW} height={SH} /></clipPath><rect x={SX} y={SY} width={SW} height={SH} fill="#06140f" />
-    <g stroke="#1f5a45" strokeWidth={2}>{Array.from({ length: 11 }, (_, i) => <path key={'v' + i} d={`M${SX + i * dx} ${SY}V${SY + SH}`} opacity={i % 5 === 0 ? 0.9 : 0.5} />)}{Array.from({ length: 9 }, (_, i) => <path key={'h' + i} d={`M${SX} ${SY + i * dy}H${SX + SW}`} opacity={i === 4 ? 0.9 : 0.5} />)}</g>
-    <path d={`M${SX} ${zero}H${SX + SW}`} stroke="#ffffff" strokeWidth={2} strokeDasharray="10 12" opacity={0.35} />
-    <g clipPath="url(#scr)">{traces.map((q, k) => q.v && t.length > 1 ? <polyline key={k} fill="none" stroke={q.c} strokeWidth={5} strokeLinejoin="round" points={q.v.map((v, i) => `${X(t[i]).toFixed(1)},${Math.max(SY - 40, Math.min(SY + SH + 40, Y(v))).toFixed(1)}`).join(' ')} /> : null)}</g>
-    <text x={SX + 12} y={SY + SH - 14} fontSize={28} fontFamily={font} fill="#ffd54a">{ch1 ? `CH1 ${fmt(vdiv, 'V')}/div` : ''}</text><text x={SX + 330} y={SY + SH - 14} fontSize={28} fontFamily={font} fill="#4fd8ff">{ch2 ? `CH2 ${fmt(vdiv, 'V')}/div` : ''}</text>
-    <text x={SX + SW - 12} y={SY + SH - 14} textAnchor="end" fontSize={28} fontFamily={font} fill="#9fe8b4">{fmt(tdiv, 's')}/div</text>
-    {!running && <text x={SX + SW / 2} y={SY + SH / 2} textAnchor="middle" fontSize={44} fontFamily={font} fill="#9fe8b4" opacity={0.7}>▶ …</text>}
+    <ScopeScreen x={SX} y={SY} w={SW} h={SH} fs={28} t={t} traces={traces} tdiv={tdiv} trig={trig} running={running} />
     <Knob x={x + 1050} y={y + 200} r={70} a={30} /><Knob x={x + 1050} y={y + 420} r={52} a={-60} /><Knob x={x + 1190} y={y + 420} r={52} a={80} />
     <text x={x + 1050} y={y + 300} textAnchor="middle" fontSize={26} fill="#aab2c0">SEC/DIV</text><text x={x + 1120} y={y + 515} textAnchor="middle" fontSize={26} fill="#aab2c0">VOLTS/DIV</text>
     <Jack x={JACK.ch1[0]} y={JACK.ch1[1]} c="#ffd54a" label={ch1 ? 'CH1' : 'CH1 ▸'} hot={!ch1} onClick={() => onJack('ch1')} />
     <Jack x={JACK.ch2[0]} y={JACK.ch2[1]} c="#4fd8ff" label={ch2 ? 'CH2' : 'CH2 ▸'} hot={!ch2} onClick={() => onJack('ch2')} /></g>;
+}
+
+// Générateur de fonctions : sinus, carré, triangle ; sa sortie (50 Ω) se pose dans un trou de la plaque.
+export function GenBody({ wave, f, amp, on, hole, onJack }: { wave: string; f: string; amp: string; on: boolean; hole?: string; onJack: () => void }) {
+  const x = GEN.x, y = BENCH_Y0, p = wave === 'sine' ? 'M0 40C30 -20 60 -20 90 40S150 100 180 40' : wave === 'tri' ? 'M0 40L45 0L135 80L180 40' : 'M0 80V0H90V80H180V0';
+  return <g role="img" aria-label="Function generator"><Body x={x} w={GEN.w} fill="#2f4a63" title="FUNCTION GEN" />
+    <rect x={x + 60} y={y + 110} width={GEN.w - 120} height={240} rx={14} fill="#05100a" stroke="#000" strokeWidth={6} />
+    <g transform={`translate(${x + 100} ${y + 150})`}><path d={p} fill="none" stroke={on ? '#46ff8f' : '#1c4a30'} strokeWidth={9} /></g>
+    <text x={x + GEN.w - 100} y={y + 220} textAnchor="end" fontSize={74} fontFamily={font} fontWeight={700} fill={on ? '#46ff8f' : '#1c4a30'}>{f}</text><text x={x + GEN.w - 100} y={y + 300} textAnchor="end" fontSize={56} fontFamily={font} fill={on ? '#46ff8f' : '#1c4a30'}>{amp}</text>
+    <Knob x={x + 200} y={y + 500} r={56} a={20} /><Knob x={x + 600} y={y + 500} r={56} a={-50} />
+    <Jack x={JACK.gen[0]} y={JACK.gen[1]} c="#2fa84f" label={hole ? 'OUT 50Ω' : 'OUT ▸'} hot={!hole} onClick={onJack} /></g>;
+}
+// Analyseur de spectre : aperçu de la courbe (valeurs 0 à 1) ; la grande vue est dans la fenêtre d'analyse.
+export function SaBody({ pts, label, on }: { pts: number[]; label: string; on: boolean }) {
+  const x = SA.x, y = BENCH_Y0, SX = x + 60, SY = y + 100, SW = 900, SH = 560;
+  return <g role="img" aria-label="Spectrum analyzer"><Body x={x} w={SA.w} fill="#3a2f4a" title="SPECTRUM ANALYZER" />
+    <rect x={SX - 12} y={SY - 12} width={SW + 24} height={SH + 24} rx={20} fill="#0a0c0f" stroke="#000" strokeWidth={6} /><rect x={SX} y={SY} width={SW} height={SH} fill="#071016" />
+    <g stroke="#24475a" strokeWidth={2}>{Array.from({ length: 11 }, (_, i) => <path key={'v' + i} d={`M${SX + i * SW / 10} ${SY}V${SY + SH}`} />)}{Array.from({ length: 9 }, (_, i) => <path key={'h' + i} d={`M${SX} ${SY + i * SH / 8}H${SX + SW}`} />)}</g>
+    {on && pts.length > 1 && <polyline fill="none" stroke="#ffd54a" strokeWidth={4} strokeLinejoin="round" points={pts.map((v, i) => `${(SX + i / (pts.length - 1) * SW).toFixed(1)},${(SY + SH - Math.max(0, Math.min(1, v)) * SH).toFixed(1)}`).join(' ')} />}
+    <text x={SX + 14} y={SY + SH - 16} fontSize={28} fontFamily={font} fill="#9fe8b4">{on ? label : '—'}</text>
+    <Knob x={x + 1130} y={y + 220} r={70} a={40} /><Knob x={x + 1130} y={y + 450} r={52} a={-30} />
+    <circle cx={x + 1130} cy={y + 640} r={34} fill="#0d0f13" stroke="#555b66" strokeWidth={6} /><text x={x + 1130} y={y + 722} textAnchor="middle" fontSize={26} fill="#d6dae2" fontWeight={700}>RF IN 50Ω</text></g>;
 }
 
 // Cordon de la prise de l'instrument à la pointe posée dans un trou de la plaque.

@@ -163,3 +163,15 @@ svg.canvas.bbcanvas{background:var(--desk-b)}
 .enc .dot{width:12px;height:12px;border-radius:99px;border:1px solid var(--line);display:inline-block}.enc .sub{list-style:none;margin:0 0 4px 14px;padding:0}.enc .tree small{color:var(--accent)}
 .enc .card.look .rgbrow{margin:2px 0}.enc .draw .seg button{padding:2px 8px}.enc .draw label.file{display:contents}
 .enc .left .cpick,.enc .right .cpick{margin-top:6px}
+/* Plaque d'essai : fenêtre d'analyse (oscilloscope, analyseur CEM, parasites, équipements) */
+.tsel{display:inline-flex;align-items:center;gap:4px;margin:0}.tsel select{width:auto}
+.anal{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.28);min-height:0}
+.anal-bar{display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}.anal-bar button[aria-pressed=true]{background:var(--primary);color:#fff}
+.anal-body{flex:1;min-height:0;overflow:auto;padding:8px 10px}
+.anal-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(240px,1fr);gap:12px;align-items:start}
+@media(max-width:900px){.anal-grid{grid-template-columns:minmax(0,1fr)}}
+.anal-svg{width:100%;height:auto;max-height:62vh;display:block;touch-action:manipulation}
+.anal-side{display:flex;flex-direction:column;gap:6px;min-width:0}.anal-f{display:flex;flex-direction:column;gap:2px;margin:0;font-size:.85em}.anal-f span{display:flex;gap:4px;align-items:center}
+.anal-t{width:100%;border-collapse:collapse;font-size:.82em;font-variant-numeric:tabular-nums}.anal-t th,.anal-t td{padding:2px 6px;text-align:right;border-bottom:1px solid var(--line)}.anal-t th:first-child{text-align:left}
+.anal-cur{margin:0;font-size:.85em;font-variant-numeric:tabular-nums}.anal-tips{margin:0;padding-inline-start:18px;font-size:.82em}.anal-tips li{margin:3px 0}
+.anal-gear{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;align-items:start}.anal-gear .card{margin:0}.anal-gear summary{cursor:pointer}

@@ -2,7 +2,11 @@
 import type { Circuit, Part, Wire } from './circuit';
 import { LIB, canonPin, npnOf, pinPos } from './library';
 
-export const COLS = 30;
+// Tailles de plaque (colonnes) et support : « bb » = plaque sans soudure à bandes de 5 trous, « cu » = plaque cuivrée sans soudure (plots isolés + plan de masse).
+export const SIZES = { mini: 17, half: 30, full: 63, xl: 126 } as const; export type Size = keyof typeof SIZES; export type Sub = 'bb' | 'cu';
+export let COLS = 30; export let SUB: Sub = 'bb';
+// À appeler avant toute lecture de la plaque d'un circuit : fixe la taille et le support courants d'après circuit.bench.
+export function syncBoard(c: object) { const b = ((c as { bench?: unknown }).bench ?? {}) as { size?: Size; sub?: Sub }; COLS = SIZES[b.size ?? 'half'] ?? 30; SUB = b.sub === 'cu' ? 'cu' : 'bb'; }
 export const ROWS: [string, number][] = [['T+', 0], ['T-', 100], ['a', 300], ['b', 400], ['c', 500], ['d', 600], ['e', 700], ['f', 900], ['g', 1000], ['h', 1100], ['i', 1200], ['j', 1300], ['B+', 1500], ['B-', 1600]];
 const rowY = (k: string) => ROWS.find(r => r[0] === k)![1];
 const isRail = (k: string) => k[0] === 'T' || k[0] === 'B';
@@ -11,8 +15,8 @@ export function holeAt(x: number, y: number): string | null {
   const c = Math.round(x / 100); if (c < 0 || c >= COLS || Math.abs(x - c * 100) > 50) return null;
   const r = ROWS.find(([, ry]) => Math.abs(y - ry) <= 50); return r ? `${c}:${r[0]}` : null;
 }
-export const strip = (h: string) => { const [c, r] = h.split(':'); return isRail(r) ? 'rail:' + r : `${c}:${'abcde'.includes(r) ? 't' : 'b'}`; };
-const stripHoles = (s: string): string[] => s.startsWith('rail:') ? Array.from({ length: COLS }, (_, c) => `${c}:${s.slice(5)}`) : (() => { const [c, h] = s.split(':'); return ('t' === h ? 'abcde' : 'fghij').split('').map(r => `${c}:${r}`); })();
+export const strip = (h: string) => { const [c, r] = h.split(':'); return isRail(r) ? (SUB === 'cu' && r[1] === '-' ? 'rail:GND' : 'rail:' + r) : SUB === 'cu' ? 'pad:' + h : `${c}:${'abcde'.includes(r) ? 't' : 'b'}`; };
+const stripHoles = (s: string): string[] => s.startsWith('pad:') ? [s.slice(4)] : s === 'rail:GND' ? Array.from({ length: COLS }, (_, c) => [`${c}:T-`, `${c}:B-`]).flat() : s.startsWith('rail:') ? Array.from({ length: COLS }, (_, c) => `${c}:${s.slice(5)}`) : (() => { const [c, h] = s.split(':'); return ('t' === h ? 'abcde' : 'fghij').split('').map(r => `${c}:${r}`); })();
 
 export const onBreadboard = (p: Part) => !!LIB[p.type] && LIB[p.type].kind !== 'M' && LIB[p.type].kind !== 'P'; // les cartes restent à côté de la plaque
 export const GAP_Y = 800; // milieu de la rainure : un circuit DIP s'y pose à cheval (rangées e et f)
@@ -53,13 +57,13 @@ function boardUnion(c: Circuit): U {
   return u;
 }
 // Réseaux de la plaque : broche → réseau (absent si hors plaque).
-export function bbNets(c: Circuit): Map<string, string> {
+export function bbNets(c: Circuit): Map<string, string> { syncBoard(c);
   const u = boardUnion(c); const out = new Map<string, string>();
   for (const p of c.parts) for (const q of partPins(p)) if (q.hole) out.set(keyOf(p.id, q.pin), u.f(strip(q.hole)));
   return out;
 }
 // Broche (« id.broche ») portée par le même réseau qu'un trou : sert aux instruments de mesure (sonde posée dans un trou quelconque).
-export function pinAtHole(c: Circuit, hole: string): string | null {
+export function pinAtHole(c: Circuit, hole: string): string | null { syncBoard(c);
   const u = boardUnion(c), n = u.f(strip(hole));
   for (const p of c.parts) for (const q of partPins(p)) if (q.hole && u.f(strip(q.hole)) === n) return keyOf(p.id, q.pin);
   return null;
@@ -67,7 +71,7 @@ export function pinAtHole(c: Circuit, hole: string): string | null {
 // Tension d'un trou d'après les tensions de broches d'une simulation.
 export const holeVoltage = (c: Circuit, hole: string, pinV: Record<string, number>): number | undefined => { const k = pinAtHole(c, hole); return k ? pinV[k] : undefined; };
 // Circuit dont les fils du schéma sont remplacés par la connectivité de la plaque (pour simuler ce qui est réellement câblé).
-export function deriveFromBoard(c: Circuit): Circuit {
+export function deriveFromBoard(c: Circuit): Circuit { syncBoard(c);
   const nets = new Map<string, { part: number; pin: string }[]>();
   for (const [k, n] of bbNets(c)) { const [id, pin] = [parseInt(k), k.slice(k.indexOf('.') + 1)]; nets.set(n, [...(nets.get(n) ?? []), { part: id, pin }]); }
   let id = c.nextId; const wires: Wire[] = c.wires.filter(w => w.view !== 'schematic');
@@ -81,7 +85,7 @@ function schNets(c: Circuit): U {
   const g = c.parts.filter(p => p.type === 'ground').map(p => keyOf(p.id, 'G')); for (let i = 1; i < g.length; i++) u.u(g[0], g[i]);
   return u;
 }
-export function compare(c: Circuit): string[] {
+export function compare(c: Circuit): string[] { syncBoard(c);
   const out: string[] = []; const bb = bbNets(c); const sch = schNets(c); const lab = (k: string) => { const p = c.parts.find(x => x.id === parseInt(k)); return `${p?.label ?? '?'}.${k.slice(k.indexOf('.') + 1)}`; };
   const placed: string[] = [];
   for (const p of c.parts) { if (!onBreadboard(p)) continue; if (!p.views.breadboard) { out.push(`${p.label} : non placée sur la plaque.`); continue; }
@@ -94,9 +98,9 @@ export function compare(c: Circuit): string[] {
 }
 const occupied = (c: Circuit) => { const s = new Set<string>(); for (const p of c.parts) for (const q of partPins(p)) if (q.hole) s.add(q.hole); for (const w of bbWires(c)) for (const h of jumperEnds(w)) if (h) s.add(h); return s; };
 
-export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } {
+export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } { syncBoard(c);
   const warnings: string[] = []; let parts = c.parts.slice();
-  const slots: [number, string][] = []; for (const r of ['a', 'f', 'c', 'h']) for (const col of [3, 9, 15, 21, 27]) slots.push([col, r]);
+  const slots: [number, string][] = []; for (const r of ['a', 'f', 'c', 'h']) for (let col = 3; col < COLS - 2; col += 6) slots.push([col, r]);
   const at = (p: Part, x: number, y: number): Part => ({ ...p, views: { ...p.views, breadboard: { at: [x, y] as [number, number], rot: 0 } } });
   const strips = () => new Set(parts.flatMap(p => p.type === 'ground' ? [] : partPins(p).flatMap(q => q.hole ? [strip(q.hole)] : [])));
   const place = (p: Part): Part => {
@@ -120,12 +124,12 @@ export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } 
   for (const i of parts.map((_, i) => i).sort((a, b) => rank(parts[a]) - rank(parts[b]))) parts[i] = place(parts[i]);
   return { circuit: { ...c, parts }, warnings };
 }
-export function autoWire(c: Circuit): { circuit: Circuit; warnings: string[] } {
+export function autoWire(c: Circuit): { circuit: Circuit; warnings: string[] } { syncBoard(c);
   const warnings: string[] = []; const sch = schNets(c); const groups = new Map<string, { k: string; hole: string }[]>();
   for (const p of c.parts) for (const q of partPins(p)) if (q.hole) { const k = keyOf(p.id, q.pin), s = sch.f(k); groups.set(s, [...(groups.get(s) ?? []), { k, hole: q.hole }]); }
   const u = new U(); joinInside(c, u); const used = occupied(c); for (const w of bbWires(c)) { const [a, b] = jumperEnds(w); if (a && b) u.u(strip(a), strip(b)); }
   const wires = [...c.wires]; let id = c.nextId;
-  const free = (s: string, x: number) => stripHoles(s).filter(h => !used.has(h)).sort((a, b) => Math.abs(holeXY(a)[0] - x) - Math.abs(holeXY(b)[0] - x))[0];
+  const free = (s: string, x: number) => stripHoles(s).filter(h => !used.has(h) || s.startsWith('pad:')).sort((a, b) => Math.abs(holeXY(a)[0] - x) - Math.abs(holeXY(b)[0] - x))[0];
   for (const l of groups.values()) for (let i = 1; i < l.length; i++) {
     const A = strip(l[i - 1].hole), B = strip(l[i].hole); if (u.f(A) === u.f(B)) continue;
     const ha = free(A, holeXY(l[i].hole)[0]); used.add(ha ?? ''); const hb = free(B, holeXY(l[i - 1].hole)[0]);
@@ -137,7 +141,7 @@ export function autoWire(c: Circuit): { circuit: Circuit; warnings: string[] } {
 
 // Plaque → schéma : toute liaison réalisée sur la plaque (fils, rails, bandes) mais absente du schéma devient un fil de schéma (gen « bb »).
 // Les fils « bb » précédents sont recalculés ; les fils tracés à la main dans le schéma ne sont jamais touchés.
-export function linkFromBoard(c: Circuit): Circuit {
+export function linkFromBoard(c: Circuit): Circuit { syncBoard(c);
   const keep = c.wires.filter(w => !(w.view === 'schematic' && w.gen === 'bb')); const sch = schNets({ ...c, wires: keep });
   const groups = new Map<string, string[]>(); for (const [k, n] of bbNets(c)) groups.set(n, [...(groups.get(n) ?? []), k]);
   let id = c.nextId; const add: Wire[] = []; const ref = (k: string) => ({ part: parseInt(k), pin: k.slice(k.indexOf('.') + 1) });
