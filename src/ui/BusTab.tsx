@@ -41,6 +41,30 @@ export const CAN_PRE: Record<string, { fr: string; en: string; f: CanFrame[] }> 
   multi: { fr: 'Trois messages : l\'arbitrage dépend de l\'identifiant', en: 'Three messages: arbitration depends on the identifier', f: [{ id: 0x100, data: [0xaa, 0x55] }, { id: 0x200, data: [0x01] }, { id: 0x080, data: [0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0] }] },
 };
 export interface Lane { name: string; v: ArrayLike<number>; c: string; thr?: [number, number] }
+// Les décodeurs (core/buses.ts) écrivent leurs notes et erreurs en français : on les met en anglais puis dans la langue choisie.
+const DEC: [RegExp, string][] = [
+  [/^Débit trop élevé pour la fréquence d'échantillonnage \(moins de 3 échantillons par bit\)\.$/, 'Rate too high for the sampling frequency (fewer than 3 samples per bit).'],
+  [/^Moins de 4 échantillons par bit : augmentez la fréquence d'échantillonnage\.$/, 'Fewer than 4 samples per bit: raise the sampling rate.'],
+  [/^Transaction non terminée \(pas de STOP\) dans la capture\.$/, 'Transaction not finished (no STOP) in the capture.'],
+  [/^L'horloge repose à (\d) : cela correspond au mode (\d) ou (\d) \(CPOL = (\d)\), pas au mode (\d) choisi\.$/, 'The clock idles at $1: this matches mode $2 or $3 (CPOL = $4), not the chosen mode $5.'],
+  [/^(\S+) : pas d'acquittement \(NACK\)$/, '$1 : no acknowledge (NACK)'],
+  [/^Personne ne répond : adresse fausse, composant non alimenté ou pull-up absentes\.$/, 'Nobody answers: wrong address, unpowered device or missing pull-ups.'],
+  [/^(\d+) bit\(s\) seulement$/, '$1 bit(s) only'],
+  [/^CRC faux \(reçu (0x[0-9a-f]+), calculé (0x[0-9a-f]+)\)$/, 'CRC wrong (received $1, computed $2)'],
+  [/^pas d'acquittement : aucun autre nœud ne l'a reçue \(câblage, débit ou terminaison \?\)$/, 'no acknowledge: no other node received it (wiring, rate or termination?)'],
+  [/^erreur de bourrage \(6 bits identiques\)$/, 'stuffing error (6 identical bits)'],
+  [/^erreur de forme \(délimiteur ou EOF\)$/, 'form error (delimiter or EOF)'],
+  [/^octet incomplet$/, 'incomplete byte'], [/^incomplet$/, 'incomplete'], [/^mot incomplet$/, 'incomplete word'], [/^trame invalide$/, 'invalid frame'], [/^trame incomplète$/, 'incomplete frame'],
+];
+const UART_ERR: Record<string, string> = { 'parité': 'parity', 'trame (stop)': 'framing (stop)', 'stop': 'stop' };
+function dt(s: string, lang: string): string {
+  if (lang === 'fr') return s;
+  const u = /^(\S+) : (parité|trame \(stop\))(?: \+ (stop))?$/.exec(s);
+  let en: string | null = u ? `${u[1]} : ${UART_ERR[u[2]]}${u[3] ? ' + stop' : ''}` : null;
+  if (en === null) for (const [re, r] of DEC) if (re.test(s)) { en = s.replace(re, r); break; }
+  return en === null ? s : tx(lang, s, en);
+}
+const localize = (b: Bus, lang: string): Bus => lang === 'fr' ? b : { ...b, dec: { notes: b.dec.notes.map(n => dt(n, lang)), frames: b.dec.frames.map(f => ({ ...f, text: dt(f.text, lang), err: f.err && dt(f.err, lang) })), msgs: b.dec.msgs.map(m => ({ ...m, text: dt(m.text, lang), errs: m.errs.map(e => dt(e, lang)) })) } };
 export interface Bus { fs: number; lanes: Lane[]; dec: Decoded; checks: Check[]; head: string; err?: string }
 const loc = (k: boolean, fr: string, en: string, why: { fr: string; en: string }, soft = false): Check => ({ level: k ? 'ok' : soft ? 'warn' : 'fail', fr, en, why });
 
@@ -128,7 +152,7 @@ export default function BusTab({ T, lang, circuit, B, nl, on }: { T: TF; lang: s
     if (!p.probe || !on || !nl) return null; const node = (h?: string) => { const k = h ? pinAtHole(circuit, h) : null; return k ? nl.pinNode.get(k) : undefined; }, a = node(B.ch1), b = node(B.ch2); if (a === undefined) return null;
     const Tw = p.proto === 'i2c' ? 40 / I2C_MODES[p.i2c].f : p.proto === 'can' ? 150 / p.canBaud : 40 / p.baud, N = 8192; try { const cap = capture(nl, Tw, N, N); return { a: Float64Array.from(column(cap, a)), b: b !== undefined ? Float64Array.from(column(cap, b)) : null, fs: N / Tw }; } catch { return null; }
   }, [p.probe, p.proto, p.baud, p.canBaud, p.i2c, on, nl, circuit, B.ch1, B.ch2]);
-  const bus = useMemo(() => build(p, T, probe), [p, probe, lang]);
+  const bus = useMemo(() => localize(build(p, T, probe), lang), [p, probe, lang]);
   const num = (k: keyof P, label: string, step = 1, min = 0) => <label className="anal-f">{label}<input type="number" value={p[k] as number} step={step} min={min} onChange={e => { const v = +e.target.value; if (isFinite(v)) set({ [k]: v } as Partial<P>); }} /></label>;
   const rng_ = (k: keyof P, label: string, min: number, max: number, step: number, unit = '') => <label className="anal-f">{label} : <b>{(p[k] as number)}{unit}</b><input type="range" min={min} max={max} step={step} value={p[k] as number} onChange={e => set({ [k]: +e.target.value } as Partial<P>)} /></label>;
   const chk = (k: keyof P, label: string) => <label className="anal-f" style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={!!p[k]} onChange={e => set({ [k]: e.target.checked } as Partial<P>)} />{label}</label>;
