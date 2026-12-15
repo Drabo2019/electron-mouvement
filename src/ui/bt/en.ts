@@ -549,4 +549,5 @@ export default [
 "High level {} V for a {} V receiver (it requires ≥ {} V)",
 "MISO delay {} ns for a half period of {}",
 "Rise time {} ns for a period of {}",
+"Swing {} … +{} V (standard: ±3 to ±15 V)",
 ];

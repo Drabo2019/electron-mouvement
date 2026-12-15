@@ -369,4 +369,5 @@ export default [
 "High-Pegel {} V für einen {}-V-Empfänger (er verlangt ≥ {} V)",
 "MISO-Verzögerung {} ns bei einer halben Periode von {}",
 "Anstiegszeit {} ns bei einer Periode von {}",
+"Hub {} … +{} V (Norm: ±3 bis ±15 V)",
 ];

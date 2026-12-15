@@ -369,4 +369,5 @@ export default [
 "Kiwango cha juu {} V kwa kipokezi cha {} V (kinahitaji ≥ {} V)",
 "Ucheleweshaji wa MISO {} ns kwa nusu kipindi cha {}",
 "Muda wa kupanda {} ns kwa kipindi cha {}",
+"Mwendo {} … +{} V (kiwango: ±3 hadi ±15 V)",
 ];

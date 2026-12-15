@@ -369,4 +369,5 @@ export default [
 "Nivel alto {} V para un receptor de {} V (exige ≥ {} V)",
 "Retardo de MISO {} ns para medio periodo de {}",
 "Tiempo de subida {} ns para un periodo de {}",
+"Excursión {} … +{} V (norma: ±3 a ±15 V)",
 ];
