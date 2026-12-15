@@ -15,7 +15,7 @@ syncBoard({ bench: { sub: 'cu' } }); assert.notEqual(strip('5:b'), strip('5:e'))
 syncBoard({ bench: { sub: 'bb' } }); assert.equal(strip('5:b'), strip('5:e')); assert.notEqual(strip('2:T-'), strip('9:B-'));
 
 // l'exemple 555 se place et se câble aussi sur la plaque cuivrée et sur la plaque géante, et simule de la même façon
-for (const bench of [{ sub: 'cu' }, { size: 'full' }, { size: 'xl', sub: 'cu' }, { size: 'mini' }]) {
+for (const bench of [{}, { sub: 'cu' }, { size: 'full' }, { size: 'xl', sub: 'cu' }, { size: 'mini' }]) {
   let c = { ...sample555(), bench }; c.parts = c.parts.map(p => ({ ...p, views: { schematic: p.views.schematic } }));
   const pl = autoPlace(c); c = pl.circuit; const w = autoWire(c); c = w.circuit;
   console.log(JSON.stringify(bench), 'avertissements', pl.warnings.length + w.warnings.length, 'écarts', compare(c).length);

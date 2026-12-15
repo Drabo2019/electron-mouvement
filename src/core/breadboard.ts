@@ -115,7 +115,9 @@ export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } 
     // d'abord un emplacement dont les bandes sont libres ; sinon des trous libres, sans toucher aux bandes d'un circuit ou d'un connecteur
     const multi = new Set(parts.flatMap(q => ['X', 'S', 'Q', 'K', 'T'].includes(LIB[q.type]?.kind) ? partPins(q).flatMap(x => x.hole ? [strip(x.hole)] : []) : []));
     const free = slots.map(([col, r]) => at(p, col * 100, rowY(r)));
-    const q = free.find(clear) ?? free.find(q => partPins(q).every(x => x.hole && !set.has(x.hole) && !multi.has(strip(x.hole))) && !set.has(holeAt(...q.views.breadboard!.at)!));
+    // emplacements espacés d'abord ; sinon n'importe quelle colonne dont les bandes sont libres (plaques étroites) ; en dernier recours des trous libres
+    const dense = ['a', 'f'].flatMap(r => Array.from({ length: Math.max(0, COLS - 3) }, (_, i) => at(p, (i + 1) * 100, rowY(r))));
+    const q = free.find(clear) ?? dense.find(clear) ?? free.find(q => partPins(q).every(x => x.hole && !set.has(x.hole) && !multi.has(strip(x.hole))) && !set.has(holeAt(...q.views.breadboard!.at)!));
     if (!q) { warnings.push(`${p.label} : plus de place sur la plaque.`); return p; }
     return q;
   };
