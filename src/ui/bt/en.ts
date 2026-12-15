@@ -569,4 +569,5 @@ export default [
 "{} : parity",
 "{} : framing (stop)",
 "{} : parity + stop",
+"mode",
 ];

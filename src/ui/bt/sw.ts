@@ -389,4 +389,5 @@ export default [
 "{} : usawa",
 "{} : fremu (simamisha)",
 "{} : usawa + simamisha",
+"hali",
 ];

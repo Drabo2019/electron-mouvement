@@ -389,4 +389,5 @@ export default [
 "{} : Parität",
 "{} : Rahmen (Stopp)",
 "{} : Parität + Stopp",
+"Modus",
 ];

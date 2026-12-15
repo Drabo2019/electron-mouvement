@@ -389,4 +389,5 @@ export default [
 "{} : paridad",
 "{} : trama (stop)",
 "{} : paridad + stop",
+"modo",
 ];

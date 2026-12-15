@@ -389,4 +389,5 @@ export default [
 "{} : paridade",
 "{} : quadro (stop)",
 "{} : paridade + stop",
+"modo",
 ];
