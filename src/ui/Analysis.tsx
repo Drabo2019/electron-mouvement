@@ -8,11 +8,15 @@ import { capture, column, type Cap, type Gen } from '../sim/capture';
 import type { Netlist } from '../sim/netlist';
 import { pick as tx, bt } from './bt';
 import { ScopeScreen, type DmmMode, type Trace } from './Instruments';
+import SignalTab from './Signal';
+import ThermalTab, { type Heat } from './Thermal';
+import type { PalId } from '../core/thermal';
 
 export interface Bench {
   psu?: boolean; dmm?: boolean; scope?: boolean; gen?: boolean; sa?: boolean; map?: boolean; red?: string; black?: string; ch1?: string; ch2?: string; tdiv?: number;
   size?: Size; sub?: Sub; dmode?: DmmMode; v1?: number; v2?: number; x1?: boolean; x2?: boolean; cp1?: 'dc' | 'ac' | 'gnd'; cp2?: 'dc' | 'ac' | 'gnd'; trig?: 'auto' | 'ch1' | 'ch2' | 'off'; tlev?: number;
   wave?: Gen['wave']; gf?: number; gamp?: number; goff?: number; genHole?: string; tr?: number; src?: 'lisn' | 'rf' | 'nf'; lim?: string; rbw?: number; det?: 'pk' | 'qp' | 'av'; fmin?: number; fmax?: number; nf?: [number, number]; mapn?: number;
+  ir?: boolean; irov?: boolean; ta?: number; air?: 'still' | 'fan' | 'box'; tsec?: number; cam?: string; zoom?: number; ceps?: number; pal?: PalId; rlo?: number; rhi?: number; alarm?: number; spot?: [number, number]; // caméra thermique
 }
 export type ScopeData = { t: number[]; tr: (Trace & { zero: 'mid' | 'low' })[]; raw: (number[] | null)[]; trig?: { ch: number; level: number }; err: string };
 
@@ -45,16 +49,18 @@ const Axis = ({ x0, y0, w, h, fa, fb, ya, yb, unit }: { x0: number; y0: number; 
     <text x={x0} y={y0 - 6}>{unit}</text></g>;
 };
 
-export default function Analysis({ lang, circuit, B, setB, sc, emc, nl, tab, setTab, big, setBig, onClose, pick }: { lang: string; circuit: Circuit; B: Bench; setB: (q: Partial<Bench>) => void; sc: ScopeData; emc: EmcData | null; nl: Netlist | null; tab: string; setTab: (t: string) => void; big: boolean; setBig: (b: boolean) => void; onClose: () => void; pick: () => void }) {
+export default function Analysis({ lang, circuit, B, setB, sc, emc, nl, tab, setTab, big, setBig, onClose, pick, on, heat, onProp }: { lang: string; circuit: Circuit; B: Bench; setB: (q: Partial<Bench>) => void; sc: ScopeData; emc: EmcData | null; nl: Netlist | null; tab: string; setTab: (t: string) => void; big: boolean; setBig: (b: boolean) => void; onClose: () => void; pick: () => void; on: boolean; heat: Heat | null; onProp: (id: number, k: string, v: string) => void }) {
   const T = (a: string, b: string) => tx(lang, a, b);
   const sub: Sub = B.sub ?? 'bb';
   return <div className="anal" style={{ height: big ? '100%' : '56%' }} role="region" aria-label={T('Fenêtre d\'analyse', 'Analysis window')}>
     <div className="anal-bar">
-      {([['scope', T('📈 Oscilloscope', '📈 Oscilloscope')], ['sa', T('📡 Analyseur CEM', '📡 EMC analyzer')], ['par', T('⚖ Parasites', '⚖ Parasitics')], ['gear', T('🧰 Équipements', '🧰 Equipment')]] as const).map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+      {([['scope', T('📈 Oscilloscope', '📈 Oscilloscope')], ['sa', T('📡 Analyseur CEM', '📡 EMC analyzer')], ['sig', T('🎛 Signal & bus', '🎛 Signal & bus')], ['ir', T('🌡 Caméra thermique', '🌡 Thermal camera')], ['par', T('⚖ Parasites', '⚖ Parasitics')], ['gear', T('🧰 Équipements', '🧰 Equipment')]] as const).map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       <span style={{ flex: 1 }} /><button onClick={() => setBig(!big)} aria-label={T('Agrandir', 'Enlarge')}>{big ? '⤡' : '⤢'}</button><button onClick={onClose} aria-label={T('Fermer', 'Close')}>✕</button></div>
     <div className="anal-body">
       {tab === 'scope' && <ScopeTab T={T} B={B} setB={setB} sc={sc} />}
       {tab === 'sa' && <SaTab T={T} circuit={circuit} B={B} setB={setB} emc={emc} sub={sub} pick={pick} nl={nl} />}
+      {tab === 'sig' && <SignalTab T={T} lang={lang} circuit={circuit} B={B} setB={setB} nl={nl} on={on} />}
+      {tab === 'ir' && <ThermalTab T={T} lang={lang} B={B} setB={setB} heat={heat} on={on} circuit={circuit} onProp={onProp} />}
       {tab === 'par' && <ParTab T={T} circuit={circuit} B={B} setB={setB} sub={sub} />}
       {tab === 'gear' && <GearTab T={T} lang={lang} />}
     </div></div>;

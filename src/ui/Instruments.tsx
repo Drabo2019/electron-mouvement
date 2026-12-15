@@ -3,12 +3,12 @@
 import { fmt } from '../core/library';
 
 export const BENCH_Y0 = -1150, BENCH_H = 800, BENCH_Y1 = BENCH_Y0 + BENCH_H;
-export const PSU = { x: -200, w: 900 }, DMM = { x: 800, w: 900 }, SCOPE = { x: 1800, w: 1300 }, GEN = { x: 3200, w: 800 }, SA = { x: 4100, w: 1300 };
+export const PSU = { x: -200, w: 900 }, DMM = { x: 800, w: 900 }, SCOPE = { x: 1800, w: 1300 }, GEN = { x: 3200, w: 800 }, SA = { x: 4100, w: 1300 }, IR = { x: 5500, w: 1100 };
 export const JACK: Record<string, [number, number]> = {
   dmmRed: [DMM.x + 250, BENCH_Y1 - 70], dmmBlack: [DMM.x + 650, BENCH_Y1 - 70],
   ch1: [SCOPE.x + 330, BENCH_Y1 - 70], ch2: [SCOPE.x + 560, BENCH_Y1 - 70], gen: [GEN.x + 400, BENCH_Y1 - 70],
 };
-export const BENCH_BOX = `-300 ${BENCH_Y0 - 100} 5800 ${BENCH_H + 100}`;
+export const BENCH_BOX = `-300 ${BENCH_Y0 - 100} 7000 ${BENCH_H + 100}`;
 
 const font = 'ui-monospace,Consolas,"Courier New",monospace';
 const Knob = ({ x, y, r = 46, a = -40 }: { x: number; y: number; r?: number; a?: number }) => <g transform={`translate(${x} ${y})`}><circle r={r} fill="#14171c" stroke="#000" strokeWidth={4} /><circle r={r - 8} fill="#3a404b" /><path d={`M0 0V${-(r - 10)}`} stroke="#fff" strokeWidth={6} strokeLinecap="round" transform={`rotate(${a})`} /></g>;
@@ -104,6 +104,18 @@ export function SaBody({ pts, label, on }: { pts: number[]; label: string; on: b
     <text x={SX + 14} y={SY + SH - 16} fontSize={28} fontFamily={font} fill="#9fe8b4">{on ? label : '—'}</text>
     <Knob x={x + 1130} y={y + 220} r={70} a={40} /><Knob x={x + 1130} y={y + 450} r={52} a={-30} />
     <circle cx={x + 1130} cy={y + 640} r={34} fill="#0d0f13" stroke="#555b66" strokeWidth={6} /><text x={x + 1130} y={y + 722} textAnchor="middle" fontSize={26} fill="#d6dae2" fontWeight={700}>RF IN 50Ω</text></g>;
+}
+
+// Caméra thermique : l'écran montre l'image infrarouge calculée (url) et la température maximale ; le détail est dans la fenêtre d'analyse.
+export function IrBody({ url, label, on, tmax, hot, smooth }: { url: string; label: string; on: boolean; tmax?: number; hot?: string; smooth?: boolean }) {
+  const x = IR.x, y = BENCH_Y0, SX = x + 70, SY = y + 100, SW = 760, SH = 570;
+  return <g role="img" aria-label="Thermal camera"><Body x={x} w={IR.w} fill="#4a3a2a" title="THERMAL CAMERA" />
+    <rect x={SX - 12} y={SY - 12} width={SW + 24} height={SH + 24} rx={20} fill="#0a0c0f" stroke="#000" strokeWidth={6} /><rect x={SX} y={SY} width={SW} height={SH} fill="#10131a" />
+    {on && url ? <image href={url} x={SX} y={SY} width={SW} height={SH} preserveAspectRatio="none" style={{ imageRendering: smooth ? 'auto' : 'pixelated' }} /> : <text x={SX + SW / 2} y={SY + SH / 2} textAnchor="middle" fontSize={44} fontFamily={font} fill="#9fe8b4" opacity={0.7}>▶ …</text>}
+    {on && tmax !== undefined && <><text x={SX + 16} y={SY + 44} fontSize={38} fontFamily={font} fontWeight={700} fill="#fff" stroke="#000" strokeWidth={6} paintOrder="stroke">{tmax.toFixed(1)} °C</text>{hot && <text x={SX + SW - 16} y={SY + 44} textAnchor="end" fontSize={34} fontFamily={font} fill="#fff" stroke="#000" strokeWidth={6} paintOrder="stroke">{hot}</text>}</>}
+    <text x={SX} y={SY + SH + 64} fontSize={28} fontFamily={font} fill="#d6dae2">{label}</text>
+    <Knob x={x + 990} y={y + 230} r={46} a={30} /><Knob x={x + 990} y={y + 400} r={36} a={-40} />
+    <circle cx={x + 990} cy={y + 600} r={34} fill="#0d0f13" stroke="#555b66" strokeWidth={6} /><circle cx={x + 990} cy={y + 600} r={14} fill="#1b2a44" /></g>;
 }
 
 // Cordon de la prise de l'instrument à la pointe posée dans un trou de la plaque.

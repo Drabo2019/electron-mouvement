@@ -175,3 +175,6 @@ svg.canvas.bbcanvas{background:var(--desk-b)}
 .anal-t{width:100%;border-collapse:collapse;font-size:.82em;font-variant-numeric:tabular-nums}.anal-t th,.anal-t td{padding:2px 6px;text-align:right;border-bottom:1px solid var(--line)}.anal-t th:first-child{text-align:left}
 .anal-cur{margin:0;font-size:.85em;font-variant-numeric:tabular-nums}.anal-tips{margin:0;padding-inline-start:18px;font-size:.82em}.anal-tips li{margin:3px 0}
 .anal-gear{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;align-items:start}.anal-gear .card{margin:0}.anal-gear summary{cursor:pointer}
+/* Analyse : onglets Signal & bus et Caméra thermique */
+.anal-body .seg{flex-wrap:wrap}.anal-body details>summary{cursor:pointer}.anal-side input[type=range]{width:100%}.anal-side select,.anal-side input[type=number],.anal-side input:not([type]){max-width:100%}
+.anal-t tbody tr:hover{background:rgba(79,216,255,.08)}
