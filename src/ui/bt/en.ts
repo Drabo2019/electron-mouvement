@@ -198,5 +198,9 @@ export default [
 "Decoupling: 100 nF ceramic as close to the supply pin as possible, short leads; on a strip breadboard a 2–3 cm loop adds 20–40 nH and resonance falls below 10 MHz.",
 "Ground plane: on a copper-clad board the return current runs right under the wire (image current); loop area and radiated field fall by 10–15 dB.",
 "Strip breadboard: spring contacts of 10–100 mΩ, ~2 pF between neighbouring strips; beyond a few MHz results stop being faithful.",
-"Solderless copper-clad board (“dead-bug” / “Manhattan”): leads of a few mm clipped or glued on pads; reliable measurements up to several hundred MHz."
+"Solderless copper-clad board (“dead-bug” / “Manhattan”): leads of a few mm clipped or glued on pads; reliable measurements up to several hundred MHz.",
+"CISPR 32 / EN 55032 class B — conducted (mains)",
+"CISPR 32 / EN 55032 class A — conducted (mains)",
+"CISPR 32 class B — radiated at 10 m",
+"CISPR 32 class A — radiated at 10 m",
 ];

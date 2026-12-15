@@ -63,3 +63,6 @@ console.log('traductions OK', used.length);
 import { TIERS, TIPS } from '../src/core/emcgear';
 const gearEn = [...GEAR.flatMap(g => [g.name.en, g.role.en, g.spec.en, g.tip.en, ...g.how.en]), ...Object.values(TIERS).map(t => t.en), ...TIPS.map(t => t.en)];
 assert.deepEqual(gearEn.filter(s => !BT_EN.includes(s)), [], 'fiches d\'équipement sans traduction');
+import { LIMITS } from '../src/core/emc';
+assert.deepEqual(LIMITS.map(l => l.en).filter(s => !BT_EN.includes(s)), [], 'limites CISPR sans traduction');
+assert.equal(bt('de', LIMITS[0].en), 'CISPR 32 / EN 55032 Klasse B — leitungsgebunden (Netz)');

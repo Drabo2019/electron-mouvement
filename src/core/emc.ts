@@ -10,12 +10,12 @@ export const si = (x: number, u = '') => { if (!isFinite(x)) return '∞ ' + u; 
 
 // ─── Limites normatives (CISPR 32 / EN 55032 ; FCC 15 pour le conduit) : points [MHz, dB], interpolation linéaire en log(f) ───
 type Pts = [number, number][];
-export interface Limit { id: string; name: string; unit: string; qp: Pts; av?: Pts }
+export interface Limit { id: string; name: string; en: string; unit: string; qp: Pts; av?: Pts }
 export const LIMITS: Limit[] = [
-  { id: 'cB', name: 'CISPR 32 / EN 55032 classe B — conduit (secteur)', unit: 'dBµV', qp: [[0.15, 66], [0.5, 56], [0.5, 56], [5, 56], [5, 60], [30, 60]], av: [[0.15, 56], [0.5, 46], [5, 46], [5, 50], [30, 50]] },
-  { id: 'cA', name: 'CISPR 32 / EN 55032 classe A — conduit (secteur)', unit: 'dBµV', qp: [[0.15, 79], [0.5, 79], [0.5, 73], [30, 73]], av: [[0.15, 66], [0.5, 66], [0.5, 60], [30, 60]] },
-  { id: 'rB', name: 'CISPR 32 classe B — rayonné à 10 m', unit: 'dBµV/m', qp: [[30, 30], [230, 30], [230, 37], [1000, 37]] },
-  { id: 'rA', name: 'CISPR 32 classe A — rayonné à 10 m', unit: 'dBµV/m', qp: [[30, 40], [230, 40], [230, 47], [1000, 47]] },
+  { id: 'cB', name: 'CISPR 32 / EN 55032 classe B — conduit (secteur)', en: 'CISPR 32 / EN 55032 class B — conducted (mains)', unit: 'dBµV', qp: [[0.15, 66], [0.5, 56], [0.5, 56], [5, 56], [5, 60], [30, 60]], av: [[0.15, 56], [0.5, 46], [5, 46], [5, 50], [30, 50]] },
+  { id: 'cA', name: 'CISPR 32 / EN 55032 classe A — conduit (secteur)', en: 'CISPR 32 / EN 55032 class A — conducted (mains)', unit: 'dBµV', qp: [[0.15, 79], [0.5, 79], [0.5, 73], [30, 73]], av: [[0.15, 66], [0.5, 66], [0.5, 60], [30, 60]] },
+  { id: 'rB', name: 'CISPR 32 classe B — rayonné à 10 m', en: 'CISPR 32 class B — radiated at 10 m', unit: 'dBµV/m', qp: [[30, 30], [230, 30], [230, 37], [1000, 37]] },
+  { id: 'rA', name: 'CISPR 32 classe A — rayonné à 10 m', en: 'CISPR 32 class A — radiated at 10 m', unit: 'dBµV/m', qp: [[30, 40], [230, 40], [230, 47], [1000, 47]] },
 ];
 export function limitAt(p: Pts | undefined, fMHz: number): number | null {
   if (!p || fMHz < p[0][0] || fMHz > p[p.length - 1][0]) return null;
