@@ -176,6 +176,7 @@ export const ES: [RegExp, string | ((...m: string[]) => string)][] = [
   R('(\\S+) : valeur invalide\\.', '$1: valor no válido.'),
   R('(\\S+) est en court-circuit \\(ses deux broches sont au même nœud\\)\\.', '$1 está en cortocircuito (sus dos pines están en el mismo nudo).'),
   R('(\\S+) : NE555 simulé par un modèle simplifié\\.', '$1: NE555 simulado con un modelo simplificado.'),
+  R('Oscillation trop rapide pour l\'animation : utilisez le tracé en fonction du temps\\.', "Oscilación demasiado rápida para la animación: use la gráfica en el tiempo."),
   R('(\\S+) \\(RST\\) en l\'air : à relier à VCC sur le montage réel\\.', '$1 (RST) al aire: conéctalo a VCC en el montaje real.'),
   R('(\\S+) : (\\S+) mA, la LED serait détruite \\(max ~30 mA\\)\\. Ajoutez une résistance\\.', '$1: $2 mA, el LED se destruiría (máx. ~30 mA). Añade una resistencia.'),
   R('(\\S+) : (\\S+) V sur la bobine (\\S+) V, collage non garanti\\.', '$1: $2 V en la bobina de $3 V, la atracción no está garantizada.'),

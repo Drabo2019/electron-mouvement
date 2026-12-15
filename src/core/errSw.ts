@@ -176,6 +176,7 @@ export const SW: [RegExp, string | ((...m: string[]) => string)][] = [
   R('(\\S+) : valeur invalide\\.', '$1: thamani si halali.'),
   R('(\\S+) est en court-circuit \\(ses deux broches sont au même nœud\\)\\.', '$1 iko katika mzunguko mfupi (pini zake mbili ziko kwenye nodi moja).'),
   R('(\\S+) : NE555 simulé par un modèle simplifié\\.', '$1: NE555 imeigizwa kwa modeli iliyorahisishwa.'),
+  R('Oscillation trop rapide pour l\'animation : utilisez le tracé en fonction du temps\\.', "Mzunguko ni wa kasi mno kwa uhuishaji: tumia mchoro wa wakati."),
   R('(\\S+) \\(RST\\) en l\'air : à relier à VCC sur le montage réel\\.', '$1 (RST) iko wazi: iunganishe na VCC kwenye mkusanyiko halisi.'),
   R('(\\S+) : (\\S+) mA, la LED serait détruite \\(max ~30 mA\\)\\. Ajoutez une résistance\\.', '$1: mA $2, LED ingeharibika (upeo takriban mA 30). Ongeza kipingamizi.'),
   R('(\\S+) : (\\S+) V sur la bobine (\\S+) V, collage non garanti\\.', '$1: V $2 kwenye koili ya V $3, kuvuta hakuhakikishwi.'),
