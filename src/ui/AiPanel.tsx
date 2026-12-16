@@ -44,18 +44,26 @@ export default function AiPanel({ t, lang, circuit, setCircuit, context }: { t: 
     say(r.text, ...r.errors.map(e => '⚠ ' + tr(e)), r.circuit !== circuit ? t.assist_done : x.nothing); setAnswer('');
   };
   const needOk = p !== 'offline' && p !== 'chat' && p !== 'ollama';
+  // tant qu'aucune IA n'est branchée sur le site : un accord et un bouton, via OpenRouter
+  const or = s.by.openrouter ?? {}, activate = p === 'offline' || p === 'chat' || p === 'openrouter' && !c.key;
+  const turnOn = () => { save({ ...s, provider: 'openrouter', by: { ...s.by, openrouter: { ...or, ok: true } } }); if (!or.key) connectOpenRouter(); };
   return <>
+    {activate && <div className="card">
+      <p style={{ marginTop: 0 }}>{x.h_activate}</p>
+      <label className="consent"><input type="checkbox" checked={!!or.ok} onChange={e => save({ ...s, by: { ...s.by, openrouter: { ...or, ok: e.target.checked } } })} /> {x.consent.replace('{s}', SERVICES.openrouter.name)}</label>
+      <button className="p activate" disabled={!or.ok} onClick={turnOn}>✨ {x.activate}</button>
+    </div>}
     <div className="card"><p style={{ marginTop: 0 }}>{t.ai_intro}</p><p className="warn">{t.ai_warn}</p>
       <label>{x.how}
       <select value={p} onChange={e => save({ ...s, provider: e.target.value as Provider })}>
-        <option value="offline">{t.ai_offline}</option>
-        <optgroup label={x.nokey}><option value="chat">{x.chat}</option><option value="openrouter">{x.openrouter}</option><option value="ollama">{x.ollama}</option></optgroup>
+        <optgroup label={x.nokey}><option value="openrouter">{x.openrouter}</option><option value="ollama">{x.ollama}</option></optgroup>
         <optgroup label={x.withkey}>{KEYED.map(k => <option key={k} value={k}>{SERVICES[k].name}</option>)}</optgroup>
+        <option value="chat">{x.chat}</option>
+        <option value="offline">{t.ai_offline}</option>
       </select></label>
       {p !== 'offline' && <p className="hint">{p === 'chat' ? x.h_chat : p === 'openrouter' ? x.h_openrouter : p === 'ollama' ? x.h_ollama : x.h_key}</p>}
-      {needOk && <label className="consent"><input type="checkbox" checked={!!c.ok} onChange={e => upd({ ok: e.target.checked })} /> {x.consent.replace('{s}', svc.name)}</label>}
-      {p === 'openrouter' && (c.key ? <div className="row"><span>✓ {x.connected}</span><button onClick={() => upd({ key: '', ok: false })}>{x.disconnect}</button></div>
-        : <div className="row"><button className="p" disabled={!c.ok} onClick={() => connectOpenRouter()}>{x.connect}</button></div>)}
+      {needOk && !activate && <label className="consent"><input type="checkbox" checked={!!c.ok} onChange={e => upd({ ok: e.target.checked })} /> {x.consent.replace('{s}', svc.name)}</label>}
+      {p === 'openrouter' && c.key && <div className="row"><span>✓ {x.connected}</span><button onClick={() => upd({ key: '', ok: false })}>{x.disconnect}</button></div>}
       {KEYED.includes(p) && <>
         <label>{t.ai_key}<input type="password" autoComplete="off" value={c.key ?? ''} onChange={e => upd({ key: e.target.value.trim() })} /></label>
         {svc.keys && <p className="hint"><a href={svc.keys} target="_blank" rel="noreferrer">{x.getkey} ↗</a></p>}
