@@ -40,7 +40,7 @@ assert.equal(s.programs[0].language, 'py');
 assert.ok(!('py' in s.parts[0].props));
 
 // boucle : fetch simulé ; en lecture seule aucun outil n'est proposé ni exécuté ; une réponse coupée n'exécute rien
-const settings = { provider: 'anthropic' as const, key: 'test' };
+const settings = { provider: 'anthropic' as const, by: { anthropic: { key: 'test', ok: true } } };
 let sent: any[] = [];
 const replies = (...list: unknown[]) => { sent = []; (globalThis as any).fetch = async (_: string, o: { body: string }) => { sent.push(JSON.parse(o.body)); return { ok: true, json: async () => list.shift() }; }; };
 const use = { type: 'tool_use', id: 't1', name: 'add_part', input: { type: 'led', label: 'LED1' } };

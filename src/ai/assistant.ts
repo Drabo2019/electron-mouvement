@@ -5,15 +5,40 @@ import { addPart, connect, type Circuit } from '../core/circuit';
 import { LIB, spot } from '../core/library';
 import { boardParts, codeOf, compileFor, isPython } from '../core/mcu';
 
-export type Provider = 'anthropic' | 'custom' | 'offline';
-export interface AiSettings { provider: Provider; key?: string; model?: string; endpoint?: string }
-export interface Msg { role: 'user' | 'assistant'; content: unknown }
+// Trois façons d'avoir une IA : sans clé (compte OpenRouter, modèle sur l'ordinateur, ou copier-coller avec son compte habituel) et avec clé.
+// Un abonnement Claude, ChatGPT, etc. ne peut pas être branché directement ici (règles des services) : le mode « chat » le permet par copier-coller.
+export type Provider = 'offline' | 'openrouter' | 'chat' | 'ollama' | 'anthropic' | 'openai' | 'deepseek' | 'kimi' | 'gemini' | 'mistral' | 'custom';
+export interface Cfg { key?: string; model?: string; endpoint?: string; ok?: boolean } // ok : accord d'envoi à ce service
+export interface AiSettings { provider: Provider; by: Partial<Record<Provider, Cfg>> } // une clé par service : jamais envoyée à un autre
+export interface Msg { role: string; content?: unknown; [k: string]: unknown }
+
+export const SERVICES: Record<Provider, { name: string; url?: string; keys?: string; model?: string; prefer?: RegExp }> = {
+  offline: { name: '' },
+  openrouter: { name: 'OpenRouter', url: 'https://openrouter.ai/api/v1', keys: 'https://openrouter.ai/settings/keys', model: 'openrouter/free' },
+  chat: { name: '' },
+  ollama: { name: 'Ollama', url: 'http://localhost:11434/v1' },
+  anthropic: { name: 'Anthropic (Claude)', url: 'https://api.anthropic.com/v1', keys: 'https://platform.claude.com/settings/keys', model: 'claude-haiku-5-5' },
+  openai: { name: 'OpenAI (ChatGPT)', url: 'https://api.openai.com/v1', keys: 'https://platform.openai.com/api-keys', prefer: /^gpt-.*mini/ },
+  deepseek: { name: 'DeepSeek', url: 'https://api.deepseek.com', keys: 'https://platform.deepseek.com/api_keys', prefer: /flash|chat/ },
+  kimi: { name: 'Kimi (Moonshot)', url: 'https://api.moonshot.ai/v1', keys: 'https://platform.moonshot.ai/console/api-keys', prefer: /^kimi/ },
+  gemini: { name: 'Google Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai', keys: 'https://aistudio.google.com/apikey', prefer: /gemini.*flash/ },
+  mistral: { name: 'Mistral', url: 'https://api.mistral.ai/v1', keys: 'https://console.mistral.ai/api-keys', prefer: /small-latest/ },
+  custom: { name: 'API compatible Anthropic' },
+};
+export const NO_KEY: Provider[] = ['openrouter', 'chat', 'ollama'];
 
 const SK = 'electronmouvement.ai';
 export const loadSettings = (): AiSettings => {
-  try { return JSON.parse(localStorage.getItem(SK) ?? '') as AiSettings; } catch { return { provider: 'offline' }; }
+  try {
+    const s = JSON.parse(localStorage.getItem(SK) ?? '') as AiSettings & Cfg;
+    const provider = Object.hasOwn(SERVICES, s.provider) ? s.provider : 'offline';
+    if (s.by) return { provider, by: s.by };
+    const { key, model, endpoint } = s; // ancien format (une seule clé)
+    return { provider, by: { [provider]: { key, model, endpoint, ok: !!key } } };
+  } catch { return { provider: 'offline', by: {} }; }
 };
 export const saveSettings = (s: AiSettings) => { try { localStorage.setItem(SK, JSON.stringify(s)); } catch { /* stockage indisponible */ } };
+export const cfg = (s: AiSettings): Cfg => s.by?.[s.provider] ?? {};
 
 // ---------- Outils exposés au modèle (même vocabulaire que le futur serveur MCP) ----------
 const PINS = Object.values(LIB).map(d => `${d.type}(${Object.keys(d.pins).join(',')})`).join(' ');
@@ -91,7 +116,41 @@ export function summary(c: Circuit) {
   });
 }
 
-export const isOffline = (s: AiSettings) => s.provider === 'offline' || !s.key && s.provider === 'anthropic';
+// Vrai quand aucun appel automatique n'est possible : hors-ligne, copier-coller, clé ou accord manquant.
+export function isOffline(s: AiSettings) {
+  const p = s.provider, c = cfg(s);
+  if (p === 'offline' || p === 'chat') return true;
+  if (p === 'ollama') return false;
+  return !c.ok || !c.key && p !== 'custom';
+}
+
+export async function listModels(s: AiSettings): Promise<string[]> {
+  const c = cfg(s);
+  const r = await fetch(`${SERVICES[s.provider].url}/models`, { headers: c.key ? { authorization: 'Bearer ' + c.key } : {} });
+  if (!r.ok) throw new Error('IA ' + r.status);
+  return ((await r.json()) as { data: { id: string }[] }).data.map(m => m.id.replace(/^models\//, '')).filter(id => !/embed|whisper|tts|image|audio|moderation|dall|rerank|ocr/i.test(id)).sort().reverse();
+}
+
+const question = (circuit: Circuit, prompt: string, lang: string) => `[langue:${lang}] Montage actuel (JSON): ${summary(circuit)}\n\nDemande: ${prompt}`;
+
+// Mode copier-coller : la personne colle cette question dans son propre assistant (avec son compte), puis recolle la réponse.
+export const chatPrompt = (circuit: Circuit, prompt: string, lang: string) => [
+  SYSTEM,
+  "Ici tu n'as pas d'outils à appeler. Réponds avec une explication courte, puis, seulement si le montage ou un programme doit changer, un unique bloc ```json de la forme {\"actions\":[{\"tool\":\"add_part\",\"input\":{}}]} avec ces outils : " + JSON.stringify(TOOLS),
+  question(circuit, prompt, lang),
+].join('\n\n');
+
+export function applyAnswer(circuit: Circuit, answer: string): { text: string; circuit: Circuit; errors: string[] } {
+  const block = /```(?:json)?\s*(\{[\s\S]*?\})\s*```/.exec(answer)?.[1] ?? /\{\s*"actions"[\s\S]*\}/.exec(answer)?.[0];
+  let c = circuit, actions: { tool?: string; input?: Record<string, any> }[] = [];
+  const errors: string[] = [];
+  if (block) try { const a = JSON.parse(block).actions; if (Array.isArray(a)) actions = a; } catch (e) { errors.push((e as Error).message); }
+  for (const a of actions.slice(0, 300)) {
+    const o = runTool(c, String(a?.tool), a?.input ?? {}); c = o.circuit;
+    if (o.result.startsWith('erreur') || o.result === 'outil inconnu') errors.push(o.result);
+  }
+  return { circuit: c, errors, text: (block ? answer.replace(block, '').replace(/```(json)?\s*```/g, '') : answer).trim() };
+}
 
 // readOnly : le modèle répond sans outils (explication), le montage ne peut pas changer.
 export async function ask(settings: AiSettings, circuit: Circuit, prompt: string, lang = 'fr', signal?: AbortSignal, readOnly = false): Promise<{ text: string; circuit: Circuit }> {
@@ -99,27 +158,39 @@ export async function ask(settings: AiSettings, circuit: Circuit, prompt: string
     const tips = review(circuit);
     return { circuit, text: tips.length ? tips.join('\n') : "Mode hors-ligne : seules les vérifications de base sont disponibles. Ajoutez une clé dans Réglages ▸ IA pour l'assistant complet." };
   }
-  const url = settings.provider === 'custom' && settings.endpoint ? settings.endpoint : 'https://api.anthropic.com/v1/messages';
-  const model = settings.model || 'claude-haiku-5-5';
-  const messages: Msg[] = [{ role: 'user', content: `[langue:${lang}] Montage actuel (JSON): ${summary(circuit)}\n\nDemande: ${prompt}` }];
+  const p = settings.provider, conf = cfg(settings), svc = SERVICES[p];
+  const claude = p === 'anthropic' || p === 'custom'; // format Anthropic ; les autres parlent le format OpenAI
+  const url = !claude ? svc.url + '/chat/completions' : p === 'custom' && conf.endpoint ? conf.endpoint : 'https://api.anthropic.com/v1/messages';
+  const model = conf.model || (p === 'custom' ? 'claude-haiku-5-5' : svc.model);
+  if (!model) throw new Error('MODEL');
+  const headers: Record<string, string> = { 'content-type': 'application/json', ...(claude ? { 'x-api-key': conf.key ?? '', 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } : conf.key ? { authorization: 'Bearer ' + conf.key } : {}) };
+  const tools = claude ? TOOLS : TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+  const messages: Msg[] = [...(claude ? [] : [{ role: 'system', content: SYSTEM }]), { role: 'user', content: question(circuit, prompt, lang) }];
   let c = circuit; const text: string[] = [];
+  const cut = '⚠ Réponse coupée : demandez quelque chose de plus court.';
   for (let i = 0; i < 8; i++) { // plafond d'itérations
-    const r = await fetch(url, {
-      method: 'POST', signal,
-      headers: { 'content-type': 'application/json', 'x-api-key': settings.key ?? '', 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model, max_tokens: 16000, system: SYSTEM, ...(readOnly ? {} : { tools: TOOLS }), messages }),
-    });
+    const r = await fetch(url, { method: 'POST', signal, headers, body: JSON.stringify({ model, ...(claude ? { max_tokens: 16000, system: SYSTEM } : {}), ...(readOnly ? {} : { tools }), messages }) });
     if (!r.ok) throw new Error('IA ' + r.status);
-    const data = await r.json() as { content: any[]; stop_reason: string };
-    if (data.stop_reason === 'refusal') throw new Error("L'IA a refusé cette demande.");
-    messages.push({ role: 'assistant', content: data.content });
-    text.push(...data.content.filter(b => b.type === 'text').map(b => b.text));
-    // réponse coupée : un appel d'outil incomplet ne doit pas être exécuté
-    if (data.stop_reason === 'max_tokens') { text.push('⚠ Réponse coupée : demandez quelque chose de plus court.'); break; }
-    const uses = data.content.filter(b => b.type === 'tool_use');
+    const data = await r.json() as any;
+    let uses: { id: string; name: string; input: any }[];
+    if (claude) {
+      if (data.stop_reason === 'refusal') throw new Error("L'IA a refusé cette demande.");
+      messages.push({ role: 'assistant', content: data.content });
+      text.push(...data.content.filter((b: any) => b.type === 'text').map((b: any) => b.text));
+      // réponse coupée : un appel d'outil incomplet ne doit pas être exécuté
+      if (data.stop_reason === 'max_tokens') { text.push(cut); break; }
+      uses = data.content.filter((b: any) => b.type === 'tool_use');
+    } else {
+      const choice = data.choices?.[0]; if (!choice) throw new Error('IA ' + r.status);
+      const m = choice.message; messages.push(m);
+      if (m.content) text.push(m.content);
+      if (choice.finish_reason === 'length') { text.push(cut); break; }
+      uses = (m.tool_calls ?? []).map((u: any) => { let input; try { input = JSON.parse(u.function.arguments || '{}'); } catch { input = null; } return { id: u.id, name: u.function.name, input }; });
+    }
     if (!uses.length || readOnly) break;
-    const results = uses.map(u => { const o = runTool(c, u.name, u.input); c = o.circuit; return { type: 'tool_result', tool_use_id: u.id, content: o.result }; });
-    messages.push({ role: 'user', content: results });
+    const results = uses.map(u => { const o = u.input ? runTool(c, u.name, u.input) : { circuit: c, result: 'erreur: arguments illisibles' }; c = o.circuit; return { id: u.id, content: o.result }; });
+    if (claude) messages.push({ role: 'user', content: results.map(x => ({ type: 'tool_result', tool_use_id: x.id, content: x.content })) });
+    else messages.push(...results.map(x => ({ role: 'tool', tool_call_id: x.id, content: x.content })));
   }
   return { text: text.join('\n').trim(), circuit: c };
 }

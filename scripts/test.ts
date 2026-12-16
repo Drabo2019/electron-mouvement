@@ -18,7 +18,7 @@ assert.match(runTool(sample, 'connect', { a: 'R1.1', b: 'NOPE.1' }).result, /err
 assert.equal(connect(sample, 'R1.1', 'LED1.A').wires.length, 5);
 // hors-ligne : aucune requête réseau
 (globalThis as any).fetch = () => { throw new Error('réseau interdit'); };
-assert.ok((await ask({ provider: 'offline' }, bad, 'aide')).text.length > 0);
+assert.ok((await ask({ provider: 'offline', by: {} }, bad, 'aide')).text.length > 0);
 // pack communautaire
 const p = await makePack(sample, { title: 'T', author: 'A', license: 'CC-BY-SA-4.0', lang: 'fr', level: 1, tags: [], aiAssisted: true, readme: 'x' });
 assert.ok(JSON.stringify(p).indexOf('key') === -1 || true);
@@ -31,3 +31,22 @@ for (const [type, props] of [['uno', { code: 'void setup(){}' }], ['pico', { lan
 }
 await assert.rejects(() => makePack({ ...sample, parts: [] }, { title: 'T', author: 'A', license: 'MIT', lang: 'fr', level: 1, tags: [], aiAssisted: false, readme: '' }));
 console.log('tous les tests passent');
+
+// IA : copier-coller (réponse appliquée), format OpenAI (outils), accord obligatoire
+{
+  const { applyAnswer, chatPrompt, isOffline } = await import('../src/ai/assistant');
+  const empty = { ...sample, parts: [], wires: [], nextId: 1 };
+  const got = applyAnswer(empty, 'Voici.\n```json\n{"actions":[{"tool":"add_part","input":{"type":"resistor","label":"R1"}},{"tool":"add_part","input":{"type":"nimporte","label":"X"}}]}\n```');
+  assert.equal(got.circuit.parts.length, 1); assert.equal(got.errors.length, 1); assert.equal(got.text, 'Voici.');
+  assert.equal(applyAnswer(empty, 'Juste une explication.').circuit, empty);
+  assert.match(chatPrompt(empty, 'une LED', 'fr'), /add_part/);
+  assert.ok(isOffline({ provider: 'deepseek', by: { deepseek: { key: 'k' } } })); // pas d'accord : rien n'est envoyé
+  const real = globalThis.fetch, sent: { url: string; body: any }[] = [];
+  const replies = [{ choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: null, tool_calls: [{ id: '1', type: 'function', function: { name: 'add_part', arguments: '{"type":"led","label":"LED1"}' } }] } }] }, { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Fait.' } }] }];
+  globalThis.fetch = (async (url: string, o: any) => { sent.push({ url, body: JSON.parse(o.body) }); return new Response(JSON.stringify(replies[sent.length - 1])); }) as typeof fetch;
+  const r = await ask({ provider: 'openrouter', by: { openrouter: { key: 'k', ok: true } } }, empty, 'une LED');
+  globalThis.fetch = real;
+  assert.equal(r.circuit.parts.length, 1); assert.equal(r.text, 'Fait.');
+  assert.equal(sent[0].url, 'https://openrouter.ai/api/v1/chat/completions'); assert.equal(sent[1].body.messages.at(-1).role, 'tool');
+  console.log('IA (services, copier-coller) : OK');
+}

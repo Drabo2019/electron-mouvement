@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ask, isOffline, loadSettings } from '../ai/assistant';
 import type { Circuit } from '../core/circuit';
-import type { Dict } from '../i18n';
+import type { Dict, Lang } from '../i18n';
+import { aiText } from './aiText';
 
 export default function CodeAssist({ t, circuit, apply, board, problem }: { t: Dict; circuit: Circuit; apply: (c: Circuit) => void; board: string; problem?: string }) {
   const [open, setOpen] = useState(false); const [prompt, setPrompt] = useState(''); const [answer, setAnswer] = useState(''); const [busy, setBusy] = useState(false);
@@ -26,7 +27,7 @@ export default function CodeAssist({ t, circuit, apply, board, problem }: { t: D
   };
   return <details className="assist" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>{t.assist}</summary>
-    {off ? <p className="hint">{t.assist_off}</p> : <>
+    {off ? <p className="hint">{aiText(document.documentElement.lang as Lang).code_off}</p> : <>
       <textarea aria-label={t.assist_prompt} placeholder={t.assist_prompt} value={prompt} onChange={e => setPrompt(e.target.value)} />
       <div className="row">
         <button disabled={busy || !prompt.trim()} onClick={() => go('write')}>{t.assist_write}</button>

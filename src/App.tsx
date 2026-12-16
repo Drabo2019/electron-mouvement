@@ -8,6 +8,9 @@ import { detectLang, LANGS, loadDict, RTL, type Dict, type Lang } from './i18n';
 import fr from './i18n/fr';
 import { xt } from './ui/xt';
 import Brand from './ui/Brand';
+import Salon, { type SalonId } from './ui/Salon';
+import { aiText } from './ui/aiText';
+import { configured as accounts, finishSignIn } from './account/cloud';
 import { DOCS_LABEL } from './ui/docsLabels';
 import { LEARN_LABEL, PROJECTS_LABEL } from './learn/labels';
 import { MissionCtx, TITLES, missionTitle, RELAY_NAME } from './ui/missionContext';
@@ -27,6 +30,7 @@ const CommunityPanel = lazy(() => import('./ui/CommunityPanel'));
 const DocsPanel = lazy(() => import('./ui/DocsPanel'));
 const LearnPanel = lazy(() => import('./ui/LearnPanel'));
 const ProjectsPanel = lazy(() => import('./ui/ProjectsPanel'));
+const AccountPanel = lazy(() => import('./ui/AccountPanel'));
 type Tab = 'home' | 'view' | 'boards' | 'hw' | 'ai' | 'community' | 'modules' | 'docs' | 'about' | 'learn' | 'projects';
 const store = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* */ } return null; };
 // Appareil modeste : économie de données demandée, 2 Go de mémoire ou moins, ou 2 cœurs ou moins. Le choix de l'utilisateur (bouton ⚡) l'emporte.
@@ -71,6 +75,19 @@ export default function App() {
   useEffect(() => { window.scrollTo(0, 0); }, [tab]);
 
   const [report, setReport] = useState<string[]>([]);
+  // aide IA disponible dans tous les salons : ouverte une fois, elle garde la conversation
+  const [helper, setHelper] = useState<'no' | 'open' | 'hidden'>('no');
+  const [signed, setSigned] = useState(0); // connexion terminée : le panneau Compte se relit
+  // retour de la connexion OpenRouter (?code=…) : la clé est enregistrée, l'adresse nettoyée
+  useEffect(() => {
+    const u = new URL(location.href), code = u.searchParams.get('code'), auth = u.searchParams.has('auth'); // auth : retour de connexion au compte
+    if (!code && !auth) return;
+    for (const k of ['code', 'auth', 'error', 'error_code', 'error_description']) u.searchParams.delete(k);
+    const why = new URL(location.href).searchParams.get('error_description'); history.replaceState(null, '', u);
+    if (auth) { setTab('projects'); if (code && accounts) finishSignIn(code).then(() => setSigned(n => n + 1)).catch(e => { setError((e as Error).message); setTab('view'); }); else if (why) { setError(why); setTab('view'); } return; }
+    if (!code) return;
+    import('./ai/openrouter').then(m => m.finishOpenRouter(code)).then(ok => { if (ok) setTab('ai'); }).catch(e => { setError((e as Error).message); setTab('view'); });
+  }, []);
   // Reconnaît le format du texte (KiCad, EasyEDA, Wokwi, projet communautaire, .dez, programme, circuit en texte), charge le résultat et remplit le rapport.
   const importText = async (text: string, name = '') => {
     setReport([]);
@@ -122,6 +139,10 @@ export default function App() {
     <MissionCtx.Provider value={null}>{viewEl}</MissionCtx.Provider>
   </div>);
 
+  const salonId = (tab === 'view' ? view : tab) as SalonId;
+  const salonName = tab === 'view' ? (view === 'enclosure' ? xt(lang).enc : ({ breadboard: t.view_breadboard, schematic: t.view_schematic, pcb: t.view_pcb })[view]) : tabs.find(x => x[0] === tab)![1];
+  const hasGuide = tab !== 'home' && tab !== 'about';
+
   return (<>
     <div className="top">
     <header>
@@ -134,8 +155,10 @@ export default function App() {
     <nav role="tablist">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</nav>
     </div>
     <main>
+      {hasGuide && tab !== 'view' && <Salon key={salonId} id={salonId} name={salonName} t={t} lang={lang} askAi={tab === 'ai' ? undefined : () => setHelper('open')} />}
       {tab === 'home' && <Suspense fallback={<p>…</p>}><Home t={t} lang={lang} lite={lite} go={(k, v) => { setTab(k as Tab); if (v) setView(v as View); else if (k === 'view') setView('schematic'); }} openProject={id => { setProjFocus(id); setTab('projects'); }} /></Suspense>}
       {tab === 'learn' && <Suspense fallback={<p>…</p>}><LearnPanel lang={lang} go={(k, project) => { setTab(k); setProjFocus(project); }} /></Suspense>}
+      {tab === 'projects' && accounts && <Suspense fallback={<p>…</p>}><AccountPanel key={signed} lang={lang} circuit={circuit} onOpen={c => { setReport([]); setError(''); load(c); setView('schematic'); setTab('view'); }} /></Suspense>}
       {tab === 'projects' && <Suspense fallback={<p>…</p>}><ProjectsPanel lang={lang} circuit={circuit} focus={projFocus} onOpen={(c, v) => { setReport([]); setError(''); load(c); setView(v); setTab('view'); }} onImport={async (text, name) => { await importText(text, name); setView('schematic'); setTab('view'); }} /></Suspense>}
       {tab === 'boards' && <Suspense fallback={<p>…</p>}><BoardGuide t={t} lang={lang} use={type => { setCircuit(addPart(circuit, type, (BOARDS[type]?.prefix ?? 'U') + (circuit.parts.filter(p => p.type === type).length + 1))); setView('schematic'); setTab('view'); }} /></Suspense>}
       {tab === 'view' && <>
@@ -151,6 +174,7 @@ export default function App() {
           {prev && <button onClick={() => { load(prev); setPrev(null); }}>↶ {t.prev_circuit}</button>}
           <span className="meta">{circuit.title} · {circuit.parts.length} {t.parts} · {circuit.wires.filter(w => w.view === view).length} {t.wires}</span>
         </div>
+        <Salon key={salonId} id={salonId} name={salonName} t={t} lang={lang} askAi={() => setHelper('open')} />
         {error && <p className="err" role="alert">{tr(error)}</p>}
         {report.length > 0 && <div className="card" role="status">{report.map((w, i) => <p key={i} className={i ? "warn" : ""} style={{ margin: "2px 0" }}>{i ? "⚠ " : "✓ "}{tr(w)}</p>)}</div>}
         <MissionCtx.Provider value={state}>
@@ -166,6 +190,11 @@ export default function App() {
       {tab === 'modules' && <Suspense fallback={<p>…</p>}><ModulesPanel t={t} /></Suspense>}
       {tab === 'about' && <div className="card"><p>{t.about_text}</p><p style={{ color: 'var(--muted)' }}>MIT License — Électron Mouvement 0.1.0</p><p><a href="licences.txt" target="_blank" rel="noreferrer">avr8js · rp2040js · pico-bootrom · MicroPython : licences</a></p></div>}
     </main>
+    {tab !== 'ai' && tab !== 'home' && helper !== 'open' && <button className="p aifab" onClick={() => setHelper('open')}>✨ {aiText(lang).ask_ai}</button>}
+    {tab !== 'ai' && helper !== 'no' && <aside className="aidrawer" hidden={helper !== 'open'} aria-label={t.tab_ai}>
+      <div className="row" style={{ justifyContent: 'space-between' }}><strong>✨ {t.tab_ai}</strong><button onClick={() => setHelper('hidden')}>✕ {aiText(lang).close}</button></div>
+      <Suspense fallback={<p>…</p>}><AiPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} context={salonName} /></Suspense>
+    </aside>}
   </>);
 }
 

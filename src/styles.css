@@ -178,3 +178,11 @@ svg.canvas.bbcanvas{background:var(--desk-b)}
 /* Analyse : onglets Signal & bus et Caméra thermique */
 .anal-body .seg{flex-wrap:wrap}.anal-body details>summary{cursor:pointer}.anal-side input[type=range]{width:100%}.anal-side select,.anal-side input[type=number],.anal-side input:not([type]){max-width:100%}
 .anal-t tbody tr:hover{background:rgba(79,216,255,.08)}
+/* Fiches des salons et aide IA présente partout */
+.salon-head{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center}.salon-head button:first-child{border:0;background:none;padding:4px 0;font-weight:600;text-align:start}
+.salon-body h3{font-size:.95rem;margin:10px 0 2px;color:var(--accent)}.salon-body p{margin:0}.salon-body ol{margin:2px 0;padding-inline-start:22px}.salon-body li{margin:3px 0}
+label.consent{display:flex;gap:8px;align-items:flex-start;color:var(--text);margin-bottom:8px}label.consent input{width:auto;margin-top:3px}
+.aifab{position:fixed;inset-inline-end:14px;bottom:14px;z-index:8;border-radius:999px;box-shadow:0 8px 24px -8px #000a}
+.aidrawer{position:fixed;inset-inline-end:8px;bottom:8px;z-index:8;width:min(420px,calc(100vw - 16px));max-height:min(80vh,720px);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 18px 48px -12px #000a}
+.aidrawer[hidden]{display:none}
+button:disabled{opacity:.45;cursor:default}
