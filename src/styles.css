@@ -185,4 +185,4 @@ label.consent{display:flex;gap:8px;align-items:flex-start;color:var(--text);marg
 .aifab{position:fixed;inset-inline-end:14px;bottom:14px;z-index:8;border-radius:999px;box-shadow:0 8px 24px -8px #000a}
 .aidrawer{position:fixed;inset-inline-end:8px;bottom:8px;z-index:8;width:min(420px,calc(100vw - 16px));max-height:min(80vh,720px);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 18px 48px -12px #000a}
 .aidrawer[hidden]{display:none}
-button:disabled{opacity:.45;cursor:default}
+button:disabled{opacity:.45;cursor:default}a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);text-decoration:none}

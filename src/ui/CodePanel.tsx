@@ -42,7 +42,7 @@ export default function CodePanel({ t, circuit, setCircuit, apply, serial, error
     const r = exportWokwi(circuit); setNote(r.warnings); save(`${name}-wokwi.zip`, zip(r.files) as BlobPart, 'application/zip');
   };
   return <div className="code">
-    <Salon id="code" name={t.code} t={t} lang={document.documentElement.lang as Lang} closed />
+    <Salon id="code" name={t.code} t={t} lang={document.documentElement.lang as Lang} />
     {boards.length > 1 ? <select aria-label={t.code} value={board.id} onChange={e => setId(+e.target.value)}>{boards.map(p => <option key={p.id} value={p.id}>{p.label} · {BOARDS[p.type].name}</option>)}</select>
       : <strong>{board.label} · {BOARDS[board.type].name}</strong>}
     {BOARDS[board.type].py && <select aria-label={t.code_lang} value={py ? 'py' : 'cpp'} onChange={e => set({ lang: e.target.value })}><option value="cpp">C++ (Arduino)</option><option value="py">MicroPython</option></select>}

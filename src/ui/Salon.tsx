@@ -8,21 +8,17 @@ export type SalonId = 'breadboard' | 'schematic' | 'pcb' | 'enclosure' | 'learn'
 export type Guides = Record<SalonId, [what: string, why: string, steps: string[], solves: string]>;
 
 const FILES = import.meta.glob<{ default: Guides }>('./guides/*.ts');
-const KEY = 'electronmouvement.guides'; // fiches déjà refermées
-const seen = () => { try { return (localStorage.getItem(KEY) ?? '').split(','); } catch { return []; } };
-
-// closed : replié par défaut (outils à l'intérieur de l'atelier, où la place manque)
-export default function Salon({ id, name, t, lang, askAi, closed }: { id: SalonId; name: string; t?: Dict; lang: Lang; askAi?: () => void; closed?: boolean }) {
+// Repliée par défaut : l'aide s'ouvre quand on la demande.
+export default function Salon({ id, name, t, lang, askAi }: { id: SalonId; name: string; t?: Dict; lang: Lang; askAi?: () => void }) {
   const [g, setG] = useState<Guides>();
-  const [open, setOpen] = useState(() => !closed && !seen().includes(id));
+  const [open, setOpen] = useState(false);
   useEffect(() => { let live = true; (FILES[`./guides/${lang}.ts`] ?? FILES['./guides/en.ts'])().then(m => { if (live) setG(m.default); }).catch(() => { /* hors ligne avant mise en cache */ }); return () => { live = false; }; }, [lang]);
   if (!g) return null;
   const x = aiText(lang); const [what, why, steps, solves] = g[id];
   const label = (s: string) => s.replace(/\{(\w+)\}/g, (_, k: string) => String((t as unknown as Record<string, unknown> | undefined)?.[k] ?? k));
-  const toggle = () => { const next = !open; setOpen(next); if (!next) try { localStorage.setItem(KEY, [...new Set([...seen(), id])].filter(Boolean).join(',')); } catch { /* */ } };
   return <section className="card salon">
     <div className="salon-head">
-      <button aria-expanded={open} onClick={toggle}>{open ? '▾' : '▸'} ❓ {name} : {x.guide}</button>
+      <button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '▾' : '▸'} ❓ {name} : {x.guide}</button>
       {askAi && <button onClick={askAi}>✨ {x.ask_ai}</button>}
     </div>
     {open && <div className="salon-body">

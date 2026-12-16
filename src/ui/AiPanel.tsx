@@ -6,7 +6,7 @@ import { connectOpenRouter } from '../ai/openrouter';
 import { tr } from '../core/errLang';
 import { aiText } from './aiText';
 
-const CHATS = [['ChatGPT', 'https://chatgpt.com'], ['Claude', 'https://claude.ai'], ['DeepSeek', 'https://chat.deepseek.com'], ['Kimi', 'https://www.kimi.com'], ['GLM (Z.ai)', 'https://chat.z.ai'], ['Gemini', 'https://gemini.google.com'], ['Le Chat', 'https://chat.mistral.ai']];
+const CHATS = [['ChatGPT', 'https://chatgpt.com'], ['Claude', 'https://claude.ai/new'], ['DeepSeek', 'https://chat.deepseek.com'], ['Kimi', 'https://www.kimi.com'], ['GLM (Z.ai)', 'https://chat.z.ai'], ['Gemini', 'https://gemini.google.com'], ['Le Chat', 'https://chat.mistral.ai']];
 const KEYED = (Object.keys(SERVICES) as Provider[]).filter(p => p !== 'offline' && !NO_KEY.includes(p));
 
 // context : salon depuis lequel l'aide est demandée, ajouté à la question.
@@ -66,17 +66,18 @@ export default function AiPanel({ t, lang, circuit, setCircuit, context }: { t: 
     <div className="card">
       <textarea aria-label={t.ai_prompt} value={prompt} placeholder={t.ai_prompt} onChange={e => setPrompt(e.target.value)} />
       <div className="row" style={{ marginTop: 8 }}>
-        {p === 'chat' ? <button className="p" disabled={!prompt.trim()} onClick={copyQuestion}>1. {x.copy}</button>
+        {p === 'chat' ? <button disabled={!prompt.trim()} onClick={copyQuestion}>{x.copy}</button>
           : <button className="p" disabled={busy || needOk && isOffline(s)} onClick={go}>{busy ? t.ai_busy : t.ai_send}</button>}
         <button onClick={() => say(review(circuit).map(tr).join('\n') || '✓')}>{t.ai_check}</button>
         {busy && <button onClick={() => ctl.current?.abort()}>✕</button>}
         {before && !busy && <button onClick={() => { setCircuit(before); setBefore(null); }}>↶ {t.ed_undo}</button>}
       </div>
       {p === 'chat' && <>
-        <p className="hint">2. {x.open} {CHATS.map(([n, u]) => <a key={n} style={{ marginInlineEnd: 10 }} href={u} target="_blank" rel="noreferrer">{n} ↗</a>)}</p>
+        <p className="hint">{x.open}</p>
+        <div className="row">{CHATS.map(([n, u]) => <a key={n} className="btn" href={u} target="_blank" rel="noreferrer" onClick={e => { if (prompt.trim()) copyQuestion(); else { e.preventDefault(); say(x.need_q); } }}>{n} ↗</a>)}</div>
         {copy && <textarea readOnly aria-label={x.copy} value={copy} onFocus={e => e.target.select()} />}
-        <textarea aria-label={x.paste} placeholder={'3. ' + x.paste} value={answer} onChange={e => setAnswer(e.target.value)} />
-        <div className="row"><button disabled={!answer.trim()} onClick={apply}>4. {x.apply}</button></div>
+        <textarea aria-label={x.paste} placeholder={x.paste} value={answer} onChange={e => setAnswer(e.target.value)} />
+        <div className="row"><button disabled={!answer.trim()} onClick={apply}>{x.apply}</button></div>
       </>}
       {log.map((m, i) => m && <p key={i} className="chat">{m}</p>)}
     </div></>;

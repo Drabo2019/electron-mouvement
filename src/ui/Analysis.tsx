@@ -61,7 +61,7 @@ export default function Analysis({ lang, circuit, B, setB, sc, emc, nl, tab, set
       {tabs.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       <span style={{ flex: 1 }} /><button onClick={() => setBig(!big)} aria-label={T('Agrandir', 'Enlarge')}>{big ? '⤡' : '⤢'}</button><button onClick={onClose} aria-label={T('Fermer', 'Close')}>✕</button></div>
     <div className="anal-body">
-      {here && <Salon key={tab} id={here[0]} name={here[1]} lang={lang as Lang} closed />}
+      {here && <Salon key={tab} id={here[0]} name={here[1]} lang={lang as Lang} />}
       {tab === 'scope' && <ScopeTab T={T} B={B} setB={setB} sc={sc} />}
       {tab === 'sa' && <SaTab T={T} circuit={circuit} B={B} setB={setB} emc={emc} sub={sub} pick={pick} nl={nl} />}
       {tab === 'sig' && <SignalTab T={T} lang={lang} circuit={circuit} B={B} setB={setB} nl={nl} on={on} />}
