@@ -29,4 +29,4 @@ VITE_SUPABASE_KEY=sb_publishable_xxxx
 ```
 
 ## À faire avant d'ouvrir au public
-Des comptes veulent dire des données personnelles (adresse e-mail) : publier une courte page « confidentialité » (ce qui est gardé, où, comment le supprimer). Le bouton « Supprimer mon compte » est déjà là.
+La page « Confidentialité » existe : `public/privacy.html` (adresse du site suivie de `privacy.html`, à donner à Google pour l'écran de consentement). La relire et mettre sa date à jour ; la modifier si un nouveau service reçoit des données.

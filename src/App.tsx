@@ -11,7 +11,7 @@ import Brand from './ui/Brand';
 import Salon, { type SalonId } from './ui/Salon';
 import { aiText } from './ui/aiText';
 import { configured as accounts, finishSignIn } from './account/cloud';
-import { DOCS_LABEL } from './ui/docsLabels';
+import { DOCS_LABEL, PRIVACY_LABEL } from './ui/docsLabels';
 import { LEARN_LABEL, PROJECTS_LABEL } from './learn/labels';
 import { MissionCtx, TITLES, missionTitle, RELAY_NAME } from './ui/missionContext';
 import { tr } from './core/errLang';
@@ -188,7 +188,7 @@ export default function App() {
       </Suspense>
       {tab === 'docs' && <Suspense fallback={<p>…</p>}><DocsPanel lang={lang} /></Suspense>}
       {tab === 'modules' && <Suspense fallback={<p>…</p>}><ModulesPanel t={t} /></Suspense>}
-      {tab === 'about' && <div className="card"><p>{t.about_text}</p><p style={{ color: 'var(--muted)' }}>MIT License — Électron Mouvement 0.1.0</p><p><a href="licences.txt" target="_blank" rel="noreferrer">avr8js · rp2040js · pico-bootrom · MicroPython : licences</a></p></div>}
+      {tab === 'about' && <div className="card"><p>{t.about_text}</p><p style={{ color: 'var(--muted)' }}>MIT License — Électron Mouvement 0.1.0</p><p><a href={`privacy.html#${lang}`} target="_blank" rel="noreferrer">{PRIVACY_LABEL[lang]}</a></p><p><a href="licences.txt" target="_blank" rel="noreferrer">avr8js · rp2040js · pico-bootrom · MicroPython : licences</a></p></div>}
     </main>
     {tab !== 'ai' && tab !== 'home' && helper !== 'open' && <button className="p aifab" onClick={() => setHelper('open')}>✨ {aiText(lang).ask_ai}</button>}
     {tab !== 'ai' && helper !== 'no' && <aside className="aidrawer" hidden={helper !== 'open'} aria-label={t.tab_ai}>

@@ -3,6 +3,7 @@ import type { Lang } from '../i18n';
 import { parseDez, serialize, type Circuit } from '../core/circuit';
 import { currentUser, deleteAccount, deleteProject, listProjects, providers, readProject, saveProject, signIn, signOut, PROVIDERS, type CloudProject, type ProviderId } from '../account/cloud';
 import { accountText } from '../account/text';
+import { PRIVACY_LABEL } from './docsLabels';
 
 export default function AccountPanel({ lang, circuit, onOpen }: { lang: Lang; circuit: Circuit; onOpen: (c: Circuit) => void }) {
   const x = accountText(lang);
@@ -16,6 +17,7 @@ export default function AccountPanel({ lang, circuit, onOpen }: { lang: Lang; ci
     {user === null && <>
       <p>{x.intro}</p>
       <label className="consent"><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} /> {x.consent}</label>
+      <p className="hint"><a href={`privacy.html#${lang}`} target="_blank" rel="noreferrer">{PRIVACY_LABEL[lang]} ↗</a></p>
       <div className="row">{offer.map(p => <button key={p} disabled={!ok || busy} onClick={() => run(() => signIn(p))}>{x.with} {PROVIDERS[p]}</button>)}</div>
     </>}
     {user && <>
