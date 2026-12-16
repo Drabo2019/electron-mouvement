@@ -1,4 +1,6 @@
 // Fenêtre d'analyse de la plaque d'essai : grand oscilloscope (curseurs, mesures, FFT), analyseur de spectre CEM, comparaison des supports, guide des équipements.
+import Salon from './Salon';
+import type { Lang } from '../i18n';
 import { useMemo, useState } from 'react';
 import type { Circuit } from '../core/circuit';
 import { pinAtHole, type Size, type Sub } from '../core/breadboard';
@@ -52,11 +54,14 @@ const Axis = ({ x0, y0, w, h, fa, fb, ya, yb, unit }: { x0: number; y0: number; 
 export default function Analysis({ lang, circuit, B, setB, sc, emc, nl, tab, setTab, big, setBig, onClose, pick, on, heat, onProp }: { lang: string; circuit: Circuit; B: Bench; setB: (q: Partial<Bench>) => void; sc: ScopeData; emc: EmcData | null; nl: Netlist | null; tab: string; setTab: (t: string) => void; big: boolean; setBig: (b: boolean) => void; onClose: () => void; pick: () => void; on: boolean; heat: Heat | null; onProp: (id: number, k: string, v: string) => void }) {
   const T = (a: string, b: string) => tx(lang, a, b);
   const sub: Sub = B.sub ?? 'bb';
+  const tabs = [['scope', T('📈 Oscilloscope', '📈 Oscilloscope')], ['sa', T('📡 Analyseur CEM', '📡 EMC analyzer')], ['sig', T('🎛 Signal & bus', '🎛 Signal & bus')], ['ir', T('🌡 Caméra thermique', '🌡 Thermal camera')], ['par', T('⚖ Parasites', '⚖ Parasitics')], ['gear', T('🧰 Équipements', '🧰 Equipment')]] as const;
+  const here = tabs.find(x => x[0] === tab);
   return <div className="anal" style={{ height: big ? '100%' : '56%' }} role="region" aria-label={T('Fenêtre d\'analyse', 'Analysis window')}>
     <div className="anal-bar">
-      {([['scope', T('📈 Oscilloscope', '📈 Oscilloscope')], ['sa', T('📡 Analyseur CEM', '📡 EMC analyzer')], ['sig', T('🎛 Signal & bus', '🎛 Signal & bus')], ['ir', T('🌡 Caméra thermique', '🌡 Thermal camera')], ['par', T('⚖ Parasites', '⚖ Parasitics')], ['gear', T('🧰 Équipements', '🧰 Equipment')]] as const).map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+      {tabs.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       <span style={{ flex: 1 }} /><button onClick={() => setBig(!big)} aria-label={T('Agrandir', 'Enlarge')}>{big ? '⤡' : '⤢'}</button><button onClick={onClose} aria-label={T('Fermer', 'Close')}>✕</button></div>
     <div className="anal-body">
+      {here && <Salon key={tab} id={here[0]} name={here[1]} lang={lang as Lang} closed />}
       {tab === 'scope' && <ScopeTab T={T} B={B} setB={setB} sc={sc} />}
       {tab === 'sa' && <SaTab T={T} circuit={circuit} B={B} setB={setB} emc={emc} sub={sub} pick={pick} nl={nl} />}
       {tab === 'sig' && <SignalTab T={T} lang={lang} circuit={circuit} B={B} setB={setB} nl={nl} on={on} />}

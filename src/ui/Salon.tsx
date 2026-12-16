@@ -3,20 +3,22 @@ import { useEffect, useState } from 'react';
 import type { Dict, Lang } from '../i18n';
 import { aiText } from './aiText';
 
-export type SalonId = 'breadboard' | 'schematic' | 'pcb' | 'enclosure' | 'learn' | 'projects' | 'boards' | 'hw' | 'ai' | 'community' | 'modules' | 'docs';
+export type SalonId = 'breadboard' | 'schematic' | 'pcb' | 'enclosure' | 'learn' | 'projects' | 'boards' | 'hw' | 'ai' | 'community' | 'modules' | 'docs'
+  | 'code' | 'scope' | 'sa' | 'sig' | 'ir' | 'par' | 'gear'; // outils à l'intérieur de l'atelier
 export type Guides = Record<SalonId, [what: string, why: string, steps: string[], solves: string]>;
 
 const FILES = import.meta.glob<{ default: Guides }>('./guides/*.ts');
 const KEY = 'electronmouvement.guides'; // fiches déjà refermées
 const seen = () => { try { return (localStorage.getItem(KEY) ?? '').split(','); } catch { return []; } };
 
-export default function Salon({ id, name, t, lang, askAi }: { id: SalonId; name: string; t: Dict; lang: Lang; askAi?: () => void }) {
+// closed : replié par défaut (outils à l'intérieur de l'atelier, où la place manque)
+export default function Salon({ id, name, t, lang, askAi, closed }: { id: SalonId; name: string; t?: Dict; lang: Lang; askAi?: () => void; closed?: boolean }) {
   const [g, setG] = useState<Guides>();
-  const [open, setOpen] = useState(() => !seen().includes(id));
+  const [open, setOpen] = useState(() => !closed && !seen().includes(id));
   useEffect(() => { let live = true; (FILES[`./guides/${lang}.ts`] ?? FILES['./guides/en.ts'])().then(m => { if (live) setG(m.default); }).catch(() => { /* hors ligne avant mise en cache */ }); return () => { live = false; }; }, [lang]);
   if (!g) return null;
   const x = aiText(lang); const [what, why, steps, solves] = g[id];
-  const label = (s: string) => s.replace(/\{(\w+)\}/g, (_, k: string) => String((t as unknown as Record<string, unknown>)[k] ?? k));
+  const label = (s: string) => s.replace(/\{(\w+)\}/g, (_, k: string) => String((t as unknown as Record<string, unknown> | undefined)?.[k] ?? k));
   const toggle = () => { const next = !open; setOpen(next); if (!next) try { localStorage.setItem(KEY, [...new Set([...seen(), id])].filter(Boolean).join(',')); } catch { /* */ } };
   return <section className="card salon">
     <div className="salon-head">
