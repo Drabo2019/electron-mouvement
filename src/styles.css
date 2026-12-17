@@ -215,3 +215,5 @@ main:has(.iot){max-width:1320px}
 .iot-node.tgt rect{stroke:var(--primary);stroke-width:3.2}.iot-rubber{fill:none;stroke:var(--primary);stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
 
 .iot-canvas{direction:ltr}
+
+.sim-note{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin:0 0 10px;font-size:.88rem}.sim-note button{flex:none;min-width:32px}

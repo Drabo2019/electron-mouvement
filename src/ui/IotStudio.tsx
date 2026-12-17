@@ -48,7 +48,7 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate }: { l
 
   const simulate = (m: ANode) => {
     const r = toSimulator(arch, m, circuit); if ('error' in r) { setMsg(x.simNoSim); return; }
-    setMsg(''); onSimulate({ ...r.circuit, title: `${x.title} : ${m.name}`, notes: x.simNotes(r.notes), arch });
+    setMsg(''); onSimulate({ ...r.circuit, title: `${x.title} : ${m.name}`, simNote: x.simNotes(r.notes), arch });
   };
   const c: Ctx = { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab, simulate };
 

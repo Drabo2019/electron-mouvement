@@ -179,6 +179,7 @@ export default function App() {
         <Salon key={salonId} id={salonId} name={salonName} t={t} lang={lang} askAi={() => setHelper('open')} />
         {error && <p className="err" role="alert">{tr(error)}</p>}
         {report.length > 0 && <div className="card" role="status">{report.map((w, i) => <p key={i} className={i ? "warn" : ""} style={{ margin: "2px 0" }}>{i ? "⚠ " : "✓ "}{tr(w)}</p>)}</div>}
+        {view === 'schematic' && typeof circuit.simNote === 'string' && <p className="card sim-note" role="note"><span>▶ {circuit.simNote}</span><button aria-label={xt(lang).pop_close} title={xt(lang).pop_close} onClick={() => setRaw({ ...circuit, simNote: undefined })}>✕</button></p>}
         <MissionCtx.Provider value={state}>
         {viewEl}
         </MissionCtx.Provider>
