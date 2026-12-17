@@ -129,6 +129,7 @@ import { text } from '../src/iot/text';
 const shape = (o: unknown): string[] => o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => typeof v === 'function' ? [k] : shape(v).map(x => k + '.' + x).concat(shape(v).length ? [] : [k])) : [];
 import { GUIDE } from '../src/iot/guide';
 for (const l of ['fr', 'en', 'de', 'pt', 'ar', 'sw', 'es'] as const) { const g = GUIDE[l]; assert.equal(g.steps.length, GUIDE.fr.steps.length, l); assert.deepEqual(g.links.map(k => k.tab), ['view', 'boards', 'projects', 'hw'], l); assert.ok(g.title && g.linksTitle && g.links.every(k => k.name && k.text), l); }
+assert.deepEqual(text('fr').byteU, ['o', 'Ko', 'Mo']); assert.deepEqual(text('en').byteU, ['B', 'KB', 'MB']); // octets en français, bytes ailleurs
 const ref = shape(text('fr')).sort();
 // pluriels : « 1 erreur » ≠ « 2 erreurs », jamais vide ; l'arabe distingue 1, 2, 3 et 11
 assert.equal(text('fr').kpi.errors(1), 'erreur'); assert.equal(text('fr').kpi.errors(2), 'erreurs'); assert.equal(text('es').kpi.errors(1), 'error'); assert.equal(text('es').kpi.warns(0), 'avisos'); assert.equal(text('de').kpi.warns(1), 'Warnung');

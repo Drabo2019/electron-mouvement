@@ -19,7 +19,7 @@ import { BOARDS } from '../core/boards';
 const RATES = [1, 2, 6, 12, 30, 60, 120, 360, 720, 1800, 3600];
 const near = (r: number) => RATES.reduce((b, x, i) => Math.abs(x - r) < Math.abs(RATES[b] - r) ? i : b, 0);
 const save = (name: string, data: BlobPart, type = 'text/plain') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); URL.revokeObjectURL(a.href); };
-const bytes = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : n >= 1e3 ? (n / 1e3).toFixed(1) + ' KB' : Math.round(n) + ' B';
+const bytes = (n: number, u: string[]) => n >= 1e6 ? (n / 1e6).toFixed(1) + ' ' + u[2] : n >= 1e3 ? (n / 1e3).toFixed(1) + ' ' + u[1] : Math.round(n) + ' ' + u[0];
 const short = (s: string, n = 26) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 const modelName = (n: ANode) => n.kind === 'mcu' ? mcuName(n.type) : partName(n.type);
 type Sel = { t: 'n' | 'l'; id: string } | null;
@@ -57,7 +57,7 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate, go }:
   const linkText = (l: ALink) => {
     if (l.proto === 'power') return '⚡';
     const s = linkStat(arch, l); const base = protoName[l.proto] + (l.pin ? ' ' + l.pin : '');
-    return lens === 'data' ? `${base} · ${bytes(s.bytesDay)}/${x.dayU}` : lens === 'energy' && s.mj ? `${base} · ${s.mj.toFixed(0)} mJ` : lens === 'latency' ? `${base} · ${s.ms < 1 ? '<1' : Math.round(s.ms)} ms` : base;
+    return lens === 'data' ? `${base} · ${bytes(s.bytesDay, x.byteU)}/${x.dayU}` : lens === 'energy' && s.mj ? `${base} · ${s.mj.toFixed(0)} mJ` : lens === 'latency' ? `${base} · ${s.ms < 1 ? '<1' : Math.round(s.ms)} ms` : base;
   };
   const nodeSub = (n: ANode) => {
     if (lens === 'energy' && n.kind === 'mcu') { const b = budget(arch, n); return b.days === Infinity ? (b.battery ? '∞' : 'USB') + ` · ${b.avgMa.toFixed(2)} mA` : `${b.days.toFixed(0)} ${x.days.split(' ')[0]} · ${b.avgMa.toFixed(2)} mA`; }
@@ -106,7 +106,7 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate, go }:
   </div>;
 
   const strip = <div className="iot-kpi" role="status"><span>{x.lensHelp[lens]}</span>
-    {lens === 'data' && <><b>{bytes(kpi.up)}</b> {x.kpi.data} · <b>{kpi.month.toLocaleString(lang)}</b> {x.kpi.msgs}</>}
+    {lens === 'data' && <><b>{bytes(kpi.up, x.byteU)}</b> {x.kpi.data} · <b>{kpi.month.toLocaleString(lang)}</b> {x.kpi.msgs}</>}
     {lens === 'energy' && mcus(arch).map(m => { const b = budget(arch, m); return <span key={m.id} className="chip">{m.name} : <b>{b.days === Infinity ? (b.battery ? '∞' : 'USB') : b.days.toFixed(0) + ' ' + x.dayU}</b></span>; })}
     {lens === 'latency' && <>{x.kpi.slow} : <b>{Math.round(kpi.slow)} ms</b></>}
     {lens === 'risk' && <><b className={kpi.err ? 'bad' : ''}>{kpi.err}</b> {x.kpi.errors(kpi.err)} · <b>{kpi.warn}</b> {x.kpi.warns(kpi.warn)}</>}
@@ -214,7 +214,7 @@ function Libs({ c }: { c: Ctx }) {
       <td><b>{r.lib.name}</b> <small>{r.lib.core ? x.core : r.lib.ver}</small>{r.dep && <small> · {x.dep}</small>}{r.manual && <small> · {x.manual}</small>}<br /><small>{r.lib.about}{r.why.length ? ` — ${x.why} : ${r.why.slice(0, 3).join(', ')}` : ''}</small></td>
       <td>{r.status !== 'ok' && <span className="badge bad">{x.status[r.status]}{r.note ? ` (${r.note})` : ''}</span>}</td>
       <td>{!r.dep && <button onClick={() => r.manual ? setList('libAdd', listOf(m, 'libAdd').filter(y => y !== r.id)) : setList('libSkip', [...skipped, r.id])}>{x.skip}</button>}</td></tr>)}</tbody></table>
-    <p className="note">{x.flash} : ~{flashKb(rows)} KB</p>
+    <p className="note">{x.flash} : ~{flashKb(rows)} {x.byteU[1]}</p>
     {skipped.length > 0 && <p className="note">{x.skipped} : {skipped.map(s => <button key={s} onClick={() => setList('libSkip', skipped.filter(y => y !== s))}>{LIBS[s]?.name ?? s} ↺</button>)}</p>}
     <label>{x.addLib}<input value={q} placeholder={x.search} onChange={e => setQ(e.target.value)} /></label>
     {q.trim() && <ul className="iot-links">{search(q.trim(), arc).slice(0, 8).map(k => <li key={k}><button onClick={() => { setList('libAdd', [...new Set([...listOf(m, 'libAdd'), k])]); setQ(''); }}>＋ {LIBS[k].name} <small>{LIBS[k].about}</small></button></li>)}</ul>}
@@ -240,7 +240,7 @@ function Trace({ c }: { c: Ctx }) {
   return <div>
     <label>{x.traceFrom}<select value={s.id} onChange={e => { setSid(e.target.value); setPi(0); }}>{sensors.map(n => <option key={n.id} value={n.id}>{n.name} · {short(partName(n.type), 24)}</option>)}</select></label>
     <label>{x.traceTo}<select value={pi} onChange={e => setPi(+e.target.value)}>{ps.map((p, i) => <option key={i} value={i}>{node(arch, p[p.length - 1].to)!.name} ({p.length})</option>)}</select></label>
-    <ol className="iot-wf">{hops.map((h, i) => <li key={i} className={h.kind}><span className="nm">{h.name}</span><span className="bars"><i className="ms" style={{ width: Math.max(2, h.ms / maxMs * 100) + '%' }} /><i className="mj" style={{ width: h.mj ? Math.max(2, h.mj / maxMj * 100) + '%' : 0 }} /></span><span className="v">{h.ms < 1 ? '<1' : Math.round(h.ms)} {x.ms}{h.mj >= 0.05 ? ` · ${h.mj.toFixed(1)} ${x.mj}` : ''} · {h.bytes} B</span></li>)}</ol>
+    <ol className="iot-wf">{hops.map((h, i) => <li key={i} className={h.kind}><span className="nm">{h.name}</span><span className="bars"><i className="ms" style={{ width: Math.max(2, h.ms / maxMs * 100) + '%' }} /><i className="mj" style={{ width: h.mj ? Math.max(2, h.mj / maxMj * 100) + '%' : 0 }} /></span><span className="v">{h.ms < 1 ? '<1' : Math.round(h.ms)} {x.ms}{h.mj >= 0.05 ? ` · ${h.mj.toFixed(1)} ${x.mj}` : ''} · {h.bytes} {x.byteU[0]}</span></li>)}</ol>
     <p><b>{x.total}</b> : {Math.round(tot.ms)} {x.ms} · {tot.mj.toFixed(1)} {x.mj}<br /><small>{x.weakest} : {slow.name} · {x.costly} : {hot.name}</small></p>
     {m && b && <div className="card"><b>{x.whatIf}</b>
       <label>{x.rate} : <b>{RATES[idx]}</b><input type="range" min={0} max={RATES.length - 1} value={idx} onChange={e => setRateIdx(+e.target.value)} /></label>
