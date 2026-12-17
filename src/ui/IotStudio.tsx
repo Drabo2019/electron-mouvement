@@ -32,11 +32,12 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate }: { l
   const update = (a: Arch) => setCircuit(withArch(circuit, a));
   const [lens, setLens] = useState<Lens>('risk'); const [sel, setSel] = useState<Sel>(null); const [tab, setTab] = useState<Tab>('props');
   const [from, setFrom] = useState<string>(); const [msg, setMsg] = useState('');
+  const [wire, setWire] = useState(false); const [drag, setDrag] = useState<{ id: string; x: number; y: number; over?: string }>();
   const [kind, setKind] = useState<Kind>('sensor'); const [type, setType] = useState('bme280');
   const svg = useRef<SVGSVGElement>(null);
   const findings = useMemo(() => check(arch), [arch]);
   const lay = useMemo(() => layout(arch), [arch]);
-  useEffect(() => { const on = (e: KeyboardEvent) => { if (e.key === 'Escape') { setFrom(undefined); setMsg(''); } }; addEventListener('keydown', on); return () => removeEventListener('keydown', on); }, []);
+  useEffect(() => { const on = (e: KeyboardEvent) => { if (e.key === 'Escape') { setFrom(undefined); setMsg(''); setDrag(undefined); setWire(false); } }; addEventListener('keydown', on); return () => removeEventListener('keydown', on); }, []);
   const kinds = (k: Kind) => k === 'mcu' ? MCU_KEYS : partsOf(k);
   const nameOf = (k: Kind, t: string) => k === 'mcu' ? mcuName(t) : partName(t);
   const pickKind = (k: Kind) => { setKind(k); setType(kinds(k)[0]); };
@@ -68,6 +69,9 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate }: { l
   const add = () => { const a = addNode(arch, kind, type); update(a); setSel({ t: 'n', id: lastNode(a) }); setTab('props'); };
   const tryLink = (p: string, q: string) => { const r = link(arch, p, q); if (r.error) { setMsg(x.err[r.error] ?? r.error); return; } update(r.arch); setMsg(''); setSel({ t: 'l', id: r.arch.links[r.arch.links.length - 1].id }); };
   const click = (id: string) => { if (from && from !== id) { tryLink(from, id); setFrom(undefined); } else { setFrom(undefined); setSel({ t: 'n', id }); setMsg(''); } };
+  // glisser-déposer : en mode « relier », tirer d'un composant vers un autre
+  const at = (e: React.PointerEvent) => { const s = svg.current!, m = s.getScreenCTM()!.inverse(), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); return { x: p.x, y: p.y, over: (document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-id]') as SVGElement | null)?.dataset.id }; };
+  const dragEnd = (e: React.PointerEvent) => { if (!drag) return; const o = at(e).over; if (o && o !== drag.id) tryLink(drag.id, o); setDrag(undefined); };
   const exportSvg = () => { const s = svg.current; if (!s) return; const c = s.cloneNode(true) as SVGSVGElement; c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); c.setAttribute('width', String(lay.w)); c.setAttribute('height', String(lay.h)); c.insertAdjacentHTML('afterbegin', `<style>${SVG_CSS}</style><rect width="100%" height="100%" fill="#fff"/>`); save((circuit.title || 'systeme') + '.svg', c.outerHTML, 'image/svg+xml'); };
 
   // ── lecture du bandeau
@@ -81,7 +85,7 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate }: { l
 
   const diagram = <div className="iot-canvas">
     {!arch.nodes.length ? <p className="hint" style={{ padding: 16 }}>{x.empty}</p> :
-      <svg ref={svg} viewBox={`0 0 ${lay.w} ${lay.h}`} style={{ minWidth: lay.w, width: '100%' }} role="img" aria-label={x.diagram}>
+      <svg ref={svg} viewBox={`0 0 ${lay.w} ${lay.h}`} role="img" aria-label={x.diagram} style={{ minWidth: lay.w, width: '100%', touchAction: wire ? 'none' : undefined }} onPointerMove={e => drag && setDrag({ ...drag, ...at(e) })} onPointerUp={dragEnd} onPointerCancel={() => setDrag(undefined)}>
         <defs><marker id="iot-ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke" /></marker></defs>
         {lay.lanes.map(k => <text key={k} className="iot-lane" x={laneX(k)} y={PAD + 8}>{KINDS.filter(y => LANE[y] === k).map(y => x.kind[y]).join(' · ')}</text>)}
         {arch.links.map(l => {
@@ -93,9 +97,10 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate }: { l
             <path d={d} className="hit" /><path d={d} className="ln" markerEnd="url(#iot-ar)" /><text x={mx} y={my - 4} textAnchor="middle" className="lbl">{linkText(l)}</text></g>;
         })}
         {arch.nodes.map(n => { const p = lay.pos[n.id]; const sev = lens === 'risk' ? worst(findings, n.id) : undefined;
-          return <g key={n.id} transform={`translate(${p[0]} ${p[1]})`} className={`iot-node k-${n.kind} ${sev ? 'sev-' + sev : ''} ${sel?.t === 'n' && sel.id === n.id ? 'sel' : ''} ${from === n.id ? 'src' : ''}`} onClick={() => click(n.id)} tabIndex={0} role="button" aria-label={n.name}
+          return <g key={n.id} transform={`translate(${p[0]} ${p[1]})`} className={`iot-node k-${n.kind} ${sev ? 'sev-' + sev : ''} ${sel?.t === 'n' && sel.id === n.id ? 'sel' : ''} ${from === n.id || drag?.id === n.id ? 'src' : ''} ${drag?.over === n.id && drag.over !== drag.id ? 'tgt' : ''}`} data-id={n.id} onPointerDown={e => { if (wire && e.button === 0) { e.preventDefault(); setSel({ t: 'n', id: n.id }); setDrag({ id: n.id, ...at(e) }); } }} onClick={() => click(n.id)} tabIndex={0} role="button" aria-label={n.name}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); click(n.id); } }}>
             <title>{modelName(n)}</title><rect width={NW} height={NH} rx="10" /><text x="10" y="21" className="n1">{short(n.name, 18)}</text><text x="10" y="39" className="n2">{nodeSub(n)}</text></g>; })}
+        {drag && lay.pos[drag.id] && <path className="iot-rubber" d={`M${lay.pos[drag.id][0] + NW} ${lay.pos[drag.id][1] + NH / 2}L${drag.x} ${drag.y}`} markerEnd="url(#iot-ar)" />}
       </svg>}
   </div>;
 
@@ -122,11 +127,12 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate }: { l
     <div className="iot-bar">
       <div className="seg" role="group" aria-label="lens">{LENSES.map(l => <button key={l} aria-pressed={lens === l} onClick={() => setLens(l)}>{x.lens[l]}</button>)}</div>
       <span className="gap" />
+      <button aria-pressed={wire} onClick={() => { setWire(!wire); setFrom(undefined); }} title={x.wireHelp}>✥ {x.wire}</button>
       <button onClick={exportSvg} disabled={!arch.nodes.length}>⬇ {x.exportSvg}</button>
       <button onClick={() => update({ ...empty() })} disabled={!arch.nodes.length}>{x.clear}</button>
     </div>
     {strip}
-    {(from || msg) && <p className={from ? 'hint' : 'err'} role="status">{from ? '🔗 ' + x.linking : msg}</p>}
+    {(from || msg || wire) && <p className={msg ? 'err' : 'hint'} role="status">{msg ? msg : from ? '🔗 ' + x.linking : x.wireHelp}</p>}
     <div className="iot-main">
       {diagram}
       <aside className="card iot-side">

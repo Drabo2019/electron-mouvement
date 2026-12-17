@@ -211,3 +211,5 @@ main:has(.iot){max-width:1320px}
 .iot-wf{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:6px}.iot-wf li{display:grid;grid-template-columns:96px 1fr;gap:1px 8px;font-size:.8rem}.iot-wf .nm{grid-row:1/3;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.iot-wf .bars{display:flex;flex-direction:column;gap:2px}.iot-wf .bars i{display:block;height:6px;border-radius:3px}.iot-wf .ms{background:var(--accent)}.iot-wf .mj{background:var(--primary)}.iot-wf .v{color:var(--muted)}
 .iot-chart{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px}.iot-chart .sig{fill:none;stroke:var(--accent);stroke-width:1.5}.iot-chart .th{stroke:var(--primary);stroke-dasharray:4 3}.iot-chart .th.lo{stroke:var(--spark)}.iot-chart .ev{fill:var(--err)}
 @media(max-width:900px){.iot-main{grid-template-columns:1fr}.iot-side{max-height:none}}
+
+.iot-node.tgt rect{stroke:var(--primary);stroke-width:3.2}.iot-rubber{fill:none;stroke:var(--primary);stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
