@@ -13,6 +13,7 @@ import { aiText } from './ui/aiText';
 import { configured as accounts, finishSignIn } from './account/cloud';
 import { DOCS_LABEL, PRIVACY_LABEL } from './ui/docsLabels';
 import { LEARN_LABEL, PROJECTS_LABEL } from './learn/labels';
+import { IOT_LABEL } from './iot/label';
 import { MissionCtx, TITLES, missionTitle, RELAY_NAME } from './ui/missionContext';
 import { tr } from './core/errLang';
 import { canFullscreen, detach, popParam, toggleFullscreen } from './ui/popout';
@@ -31,7 +32,8 @@ const DocsPanel = lazy(() => import('./ui/DocsPanel'));
 const LearnPanel = lazy(() => import('./ui/LearnPanel'));
 const ProjectsPanel = lazy(() => import('./ui/ProjectsPanel'));
 const AccountPanel = lazy(() => import('./ui/AccountPanel'));
-type Tab = 'home' | 'view' | 'boards' | 'hw' | 'ai' | 'community' | 'modules' | 'docs' | 'about' | 'learn' | 'projects';
+const IotStudio = lazy(() => import('./ui/IotStudio'));
+type Tab = 'home' | 'view' | 'boards' | 'hw' | 'ai' | 'community' | 'modules' | 'docs' | 'about' | 'learn' | 'projects' | 'iot';
 const store = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* */ } return null; };
 // Appareil modeste : économie de données demandée, 2 Go de mémoire ou moins, ou 2 cœurs ou moins. Le choix de l'utilisateur (bouton ⚡) l'emporte.
 const weakDevice = () => { const n = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } }; return !!n.connection?.saveData || (n.deviceMemory ?? 8) <= 2 || (n.hardwareConcurrency ?? 8) <= 2; };
@@ -126,7 +128,7 @@ export default function App() {
     setReport([]); setError(''); load(localStart(m.start(), m.id, lang), m.id); setView(m.view);
   };
   const state = mission ? { id: mission, lang, setView, quit: () => setMission(''), start: startMission, win: (id: string) => setWon(w => w.includes(id) ? w : [...w, id]) } : null;
-  const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['learn', LEARN_LABEL[lang]], ['projects', PROJECTS_LABEL[lang]], ['boards', t.tab_boards], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['docs', DOCS_LABEL[lang]], ['about', t.tab_about]];
+  const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['iot', IOT_LABEL], ['learn', LEARN_LABEL[lang]], ['projects', PROJECTS_LABEL[lang]], ['boards', t.tab_boards], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['docs', DOCS_LABEL[lang]], ['about', t.tab_about]];
 
   const viewEl = view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor key={loaded} t={t} circuit={circuit} setCircuit={c => setCircuit(c, 'schematic')} iec={sym === 'iec'} /></Suspense> : view === 'breadboard' ? <Suspense fallback={<p>…</p>}><Breadboard key={loaded} t={t} lang={lang} circuit={circuit} setCircuit={c => setCircuit(c, 'breadboard')} /></Suspense> : view === 'pcb' ? <Suspense fallback={<p>…</p>}><Pcb key={loaded} t={t} lang={lang} auto={syncNow} circuit={circuit} setCircuit={c => setCircuit(c, 'pcb')} /></Suspense> : view === 'enclosure' ? <Suspense fallback={<p>…</p>}><Enclosure key={loaded} t={t} lang={lang} circuit={circuit} setCircuit={c => setCircuit(c, 'pcb')} /></Suspense> : null;
   const fs = canFullscreen();
@@ -141,7 +143,7 @@ export default function App() {
 
   const salonId = (tab === 'view' ? view : tab) as SalonId;
   const salonName = tab === 'view' ? (view === 'enclosure' ? xt(lang).enc : ({ breadboard: t.view_breadboard, schematic: t.view_schematic, pcb: t.view_pcb })[view]) : tabs.find(x => x[0] === tab)![1];
-  const hasGuide = tab !== 'home' && tab !== 'about';
+  const hasGuide = tab !== 'home' && tab !== 'about' && tab !== 'iot';
 
   return (<>
     <div className="top">
@@ -186,6 +188,7 @@ export default function App() {
         {tab === 'ai' && <AiPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} />}
         {tab === 'community' && <CommunityPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} />}
       </Suspense>
+      {tab === 'iot' && <Suspense fallback={<p>…</p>}><IotStudio lang={lang} circuit={circuit} setCircuit={setRaw} onSimulate={c => { setReport([]); setError(''); load(c); setView('schematic'); setTab('view'); }} /></Suspense>}
       {tab === 'docs' && <Suspense fallback={<p>…</p>}><DocsPanel lang={lang} /></Suspense>}
       {tab === 'modules' && <Suspense fallback={<p>…</p>}><ModulesPanel t={t} /></Suspense>}
       {tab === 'about' && <div className="card"><p>{t.about_text}</p><p style={{ color: 'var(--muted)' }}>MIT License — Électron Mouvement 0.1.0</p><p><a href={`privacy.html#${lang}`} target="_blank" rel="noreferrer">{PRIVACY_LABEL[lang]}</a></p><p><a href="licences.txt" target="_blank" rel="noreferrer">avr8js · rp2040js · pico-bootrom · MicroPython : licences</a></p></div>}
