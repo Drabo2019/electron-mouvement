@@ -85,7 +85,7 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate }: { l
 
   const diagram = <div className="iot-canvas">
     {!arch.nodes.length ? <p className="hint" style={{ padding: 16 }}>{x.empty}</p> :
-      <svg ref={svg} viewBox={`0 0 ${lay.w} ${lay.h}`} role="img" aria-label={x.diagram} style={{ minWidth: lay.w, width: '100%', touchAction: wire ? 'none' : undefined }} onPointerMove={e => drag && setDrag({ ...drag, ...at(e) })} onPointerUp={dragEnd} onPointerCancel={() => setDrag(undefined)}>
+      <svg ref={svg} viewBox={`0 0 ${lay.w} ${lay.h}`} role="img" aria-label={x.diagram} style={{ minWidth: lay.w, width: '100%' }} onPointerMove={e => drag && setDrag({ ...drag, ...at(e) })} onPointerUp={dragEnd} onPointerCancel={() => setDrag(undefined)}>
         <defs><marker id="iot-ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke" /></marker></defs>
         {lay.lanes.map(k => <text key={k} className="iot-lane" x={laneX(k)} y={PAD + 8}>{KINDS.filter(y => LANE[y] === k).map(y => x.kind[y]).join(' · ')}</text>)}
         {arch.links.map(l => {
@@ -97,7 +97,7 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate }: { l
             <path d={d} className="hit" /><path d={d} className="ln" markerEnd="url(#iot-ar)" /><text x={mx} y={my - 4} textAnchor="middle" className="lbl">{linkText(l)}</text></g>;
         })}
         {arch.nodes.map(n => { const p = lay.pos[n.id]; const sev = lens === 'risk' ? worst(findings, n.id) : undefined;
-          return <g key={n.id} transform={`translate(${p[0]} ${p[1]})`} className={`iot-node k-${n.kind} ${sev ? 'sev-' + sev : ''} ${sel?.t === 'n' && sel.id === n.id ? 'sel' : ''} ${from === n.id || drag?.id === n.id ? 'src' : ''} ${drag?.over === n.id && drag.over !== drag.id ? 'tgt' : ''}`} data-id={n.id} onPointerDown={e => { if (wire && e.button === 0) { e.preventDefault(); setSel({ t: 'n', id: n.id }); setDrag({ id: n.id, ...at(e) }); } }} onClick={() => click(n.id)} tabIndex={0} role="button" aria-label={n.name}
+          return <g key={n.id} transform={`translate(${p[0]} ${p[1]})`} className={`iot-node k-${n.kind} ${sev ? 'sev-' + sev : ''} ${sel?.t === 'n' && sel.id === n.id ? 'sel' : ''} ${from === n.id || drag?.id === n.id ? 'src' : ''} ${drag?.over === n.id && drag.over !== drag.id ? 'tgt' : ''}`} data-id={n.id} style={wire ? { touchAction: 'none' } : undefined} onPointerDown={e => { if (wire && e.button === 0) { e.preventDefault(); setSel({ t: 'n', id: n.id }); setDrag({ id: n.id, ...at(e) }); } }} onClick={() => click(n.id)} tabIndex={0} role="button" aria-label={n.name}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); click(n.id); } }}>
             <title>{modelName(n)}</title><rect width={NW} height={NH} rx="10" /><text x="10" y="21" className="n1">{short(n.name, 18)}</text><text x="10" y="39" className="n2">{nodeSub(n)}</text></g>; })}
         {drag && lay.pos[drag.id] && <path className="iot-rubber" d={`M${lay.pos[drag.id][0] + NW} ${lay.pos[drag.id][1] + NH / 2}L${drag.x} ${drag.y}`} markerEnd="url(#iot-ar)" />}
