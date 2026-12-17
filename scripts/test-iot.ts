@@ -136,7 +136,7 @@ assert.deepEqual(localArgs(['ESP1', '3.3', '5', '12.50'], nfOf('de')), ['ESP1', 
 assert.ok(text('de').interpret('°C', { min: 1.5, max: 9.25, mean: 5, at: 150, events: 1, slope: 0.1, eta: 30 }, v => nfOf('de')(v, 1)).includes('5,0 °C'));
 const ref = shape(text('fr')).sort();
 // pluriels : « 1 erreur » ≠ « 2 erreurs », jamais vide ; l'arabe distingue 1, 2, 3 et 11
-assert.equal(text('fr').kpi.errors(1), 'erreur'); assert.equal(text('fr').kpi.errors(2), 'erreurs'); assert.equal(text('es').kpi.errors(1), 'error'); assert.equal(text('es').kpi.warns(0), 'avisos'); assert.equal(text('de').kpi.warns(1), 'Warnung');
+assert.equal(text('fr').kpi.errors(1), 'erreur'); assert.equal(text('fr').kpi.errors(2), 'erreurs'); assert.equal(text('es').kpi.errors(1), 'error'); assert.equal(text('es').kpi.warns(0), 'avisos'); assert.equal(text('de').kpi.warns(1), 'Warnung'); assert.equal(text('pt').kpi.errors(0), 'erros'); assert.equal(text('pt').kpi.errors(1), 'erro'); assert.equal(nfOf('pt')(8640), '8640'); assert.equal(nfOf('pt')(1234.5, 1).replace(/\s/g, ' '), '1234,5'); assert.equal(nfOf('pt')(12345).replace(/\s/g, ' '), '12 345'); // pt-PT : zéro au pluriel, pas de séparateur à 4 chiffres
 for (const l of ['fr', 'en', 'de', 'pt', 'ar', 'sw', 'es'] as const) for (const n of [0, 1, 2, 3, 11, 100]) assert.ok(text(l).kpi.errors(n) && text(l).kpi.warns(n), `${l} ${n}`);
 assert.equal(new Set([1, 2, 3, 11].map(n => text('ar').kpi.errors(n))).size, 4);
 for (const l of ['en', 'de', 'pt', 'ar', 'sw', 'es'] as const) {
