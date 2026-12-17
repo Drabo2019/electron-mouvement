@@ -213,3 +213,5 @@ main:has(.iot){max-width:1320px}
 @media(max-width:900px){.iot-main{grid-template-columns:1fr}.iot-side{max-height:none}}
 
 .iot-node.tgt rect{stroke:var(--primary);stroke-width:3.2}.iot-rubber{fill:none;stroke:var(--primary);stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
+
+.iot-canvas{direction:ltr}
