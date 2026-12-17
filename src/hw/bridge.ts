@@ -21,7 +21,7 @@ export class LineSplitter {
   }
 }
 
-// "A0=512 A1=3.3", "t:1.2,v:3.4" ou "1.2, 3.4, 5" (colonnes ch0, ch1…) → valeurs numériques.
+// "A0=512 A1=3.3", "t:1.2,v:3.4", un objet JSON à plat {"t":1.2,"v":3.4} (celui du firmware du Studio IoT) ou "1.2, 3.4, 5" (colonnes ch0, ch1…) → valeurs numériques.
 export function parseSample(line: string): Record<string, number> | null {
   const s = line.trim(); if (!s) return null;
   if (/^[\s\d.,;+\-eE]+$/.test(s)) {
@@ -29,7 +29,7 @@ export function parseSample(line: string): Record<string, number> | null {
     return nums.length && nums.every(Number.isFinite) ? Object.fromEntries(nums.map((n, i) => ['ch' + i, n])) : null;
   }
   const out: Record<string, number> = {}; let m: RegExpExecArray | null;
-  const re = /([A-Za-z_][\w.]*)\s*[:=]\s*([+-]?\d*\.?\d+(?:[eE][+-]?\d+)?)/g;
+  const re = /([A-Za-z_][\w.]*)["']?\s*[:=]\s*([+-]?\d*\.?\d+(?:[eE][+-]?\d+)?)/g;
   while ((m = re.exec(s))) { const v = Number(m[2]); if (Number.isFinite(v)) out[m[1]] = v; }
   return Object.keys(out).length ? out : null;
 }

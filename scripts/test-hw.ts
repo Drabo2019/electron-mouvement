@@ -13,6 +13,7 @@ const big = new LineSplitter(); big.push('x'.repeat(MAX_LINE + 10)); assert.deep
 assert.deepEqual(parseSample('A0=512 A1=3.3'), { A0: 512, A1: 3.3 });
 assert.deepEqual(parseSample('t:1.2,v:-3.4e1'), { t: 1.2, v: -34 });
 assert.deepEqual(parseSample('1.5, 2, 3'), { ch0: 1.5, ch1: 2, ch2: 3 });
+assert.deepEqual(parseSample('{"bme280_temp":17.0,"soil_soil":40.5}'), { bme280_temp: 17, soil_soil: 40.5 }); // message JSON du firmware du Studio IoT
 assert.equal(parseSample('Hello world'), null); assert.equal(parseSample(''), null); assert.equal(parseSample('1,,x'), null);
 // Jumeau numérique
 assert.ok(compare(4.9, 5).ok); assert.ok(!compare(3, 5).ok); assert.equal(Math.round(compare(4.5, 5).pct), -10);

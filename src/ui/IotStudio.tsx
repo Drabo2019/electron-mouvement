@@ -12,6 +12,7 @@ import { arduinoCli, flashKb, listOf, platformio, resolve, search, LIBS } from '
 import { SIGNALS, anomalies, series, signalOf, summarize, threshold, upstream } from '../iot/analytics';
 import { example } from '../iot/example';
 import { toSimulator } from '../iot/sim';
+import { GUIDE } from '../iot/guide';
 import { protoName, text } from '../iot/text';
 import { BOARDS } from '../core/boards';
 
@@ -26,7 +27,7 @@ type Tab = 'props' | 'checks' | 'libs' | 'trace' | 'code' | 'analysis';
 
 interface Ctx { arch: Arch; x: ReturnType<typeof text>; update: (a: Arch) => void; setSel: (s: Sel) => void; from?: string; setFrom: (s?: string) => void; selNode?: ANode; selLink?: ALink; findings: Finding[]; setTab: (t: Tab) => void; simulate: (m: ANode) => void }
 
-export default function IotStudio({ lang, circuit, setCircuit, onSimulate }: { lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void; onSimulate: (c: Circuit) => void }) {
+export default function IotStudio({ lang, circuit, setCircuit, onSimulate, go }: { lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void; onSimulate: (c: Circuit) => void; go: (tab: 'view' | 'boards' | 'projects' | 'hw') => void }) {
   const x = text(lang);
   const arch = useMemo(() => archOf(circuit), [circuit.arch]);
   const update = (a: Arch) => setCircuit(withArch(circuit, a));
@@ -115,6 +116,10 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate }: { l
   return <div className="iot">
     <section className="card">
       <h2 style={{ margin: '0 0 4px' }}>{x.title}</h2><p className="hint" style={{ margin: 0 }}>{x.intro}</p>
+      <details className="iot-guide"><summary>❓ {GUIDE[lang].title}</summary>
+        <ol>{GUIDE[lang].steps.map((st, i) => <li key={i}>{st}</li>)}</ol>
+        <h3>{GUIDE[lang].linksTitle}</h3>
+        <ul>{GUIDE[lang].links.map(l => <li key={l.tab}><button onClick={() => go(l.tab)}>{l.name} ↗</button> {l.text}</li>)}</ul></details>
     </section>
     <div className="iot-bar">
       <button onClick={() => update(fromCircuit(circuit, arch))}>⇩ {x.fromCircuit}</button>
