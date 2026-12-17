@@ -13,22 +13,24 @@ import { SIGNALS, anomalies, series, signalOf, summarize, threshold, upstream } 
 import { example } from '../iot/example';
 import { toSimulator } from '../iot/sim';
 import { GUIDE } from '../iot/guide';
+import { localArgs, nfOf } from '../iot/num';
 import { protoName, text } from '../iot/text';
 import { BOARDS } from '../core/boards';
 
 const RATES = [1, 2, 6, 12, 30, 60, 120, 360, 720, 1800, 3600];
 const near = (r: number) => RATES.reduce((b, x, i) => Math.abs(x - r) < Math.abs(RATES[b] - r) ? i : b, 0);
 const save = (name: string, data: BlobPart, type = 'text/plain') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); URL.revokeObjectURL(a.href); };
-const bytes = (n: number, u: string[]) => n >= 1e6 ? (n / 1e6).toFixed(1) + ' ' + u[2] : n >= 1e3 ? (n / 1e3).toFixed(1) + ' ' + u[1] : Math.round(n) + ' ' + u[0];
+const bytes = (n: number, u: string[], nf: ReturnType<typeof nfOf>) => n >= 1e6 ? nf(n / 1e6, 1) + ' ' + u[2] : n >= 1e3 ? nf(n / 1e3, 1) + ' ' + u[1] : nf(Math.round(n)) + ' ' + u[0];
 const short = (s: string, n = 26) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 const modelName = (n: ANode) => n.kind === 'mcu' ? mcuName(n.type) : partName(n.type);
 type Sel = { t: 'n' | 'l'; id: string } | null;
 type Tab = 'props' | 'checks' | 'libs' | 'trace' | 'code' | 'analysis';
 
-interface Ctx { arch: Arch; x: ReturnType<typeof text>; update: (a: Arch) => void; setSel: (s: Sel) => void; from?: string; setFrom: (s?: string) => void; selNode?: ANode; selLink?: ALink; findings: Finding[]; setTab: (t: Tab) => void; simulate: (m: ANode) => void }
+interface Ctx { arch: Arch; x: ReturnType<typeof text>; update: (a: Arch) => void; setSel: (s: Sel) => void; from?: string; setFrom: (s?: string) => void; selNode?: ANode; selLink?: ALink; findings: Finding[]; setTab: (t: Tab) => void; simulate: (m: ANode) => void; nf: ReturnType<typeof nfOf> }
 
 export default function IotStudio({ lang, circuit, setCircuit, onSimulate, go }: { lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void; onSimulate: (c: Circuit) => void; go: (tab: 'view' | 'boards' | 'projects' | 'hw') => void }) {
   const x = text(lang);
+  const nf = useMemo(() => nfOf(lang), [lang]);
   const arch = useMemo(() => archOf(circuit), [circuit.arch]);
   const update = (a: Arch) => setCircuit(withArch(circuit, a));
   const [lens, setLens] = useState<Lens>('risk'); const [sel, setSel] = useState<Sel>(null); const [tab, setTab] = useState<Tab>('props');
@@ -51,16 +53,16 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate, go }:
     const r = toSimulator(arch, m, circuit); if ('error' in r) { setMsg(x.simNoSim); return; }
     setMsg(''); onSimulate({ ...r.circuit, title: `${x.title} : ${m.name}`, simNote: x.simNotes(r.notes), arch });
   };
-  const c: Ctx = { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab, simulate };
+  const c: Ctx = { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab, simulate, nf };
 
   // ── décor des liaisons et des nœuds selon la lentille
   const linkText = (l: ALink) => {
     if (l.proto === 'power') return '⚡';
     const s = linkStat(arch, l); const base = protoName[l.proto] + (l.pin ? ' ' + l.pin : '');
-    return lens === 'data' ? `${base} · ${bytes(s.bytesDay, x.byteU)}/${x.dayU}` : lens === 'energy' && s.mj ? `${base} · ${s.mj.toFixed(0)} mJ` : lens === 'latency' ? `${base} · ${s.ms < 1 ? '<1' : Math.round(s.ms)} ms` : base;
+    return lens === 'data' ? `${base} · ${bytes(s.bytesDay, x.byteU, nf)}/${x.dayU}` : lens === 'energy' && s.mj ? `${base} · ${nf(s.mj, 0)} mJ` : lens === 'latency' ? `${base} · ${s.ms < 1 ? '<1' : Math.round(s.ms)} ms` : base;
   };
   const nodeSub = (n: ANode) => {
-    if (lens === 'energy' && n.kind === 'mcu') { const b = budget(arch, n); return b.days === Infinity ? (b.battery ? '∞' : 'USB') + ` · ${b.avgMa.toFixed(2)} mA` : `${b.days.toFixed(0)} ${x.days.split(' ')[0]} · ${b.avgMa.toFixed(2)} mA`; }
+    if (lens === 'energy' && n.kind === 'mcu') { const b = budget(arch, n); return b.days === Infinity ? (b.battery ? '∞' : 'USB') + ` · ${nf(b.avgMa, 2)} mA` : `${nf(b.days, 0)} ${x.days.split(' ')[0]} · ${nf(b.avgMa, 2)} mA`; }
     if (lens === 'cost') return `${n.kind === 'mcu' ? info(n)?.eur ?? 0 : def(n)?.eur ?? 0} €${n.kind === 'cloud' ? '/' + x.monthU : ''}`;
     if (lens === 'risk') { const f = findings.filter(y => y.node === n.id); return `${f.length ? f.length + ' ⚠' : '✓'} · ${short(modelName(n), 20)}`; }
     return short(modelName(n), 28);
@@ -106,11 +108,11 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate, go }:
   </div>;
 
   const strip = <div className="iot-kpi" role="status"><span>{x.lensHelp[lens]}</span>
-    {lens === 'data' && <><b>{bytes(kpi.up, x.byteU)}</b> {x.kpi.data} · <b>{kpi.month.toLocaleString(lang)}</b> {x.kpi.msgs}</>}
-    {lens === 'energy' && mcus(arch).map(m => { const b = budget(arch, m); return <span key={m.id} className="chip">{m.name} : <b>{b.days === Infinity ? (b.battery ? '∞' : 'USB') : b.days.toFixed(0) + ' ' + x.dayU}</b></span>; })}
+    {lens === 'data' && <><b>{bytes(kpi.up, x.byteU, nf)}</b> {x.kpi.data} · <b>{nf(kpi.month)}</b> {x.kpi.msgs}</>}
+    {lens === 'energy' && mcus(arch).map(m => { const b = budget(arch, m); return <span key={m.id} className="chip">{m.name} : <b>{b.days === Infinity ? (b.battery ? '∞' : 'USB') : nf(b.days, 0) + ' ' + x.dayU}</b></span>; })}
     {lens === 'latency' && <>{x.kpi.slow} : <b>{Math.round(kpi.slow)} ms</b></>}
     {lens === 'risk' && <><b className={kpi.err ? 'bad' : ''}>{kpi.err}</b> {x.kpi.errors(kpi.err)} · <b>{kpi.warn}</b> {x.kpi.warns(kpi.warn)}</>}
-    {lens === 'cost' && <>{x.kpi.bom} : <b>{kpi.c.bom.toFixed(0)} €</b> · <b>{kpi.c.monthly.toFixed(2)} €</b> {x.kpi.month}</>}
+    {lens === 'cost' && <>{x.kpi.bom} : <b>{nf(kpi.c.bom, 0)} €</b> · <b>{nf(kpi.c.monthly, 2)} €</b> {x.kpi.month}</>}
   </div>;
 
   return <div className="iot">
@@ -156,7 +158,7 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate, go }:
 
 // ── onglet : propriétés d'un composant ou d'une liaison
 function Props({ c }: { c: Ctx }) {
-  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab } = c;
+  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab, nf } = c;
   if (selLink) {
     const l = selLink, f = node(arch, l.from)!, t = node(arch, l.to)!, m = mcuEnd(arch, l); const ps = protos(arch, l.from, l.to);
     const pinned = m && usesPin(l.proto) && (f.kind === 'sensor' || t.kind === 'actuator');
@@ -189,20 +191,20 @@ function Props({ c }: { c: Ctx }) {
     {arch.nodes.filter(o => o.id !== n.id && direct(arch, n.id, o.id)).length === 0 && <p className="hint">—</p>}
   </div>;
 }
-function BudgetLine({ c, n }: { c: Ctx; n: ANode }) { const { arch, x } = c; const b = budget(arch, n); return <p className="note">{b.cycleMj.toFixed(0)} mJ / {x.perHour.split(' ')[0]} · {b.avgMa.toFixed(2)} mA · {b.days === Infinity ? (b.battery ? x.solar : x.mains) : `${b.days.toFixed(0)} ${x.days}`}</p>; }
-function FindingsFor({ c, node: id, link: lid }: { c: Ctx; node?: string; link?: string }) { const { findings, x } = c; const f = findings.filter(y => (id && y.node === id) || (lid && y.link === lid)); return <>{f.map((y, i) => <p key={i} className={y.level === 'error' ? 'err' : 'warn'}>{y.level === 'error' ? '✖ ' : y.level === 'warn' ? '⚠ ' : 'ℹ '}{x.finding[y.code]?.(y.args) ?? y.code}</p>)}</>; }
+function BudgetLine({ c, n }: { c: Ctx; n: ANode }) { const { arch, x, nf } = c; const b = budget(arch, n); return <p className="note">{nf(b.cycleMj, 0)} mJ / {x.perHour.split(' ')[0]} · {nf(b.avgMa, 2)} mA · {b.days === Infinity ? (b.battery ? x.solar : x.mains) : `${nf(b.days, 0)} ${x.days}`}</p>; }
+function FindingsFor({ c, node: id, link: lid }: { c: Ctx; node?: string; link?: string }) { const { findings, x, nf } = c; const f = findings.filter(y => (id && y.node === id) || (lid && y.link === lid)); return <>{f.map((y, i) => <p key={i} className={y.level === 'error' ? 'err' : 'warn'}>{y.level === 'error' ? '✖ ' : y.level === 'warn' ? '⚠ ' : 'ℹ '}{x.finding[y.code]?.(localArgs(y.args, nf)) ?? y.code}</p>)}</>; }
 
 // ── onglet : contrôles
 function Checks({ c }: { c: Ctx }) {
-  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab } = c;
+  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab, nf } = c;
   const order = { error: 0, warn: 1, info: 2 }; const list = [...findings].sort((p, q) => order[p.level] - order[q.level]);
   if (!list.length) return <p className="ok">✓ {arch.nodes.length ? '0' : '—'}</p>;
-  return <ul className="iot-finds">{list.map((f: Finding, i) => <li key={i} className={f.level}><button onClick={() => { if (f.link) setSel({ t: 'l', id: f.link }); else if (f.node) setSel({ t: 'n', id: f.node }); setTab('props'); }}>{f.level === 'error' ? '✖' : f.level === 'warn' ? '⚠' : 'ℹ'} {x.finding[f.code]?.(f.args) ?? f.code}</button></li>)}</ul>;
+  return <ul className="iot-finds">{list.map((f: Finding, i) => <li key={i} className={f.level}><button onClick={() => { if (f.link) setSel({ t: 'l', id: f.link }); else if (f.node) setSel({ t: 'n', id: f.node }); setTab('props'); }}>{f.level === 'error' ? '✖' : f.level === 'warn' ? '⚠' : 'ℹ'} {x.finding[f.code]?.(localArgs(f.args, nf)) ?? f.code}</button></li>)}</ul>;
 }
 
 // ── onglet : bibliothèques d'une carte
 function Libs({ c }: { c: Ctx }) {
-  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab } = c;
+  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab, nf } = c;
   const ms = mcus(arch); const [id, setId] = useState(selNode?.kind === 'mcu' ? selNode.id : ms[0]?.id); const [q, setQ] = useState('');
   const m = node(arch, id ?? '') ?? ms[0]; if (!m) return <p className="hint">{x.empty}</p>;
   const rows = resolve(arch, m), arc = info(m).arch, skipped = listOf(m, 'libSkip');
@@ -229,7 +231,7 @@ function Out({ c, title, body, file }: { c: Ctx; title: string; body: string; fi
 
 // ── onglet : la vie d'une mesure
 function Trace({ c }: { c: Ctx }) {
-  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab } = c;
+  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab, nf } = c;
   const sensors = arch.nodes.filter(n => n.kind === 'sensor' && paths(arch, n.id).length);
   const [sid, setSid] = useState(selNode?.kind === 'sensor' ? selNode.id : sensors[0]?.id); const [pi, setPi] = useState(0); const [rateIdx, setRateIdx] = useState<number | null>(null);
   const s = sensors.find(n => n.id === sid) ?? sensors[0];
@@ -240,17 +242,17 @@ function Trace({ c }: { c: Ctx }) {
   return <div>
     <label>{x.traceFrom}<select value={s.id} onChange={e => { setSid(e.target.value); setPi(0); }}>{sensors.map(n => <option key={n.id} value={n.id}>{n.name} · {short(partName(n.type), 24)}</option>)}</select></label>
     <label>{x.traceTo}<select value={pi} onChange={e => setPi(+e.target.value)}>{ps.map((p, i) => <option key={i} value={i}>{node(arch, p[p.length - 1].to)!.name} ({p.length})</option>)}</select></label>
-    <ol className="iot-wf">{hops.map((h, i) => <li key={i} className={h.kind}><span className="nm">{h.name}</span><span className="bars"><i className="ms" style={{ width: Math.max(2, h.ms / maxMs * 100) + '%' }} /><i className="mj" style={{ width: h.mj ? Math.max(2, h.mj / maxMj * 100) + '%' : 0 }} /></span><span className="v">{h.ms < 1 ? '<1' : Math.round(h.ms)} {x.ms}{h.mj >= 0.05 ? ` · ${h.mj.toFixed(1)} ${x.mj}` : ''} · {h.bytes} {x.byteU[0]}</span></li>)}</ol>
-    <p><b>{x.total}</b> : {Math.round(tot.ms)} {x.ms} · {tot.mj.toFixed(1)} {x.mj}<br /><small>{x.weakest} : {slow.name} · {x.costly} : {hot.name}</small></p>
+    <ol className="iot-wf">{hops.map((h, i) => <li key={i} className={h.kind}><span className="nm">{h.name}</span><span className="bars"><i className="ms" style={{ width: Math.max(2, h.ms / maxMs * 100) + '%' }} /><i className="mj" style={{ width: h.mj ? Math.max(2, h.mj / maxMj * 100) + '%' : 0 }} /></span><span className="v">{h.ms < 1 ? '<1' : Math.round(h.ms)} {x.ms}{h.mj >= 0.05 ? ` · ${nf(h.mj, 1)} ${x.mj}` : ''} · {h.bytes} {x.byteU[0]}</span></li>)}</ol>
+    <p><b>{x.total}</b> : {Math.round(tot.ms)} {x.ms} · {nf(tot.mj, 1)} {x.mj}<br /><small>{x.weakest} : {slow.name} · {x.costly} : {hot.name}</small></p>
     {m && b && <div className="card"><b>{x.whatIf}</b>
       <label>{x.rate} : <b>{RATES[idx]}</b><input type="range" min={0} max={RATES.length - 1} value={idx} onChange={e => setRateIdx(+e.target.value)} /></label>
-      <p className="big">{b.days === Infinity ? (b.battery ? '∞ ' + x.solar : x.mains) : `${b.days < 10 ? b.days.toFixed(1) : b.days.toFixed(0)} ${x.days}`} <small>· {b.avgMa.toFixed(2)} mA · {b.cycleMj.toFixed(0)} mJ</small></p></div>}
+      <p className="big">{b.days === Infinity ? (b.battery ? '∞ ' + x.solar : x.mains) : `${b.days < 10 ? nf(b.days, 1) : nf(b.days, 0)} ${x.days}`} <small>· {nf(b.avgMa, 2)} mA · {nf(b.cycleMj, 0)} mJ</small></p></div>}
   </div>;
 }
 
 // ── onglet : firmware, contrat, diagramme texte
 function Code({ c }: { c: Ctx }) {
-  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab } = c;
+  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab, nf } = c;
   const ms = mcus(arch); const [id, setId] = useState(selNode?.kind === 'mcu' ? selNode.id : ms[0]?.id); const m = node(arch, id ?? '') ?? ms[0];
   return <div>
     <label>{x.site}<input value={arch.site} onChange={e => update({ ...arch, site: e.target.value.replace(/[^\w/-]+/g, '') || 'site' })} /></label>
@@ -265,7 +267,7 @@ function Code({ c }: { c: Ctx }) {
 
 // ── onglet : flux simulé, règle, interprétation
 function Analysis({ c }: { c: Ctx }) {
-  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab } = c;
+  const { arch, x, update, setSel, from, setFrom, selNode, selLink, findings, setTab, nf } = c;
   const list = arch.nodes.filter(n => n.kind === 'analytics'); const [id, setId] = useState(selNode?.kind === 'analytics' ? selNode.id : list[0]?.id); const [spike, setSpike] = useState(true);
   const a = list.find(n => n.id === id) ?? list[0];
   const src = a && upstream(arch, a.id); const kind = src ? signalOf(src.type) : 'temp'; const S = SIGNALS[kind];
@@ -288,7 +290,7 @@ function Analysis({ c }: { c: Ctx }) {
       <label>{x.lo} : <b>{lo} {S.unit}</b><input type="range" min={Math.floor(mn)} max={Math.ceil(mx)} step={(mx - mn) / 100} value={lo} onChange={e => update(setProps(arch, a.id, { lo: String(Math.min(+e.target.value, hi)) }))} /></label></>}
     {a.type === 'anomaly' && <label>{x.zlim} : <b>{z}</b><input type="range" min={2} max={6} step={0.5} value={z} onChange={e => update(setProps(arch, a.id, { z: e.target.value }))} /></label>}
     <label className="chk"><input type="checkbox" checked={spike} onChange={e => setSpike(e.target.checked)} /> {x.spike}</label>
-    <p>{x.interpret(S.unit, sum)}</p>
+    <p>{x.interpret(S.unit, sum, v => nf(v, 1))}</p>
   </div>;
 }
 

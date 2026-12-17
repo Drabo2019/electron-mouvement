@@ -2,11 +2,11 @@
 import { mkNotes, pl } from './notes';
 import type { Text } from './text';
 
-type W = { over: string; mean: string; range: (a: string, b: string, u: string) => string; peak: string; ev: (n: number) => string; none: string; flat: string; up: string; down: string; eta: (h: number) => string };
-const interp = (w: W): Text['interpret'] => (u, s) => {
+type W = { over: string; mean: string; range: (a: string, b: string, u: string) => string; peak: string; ev: (n: number) => string; none: string; flat: string; up: string; down: string; eta: (h: string | number) => string };
+const interp = (w: W): Text['interpret'] => (u, s, f = v => v.toFixed(1)) => {
   const t = `${String(Math.floor(s.at * 5 / 60)).padStart(2, '0')}:${String(s.at * 5 % 60).padStart(2, '0')}`;
-  const trend = Math.abs(s.slope) < 1e-3 ? w.flat : (s.slope > 0 ? w.up : w.down) + (s.eta ? w.eta(Math.round(s.eta * 5 / 60 * 10) / 10) : '');
-  return `${w.over} ${w.mean} ${s.mean.toFixed(1)} ${u}, ${w.range(s.min.toFixed(1), s.max.toFixed(1), u)} (${w.peak} ${t}). ${s.events ? w.ev(s.events) : w.none} ${trend}`;
+  const trend = Math.abs(s.slope) < 1e-3 ? w.flat : (s.slope > 0 ? w.up : w.down) + (s.eta ? w.eta(f(Math.round(s.eta * 5 / 60 * 10) / 10)) : '');
+  return `${w.over} ${w.mean} ${f(s.mean)} ${u}, ${w.range(f(s.min), f(s.max), u)} (${w.peak} ${t}). ${s.events ? w.ev(s.events) : w.none} ${trend}`;
 };
 type F = Text['finding'];
 
