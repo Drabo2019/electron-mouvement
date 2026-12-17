@@ -128,6 +128,10 @@ assert.equal(linkStat(ex, ex.links.find(l => l.proto === 'lora')!).bytes, 6 + 2 
 import { text } from '../src/iot/text';
 const shape = (o: unknown): string[] => o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => typeof v === 'function' ? [k] : shape(v).map(x => k + '.' + x).concat(shape(v).length ? [] : [k])) : [];
 const ref = shape(text('fr')).sort();
+// pluriels : « 1 erreur » ≠ « 2 erreurs », jamais vide ; l'arabe distingue 1, 2, 3 et 11
+assert.equal(text('fr').kpi.errors(1), 'erreur'); assert.equal(text('fr').kpi.errors(2), 'erreurs'); assert.equal(text('es').kpi.errors(1), 'error'); assert.equal(text('es').kpi.warns(0), 'avisos'); assert.equal(text('de').kpi.warns(1), 'Warnung');
+for (const l of ['fr', 'en', 'de', 'pt', 'ar', 'sw', 'es'] as const) for (const n of [0, 1, 2, 3, 11, 100]) assert.ok(text(l).kpi.errors(n) && text(l).kpi.warns(n), `${l} ${n}`);
+assert.equal(new Set([1, 2, 3, 11].map(n => text('ar').kpi.errors(n))).size, 4);
 for (const l of ['en', 'de', 'pt', 'ar', 'sw', 'es'] as const) {
   assert.deepEqual(shape(text(l)).sort(), ref, l);
   const t = text(l);

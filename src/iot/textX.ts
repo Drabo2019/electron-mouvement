@@ -1,5 +1,5 @@
 // Studio IoT : traductions allemande, portugaise, espagnole, swahilie et arabe (fr et en sont dans text.ts).
-import { mkNotes } from './notes';
+import { mkNotes, pl } from './notes';
 import type { Text } from './text';
 
 type W = { over: string; mean: string; range: (a: string, b: string, u: string) => string; peak: string; ev: (n: number) => string; none: string; flat: string; up: string; down: string; eta: (h: number) => string };
@@ -26,7 +26,7 @@ const de: Text = {
   whatIf: 'Was wäre, wenn sich die Rate änderte?', days: 'Tage Akkulaufzeit', mains: 'Netz- oder USB-Betrieb', solar: 'autark dank Solar', perHour: 'Nachrichten pro Stunde',
   code: 'Firmware', contract: 'Nachrichtenvertrag', diagram: 'Diagramm', fwNote: 'Generiertes Gerüst, hier weder kompiliert noch getestet: Lesen Sie es, ersetzen Sie die „TODO“-Werte (WLAN, Server) und testen Sie es auf dem Board.', picNote: 'Für diesen Chip wird kein Code erzeugt (MPLAB X und XC8).',
   signal: 'Simuliertes Signal', hi: 'Obere Schwelle', lo: 'Untere Schwelle', zlim: 'Empfindlichkeit (Standardabweichungen)', spike: 'Ausreißer einfügen', events: 'Ereignisse', noSource: 'Verbinden Sie vorgelagert einen Sensor, um seine Messung auszuwerten.', pickAnalytics: 'Fügen Sie einen Auswertungsknoten (Regel, Anomalie, Trend) hinzu, der mit der Cloud verbunden ist.',
-  kpi: { data: 'pro Monat', msgs: 'Nachrichten pro Monat', life: 'Akkulaufzeit', slow: 'langsamster Weg', errors: 'Fehler', warns: 'Warnungen', bom: 'Hardware', month: 'pro Monat (Cloud)' },
+  kpi: { data: 'pro Monat', msgs: 'Nachrichten pro Monat', life: 'Akkulaufzeit', slow: 'langsamster Weg', errors: pl('de', { one: 'Fehler', other: 'Fehler' }), warns: pl('de', { one: 'Warnung', other: 'Warnungen' }), bom: 'Hardware', month: 'pro Monat (Cloud)' },
   sim: 'Diese Firmware simulieren', simNoSim: 'Dieser Chip wird nicht simuliert.', simNotes: mkNotes({ intro: 'Vom IoT-Studio erzeugte Simulation.', st: '{n}: Ein Potentiometer ersetzt die Sonde (ziehen Sie daran, um den Messwert zu ändern).', sy: '{n}: synthetische Werte, der Simulator kennt diesen Sensor nicht.', sk: '{n}: nicht simuliert.', net: 'Die Nachricht geht an den seriellen Monitor statt über {p}.', go: 'Starten Sie die Simulation: Der serielle Monitor zeigt alle 2 s eine Nachricht.' }),
   wire: 'Ziehen zum Verbinden', wireHelp: 'Drag-and-drop-Modus: Ziehen Sie von einer Komponente zur anderen, um sie zu verbinden (Esc zum Verlassen).',
   dayU: 'T', monthU: 'Mon.',
@@ -66,7 +66,7 @@ const pt: Text = {
   whatIf: 'E se… a cadência mudasse?', days: 'dias de autonomia', mains: 'alimentado por rede ou USB', solar: 'autónomo graças ao solar', perHour: 'mensagens por hora',
   code: 'Firmware', contract: 'Contrato das mensagens', diagram: 'Diagrama', fwNote: 'Esqueleto gerado, nem compilado nem testado aqui: leia-o, substitua os valores «TODO» (Wi-Fi, servidor) e experimente na placa.', picNote: 'Este chip não é gerado (MPLAB X e XC8).',
   signal: 'Sinal simulado', hi: 'Limiar alto', lo: 'Limiar baixo', zlim: 'Sensibilidade (desvios-padrão)', spike: 'Injetar um valor aberrante', events: 'Eventos', noSource: 'Ligue um sensor a montante para analisar a sua medição.', pickAnalytics: 'Adicione um nó de análise (regra, anomalia, tendência) ligado à nuvem.',
-  kpi: { data: 'por mês', msgs: 'mensagens por mês', life: 'autonomia', slow: 'trajeto mais lento', errors: 'erros', warns: 'avisos', bom: 'material', month: 'por mês (nuvem)' },
+  kpi: { data: 'por mês', msgs: 'mensagens por mês', life: 'autonomia', slow: 'trajeto mais lento', errors: pl('pt', { one: 'erro', other: 'erros' }), warns: pl('pt', { one: 'aviso', other: 'avisos' }), bom: 'material', month: 'por mês (nuvem)' },
   sim: 'Simular este firmware', simNoSim: 'Este chip não é simulado.', simNotes: mkNotes({ intro: 'Simulação gerada pelo Estúdio IoT.', st: '{n}: um potenciómetro faz de sonda (arraste-o para mudar a medição).', sy: '{n}: valores sintéticos, o simulador não tem este sensor.', sk: '{n}: não simulado.', net: 'A mensagem vai para o monitor série em vez de {p}.', go: 'Inicie a simulação: o monitor série mostra uma mensagem a cada 2 s.' }),
   wire: 'Arrastar para ligar', wireHelp: 'Modo arrastar e largar: arraste de um componente para outro para os ligar (Esc para sair).',
   dayU: 'd', monthU: 'mês',
@@ -106,7 +106,7 @@ const es: Text = {
   whatIf: '¿Y si… cambiara la cadencia?', days: 'días de autonomía', mains: 'alimentado por red o USB', solar: 'autónomo gracias al solar', perHour: 'mensajes por hora',
   code: 'Firmware', contract: 'Contrato de mensajes', diagram: 'Diagrama', fwNote: 'Esqueleto generado, ni compilado ni probado aquí: léalo, sustituya los valores «TODO» (Wi-Fi, servidor) y pruébelo en la placa.', picNote: 'Este chip no se genera (MPLAB X y XC8).',
   signal: 'Señal simulada', hi: 'Umbral alto', lo: 'Umbral bajo', zlim: 'Sensibilidad (desviaciones típicas)', spike: 'Inyectar un valor atípico', events: 'Eventos', noSource: 'Conecte un sensor aguas arriba para analizar su medida.', pickAnalytics: 'Añada un nodo de análisis (regla, anomalía, tendencia) conectado a la nube.',
-  kpi: { data: 'al mes', msgs: 'mensajes al mes', life: 'autonomía', slow: 'trayecto más lento', errors: 'errores', warns: 'avisos', bom: 'material', month: 'al mes (nube)' },
+  kpi: { data: 'al mes', msgs: 'mensajes al mes', life: 'autonomía', slow: 'trayecto más lento', errors: pl('es', { one: 'error', other: 'errores' }), warns: pl('es', { one: 'aviso', other: 'avisos' }), bom: 'material', month: 'al mes (nube)' },
   sim: 'Simular este firmware', simNoSim: 'Este chip no se simula.', simNotes: mkNotes({ intro: 'Simulación generada por el Estudio IoT.', st: '{n}: un potenciómetro hace de sonda (arrástrelo para cambiar la medida).', sy: '{n}: valores sintéticos, el simulador no tiene este sensor.', sk: '{n}: no simulado.', net: 'El mensaje va al monitor serie en lugar de {p}.', go: 'Inicie la simulación: el monitor serie muestra un mensaje cada 2 s.' }),
   wire: 'Arrastrar para conectar', wireHelp: 'Modo arrastrar y soltar: arrastre de un componente a otro para conectarlos (Esc para salir).',
   dayU: 'd', monthU: 'mes',
@@ -146,7 +146,7 @@ const sw: Text = {
   whatIf: 'Je, kasi ikibadilika?', days: 'siku za betri', mains: 'inatumia umeme wa gridi au USB', solar: 'inajitosheleza kwa jua', perHour: 'ujumbe kwa saa',
   code: 'Programu dhibiti', contract: 'Mkataba wa jumbe', diagram: 'Mchoro', fwNote: 'Mifupa iliyozalishwa, haijakusanywa wala kujaribiwa hapa: isome, badilisha thamani za «TODO» (Wi-Fi, seva), kisha ijaribu kwenye bodi.', picNote: 'Chipu hii haizalishiwi msimbo (MPLAB X na XC8).',
   signal: 'Ishara ya kuigwa', hi: 'Kikomo cha juu', lo: 'Kikomo cha chini', zlim: 'Usikivu (mikengeuko sanifu)', spike: 'Weka thamani isiyo ya kawaida', events: 'Matukio', noSource: 'Unganisha kihisi juu ya mkondo ili kuchambua kipimo chake.', pickAnalytics: 'Ongeza kipengele cha uchambuzi (kanuni, hitilafu, mwelekeo) kilichounganishwa na wingu.',
-  kpi: { data: 'kwa mwezi', msgs: 'ujumbe kwa mwezi', life: 'muda wa betri', slow: 'njia ya polepole zaidi', errors: 'hitilafu', warns: 'tahadhari', bom: 'vifaa', month: 'kwa mwezi (wingu)' },
+  kpi: { data: 'kwa mwezi', msgs: 'ujumbe kwa mwezi', life: 'muda wa betri', slow: 'njia ya polepole zaidi', errors: pl('sw', { other: 'hitilafu' }), warns: pl('sw', { other: 'tahadhari' }), bom: 'vifaa', month: 'kwa mwezi (wingu)' },
   sim: 'Iga programu dhibiti hii', simNoSim: 'Chipu hii haigwi.', simNotes: mkNotes({ intro: 'Uigaji uliozalishwa na Studio ya IoT.', st: '{n}: potentiomita inachukua nafasi ya kihisi (iburute kubadilisha kipimo).', sy: '{n}: thamani bandia, kiigaji hakina kihisi hiki.', sk: '{n}: haijaigwa.', net: 'Ujumbe huenda kwenye kifuatilizi cha serial badala ya {p}.', go: 'Anza uigaji: kifuatilizi cha serial kinaonyesha ujumbe kila sekunde 2.' }),
   wire: 'Buruta kuunganisha', wireHelp: 'Hali ya kuburuta na kuachia: buruta kutoka kijenzi kimoja hadi kingine ili kuviunganisha (Esc kutoka).',
   dayU: 'siku', monthU: 'mwezi',
@@ -186,7 +186,7 @@ const ar: Text = {
   whatIf: 'ماذا لو تغيّر المعدّل؟', days: 'أيام من عمر البطارية', mains: 'تعمل بالكهرباء أو USB', solar: 'مكتفية ذاتياً بفضل الطاقة الشمسية', perHour: 'رسائل في الساعة',
   code: 'البرنامج الثابت', contract: 'عقد الرسائل', diagram: 'المخطط', fwNote: 'هيكل مولَّد، لم يُصرَّف ولم يُختبر هنا: اقرأه واستبدل قيم «TODO» (الواي فاي، الخادم) ثم جرّبه على اللوحة.', picNote: 'لا تُولَّد شيفرة لهذه الشريحة (MPLAB X وXC8).',
   signal: 'إشارة مُحاكاة', hi: 'العتبة العليا', lo: 'العتبة الدنيا', zlim: 'الحساسية (انحرافات معيارية)', spike: 'إدخال قيمة شاذة', events: 'الأحداث', noSource: 'صِل مستشعراً في المنبع لتحليل قياسه.', pickAnalytics: 'أضف عقدة تحليل (قاعدة، شذوذ، اتجاه) موصولة بالسحابة.',
-  kpi: { data: 'في الشهر', msgs: 'رسالة في الشهر', life: 'عمر البطارية', slow: 'أبطأ مسار', errors: 'أخطاء', warns: 'تنبيهات', bom: 'العتاد', month: 'في الشهر (السحابة)' },
+  kpi: { data: 'في الشهر', msgs: 'رسالة في الشهر', life: 'عمر البطارية', slow: 'أبطأ مسار', errors: pl('ar', { zero: 'أخطاء', one: 'خطأ', two: 'خطآن', few: 'أخطاء', many: 'خطأً', other: 'خطأ' }), warns: pl('ar', { zero: 'تنبيهات', one: 'تنبيه', two: 'تنبيهان', few: 'تنبيهات', many: 'تنبيهًا', other: 'تنبيه' }), bom: 'العتاد', month: 'في الشهر (السحابة)' },
   sim: 'محاكاة هذا البرنامج الثابت', simNoSim: 'هذه الشريحة غير مُحاكاة.', simNotes: mkNotes({ intro: 'محاكاة مولَّدة من استوديو إنترنت الأشياء.', st: '{n}: مقياس جهد يحلّ محل المسبار (اسحبه لتغيير القراءة).', sy: '{n}: قيم اصطناعية، فالمحاكي لا يملك هذا المستشعر.', sk: '{n}: غير مُحاكى.', net: 'تذهب الرسالة إلى الشاشة التسلسلية بدلاً من {p}.', go: 'ابدأ المحاكاة: تعرض الشاشة التسلسلية رسالة كل ثانيتين.' }),
   wire: 'اسحب للربط', wireHelp: 'وضع السحب والإفلات: اسحب من مكوّن إلى آخر لربطهما (Esc للخروج).',
   dayU: 'يوم', monthU: 'شهر',

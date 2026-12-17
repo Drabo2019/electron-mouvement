@@ -108,7 +108,7 @@ export default function IotStudio({ lang, circuit, setCircuit, onSimulate }: { l
     {lens === 'data' && <><b>{bytes(kpi.up)}</b> {x.kpi.data} · <b>{kpi.month.toLocaleString(lang)}</b> {x.kpi.msgs}</>}
     {lens === 'energy' && mcus(arch).map(m => { const b = budget(arch, m); return <span key={m.id} className="chip">{m.name} : <b>{b.days === Infinity ? (b.battery ? '∞' : 'USB') : b.days.toFixed(0) + ' ' + x.dayU}</b></span>; })}
     {lens === 'latency' && <>{x.kpi.slow} : <b>{Math.round(kpi.slow)} ms</b></>}
-    {lens === 'risk' && <><b className={kpi.err ? 'bad' : ''}>{kpi.err}</b> {x.kpi.errors} · <b>{kpi.warn}</b> {x.kpi.warns}</>}
+    {lens === 'risk' && <><b className={kpi.err ? 'bad' : ''}>{kpi.err}</b> {x.kpi.errors(kpi.err)} · <b>{kpi.warn}</b> {x.kpi.warns(kpi.warn)}</>}
     {lens === 'cost' && <>{x.kpi.bom} : <b>{kpi.c.bom.toFixed(0)} €</b> · <b>{kpi.c.monthly.toFixed(2)} €</b> {x.kpi.month}</>}
   </div>;
 
