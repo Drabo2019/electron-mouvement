@@ -3,6 +3,7 @@ import type { Lang } from '../i18n';
 export type CT = Record<string, string>;
 const en: CT = {
   circuits: 'Complete circuits (guided projects)',
+  examples: 'Examples', missions: 'Missions',
   ph: 'Search: part, function or value (e.g. inductor, buck, class D, LM2596)…', cat_all: 'All categories', pkg_all: 'Any package', pins_all: 'Any pin count',
   pins_le3: '2–3 pins', pins_48: '4–8 pins', pins_916: '9–16 pins', pins_17: '17+ pins', reset: 'Reset filters', found: 'found', of: 'of',
   dym: 'Did you mean', none: 'No part matches this search.', missing: 'A part is missing?', missing_hint: 'Look it up on trusted sites or send it to us',
@@ -15,6 +16,7 @@ const en: CT = {
 };
 const fr: CT = {
   circuits: 'Circuits complets (projets guidés)',
+  examples: 'Exemples', missions: 'Missions',
   ph: 'Chercher : pièce, fonction ou valeur (ex. bobine, buck, classe D, LM2596)…', cat_all: 'Toutes les catégories', pkg_all: 'Tout boîtier', pins_all: 'Toutes les broches',
   pins_le3: '2–3 broches', pins_48: '4–8 broches', pins_916: '9–16 broches', pins_17: '17 broches et +', reset: 'Effacer les filtres', found: 'trouvées', of: 'sur',
   dym: 'Vouliez-vous dire', none: 'Aucune pièce ne correspond à cette recherche.', missing: 'Il manque une pièce ?', missing_hint: 'La chercher sur des sites fiables ou nous la proposer',
@@ -27,6 +29,7 @@ const fr: CT = {
 };
 const de: CT = {
   circuits: 'Komplette Schaltungen (geführte Projekte)',
+  examples: 'Beispiele', missions: 'Missionen',
   ph: 'Suchen: Bauteil, Funktion oder Wert (z. B. Spule, Buck, Klasse D, LM2596)…', cat_all: 'Alle Kategorien', pkg_all: 'Jedes Gehäuse', pins_all: 'Beliebige Pinzahl', pins_le3: '2–3 Pins', pins_48: '4–8 Pins', pins_916: '9–16 Pins', pins_17: '17+ Pins', reset: 'Filter zurücksetzen', found: 'gefunden', of: 'von',
   dym: 'Meinten Sie', none: 'Kein Bauteil passt zu dieser Suche.', missing: 'Ein Bauteil fehlt?', missing_hint: 'Auf vertrauenswürdigen Seiten suchen oder uns vorschlagen',
   nf_title: 'Noch nicht in unserem Katalog', nf_body: 'Prüfen Sie diese Quellen für Datenblatt, Pinbelegung und Symbol und fügen Sie das Bauteil unten hinzu: Sie können es sofort nutzen, wir nehmen es für alle in den Katalog auf.',
@@ -37,6 +40,7 @@ const de: CT = {
 };
 const es: CT = {
   circuits: 'Circuitos completos (proyectos guiados)',
+  examples: 'Ejemplos', missions: 'Misiones',
   ph: 'Buscar: componente, función o valor (p. ej. bobina, buck, clase D, LM2596)…', cat_all: 'Todas las categorías', pkg_all: 'Cualquier encapsulado', pins_all: 'Cualquier nº de pines', pins_le3: '2–3 pines', pins_48: '4–8 pines', pins_916: '9–16 pines', pins_17: '17 pines o más', reset: 'Borrar filtros', found: 'encontradas', of: 'de',
   dym: '¿Quisiste decir', none: 'Ningún componente coincide con esta búsqueda.', missing: '¿Falta un componente?', missing_hint: 'Búscalo en sitios fiables o propónnoslo',
   nf_title: 'Aún no está en nuestro catálogo', nf_body: 'Consulta estas fuentes fiables para la hoja de datos, la distribución de pines y el símbolo, y añádelo abajo: puedes usarlo ya y lo incorporaremos al catálogo para todos.',
@@ -47,6 +51,7 @@ const es: CT = {
 };
 const pt: CT = {
   circuits: 'Circuitos completos (projetos guiados)',
+  examples: 'Exemplos', missions: 'Missões',
   ph: 'Pesquisar: componente, função ou valor (ex. bobina, buck, classe D, LM2596)…', cat_all: 'Todas as categorias', pkg_all: 'Qualquer encapsulamento', pins_all: 'Qualquer nº de pinos', pins_le3: '2–3 pinos', pins_48: '4–8 pinos', pins_916: '9–16 pinos', pins_17: '17 pinos ou mais', reset: 'Limpar filtros', found: 'encontrados', of: 'de',
   dym: 'Quis dizer', none: 'Nenhum componente corresponde a esta pesquisa.', missing: 'Falta um componente?', missing_hint: 'Procure em sites fiáveis ou proponha-nos',
   nf_title: 'Ainda não está no nosso catálogo', nf_body: 'Consulte estas fontes fiáveis para a folha de dados, a pinagem e o símbolo e adicione-o abaixo: pode usá-lo já e nós incluímo-lo no catálogo para todos.',
@@ -57,6 +62,7 @@ const pt: CT = {
 };
 const sw: CT = {
   circuits: 'Saketi kamili (miradi ya mwongozo)',
+  examples: 'Mifano', missions: 'Misheni',
   ph: 'Tafuta: kipengele, kazi au thamani (mf. koili, buck, daraja D, LM2596)…', cat_all: 'Makundi yote', pkg_all: 'Kifurushi chochote', pins_all: 'Idadi yoyote ya pini', pins_le3: 'Pini 2–3', pins_48: 'Pini 4–8', pins_916: 'Pini 9–16', pins_17: 'Pini 17+', reset: 'Futa vichujio', found: 'zimepatikana', of: 'kati ya',
   dym: 'Ulimaanisha', none: 'Hakuna kipengele kinacholingana na utafutaji huu.', missing: 'Kipengele kinakosekana?', missing_hint: 'Kitafute kwenye tovuti zinazoaminika au kitupendekeze',
   nf_title: 'Bado hakimo kwenye katalogi yetu', nf_body: 'Angalia vyanzo hivi vinavyoaminika kwa karatasi ya data, mpangilio wa pini na alama, kisha kiongeze hapa chini: unaweza kukitumia mara moja na tutakiweka kwenye katalogi kwa kila mtu.',
@@ -67,6 +73,7 @@ const sw: CT = {
 };
 const ar: CT = {
   circuits: 'دارات كاملة (مشاريع موجّهة)',
+  examples: 'أمثلة', missions: 'مهام',
   ph: 'ابحث: مكوّن أو وظيفة أو قيمة (مثل ملف، buck، فئة D، LM2596)…', cat_all: 'كل الفئات', pkg_all: 'أي غلاف', pins_all: 'أي عدد من الأطراف', pins_le3: '2–3 أطراف', pins_48: '4–8 أطراف', pins_916: '9–16 طرفًا', pins_17: '17 طرفًا فأكثر', reset: 'مسح المرشحات', found: 'نتيجة', of: 'من',
   dym: 'هل تقصد', none: 'لا يوجد مكوّن يطابق هذا البحث.', missing: 'مكوّن ناقص؟', missing_hint: 'ابحث عنه في مواقع موثوقة أو اقترحه علينا',
   nf_title: 'غير موجود في فهرسنا بعد', nf_body: 'راجع هذه المصادر الموثوقة للحصول على ورقة البيانات وترتيب الأطراف والرمز، ثم أضفه أدناه: يمكنك استخدامه فورًا وسنضيفه إلى الفهرس للجميع.',

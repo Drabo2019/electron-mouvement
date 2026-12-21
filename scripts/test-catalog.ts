@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { addPart, parseDez, serialize, type Circuit } from '../src/core/circuit';
 import { LIB } from '../src/core/library';
 import { layout, makePart, pinName, search, typeOf, type CatPart } from '../src/core/catalog';
-import { searchCircuits } from '../src/learn/psearch';
+import { searchActions, searchCircuits } from '../src/learn/psearch';
 import { PROJECTS } from '../src/learn/projects';
 import { cleanRequest, didYouMean, issueUrl, lookupLinks, packages, query, REPO, suggest, valueHint, type Filters } from '../src/core/catsearch';
 import { onBreadboard } from '../src/core/breadboard';
@@ -94,4 +94,8 @@ const hits = (q: string, l: 'fr' | 'en' = 'fr') => searchCircuits(PROJECTS, q, l
 assert.ok(hits('555').includes('ne555') && hits('clignoter').length >= 1 && hits('relais').includes('relay'), 'projets trouvés par nom ou thème');
 assert.ok(hits('servo').includes('uno-servo') && hits('led', 'en').includes('led-ohm') && hits('transistor moteur').includes('npn-motor'));
 assert.deepEqual(hits(''), []); assert.deepEqual(hits('zzzz-inconnu'), []);
+const acts = (q: string, l: 'fr' | 'en' = 'fr') => searchActions(q, l).map(h => `${h.kind}:${h.id}`);
+assert.ok(acts('555').includes('example:555') && acts('relais').includes('example:relay') && acts('esp32').includes('example:esp32'), 'exemples trouvés');
+assert.ok(acts('servomoteur').includes('mission:servo') && acts('doorbell', 'en').includes('mission:doorbell') && acts('transistor').includes('mission:npn'), 'missions trouvées');
+assert.deepEqual(acts(''), []); assert.deepEqual(acts('zzzz-inconnu'), []);
 console.log(`catalogue : ${list.length} brochages, OK`);
