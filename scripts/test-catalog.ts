@@ -97,5 +97,6 @@ assert.deepEqual(hits(''), []); assert.deepEqual(hits('zzzz-inconnu'), []);
 const acts = (q: string, l: 'fr' | 'en' = 'fr') => searchActions(q, l).map(h => `${h.kind}:${h.id}`);
 assert.ok(acts('555').includes('example:555') && acts('relais').includes('example:relay') && acts('esp32').includes('example:esp32'), 'exemples trouvés');
 assert.ok(acts('servomoteur').includes('mission:servo') && acts('doorbell', 'en').includes('mission:doorbell') && acts('transistor').includes('mission:npn'), 'missions trouvées');
+assert.deepEqual(acts('relais').filter(a => a.startsWith('example')), ['example:relay'], 'relais : un seul exemple');
 assert.deepEqual(acts(''), []); assert.deepEqual(acts('zzzz-inconnu'), []);
 console.log(`catalogue : ${list.length} brochages, OK`);
