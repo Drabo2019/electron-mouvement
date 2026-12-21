@@ -88,7 +88,7 @@ function Sheet({ box, circuit }: { box: string; circuit: Circuit }) {
     <text x={tx + 924} y={ty + 172} fontSize={28} fill={ink}>DATE</text><text x={tx + 924} y={ty + 232} fontSize={40} fill="var(--text)">{date}</text>
     <text x={tx + 1224} y={ty + 172} fontSize={28} fill={ink}>FEUILLE</text><text x={tx + 1224} y={ty + 232} fontSize={40} fill="var(--text)">1/1</text></g>;
 }
-export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circuit: Circuit; setCircuit: (c: Circuit) => void; iec: boolean }) {
+export default function Editor({ t, circuit, setCircuit, iec, openProject }: { t: Dict; circuit: Circuit; setCircuit: (c: Circuit) => void; iec: boolean; openProject?: (id: string) => void }) {
   const [pq, setPq] = useState(''); const [sel, setSel] = useState<Sel>(null); const [pending, setPending] = useState<{ part: number; pin: string } | null>(null);
   const [on, setOn] = useState(false); const undo = useRef<Circuit[]>([]); const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null); const frozen = useRef<string | null>(null);
@@ -173,7 +173,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
       <button onClick={download}>{t.ed_spice}</button>
       <button onClick={exportKicad}>{t.ed_kicad}</button>
     </div>
-    <aside className="left">{coding ? <CodePanel t={t} circuit={circuit} setCircuit={setCircuit} apply={commit} serial={on ? res?.serial : undefined} error={res?.e} selected={sel?.k === 'part' ? sel.id : undefined} /> : <><Palette t={t} add={add} q={pq} setQ={setPq} /><CatalogPicker t={t} add={addCat} q={pq} setQ={setPq} /></>}</aside>
+    <aside className="left">{coding ? <CodePanel t={t} circuit={circuit} setCircuit={setCircuit} apply={commit} serial={on ? res?.serial : undefined} error={res?.e} selected={sel?.k === 'part' ? sel.id : undefined} /> : <><Palette t={t} add={add} q={pq} setQ={setPq} /><CatalogPicker t={t} add={addCat} q={pq} setQ={setPq} openProject={openProject} /></>}</aside>
     <div className="work">
     <svg ref={svg} className="canvas" viewBox={zm.viewBox} onPointerMove={e => { move(e); if (!drag.current) zm.pan(e); }} onPointerUp={up} onPointerDown={e => { setSel(null); setPending(null); zm.start(e); }} onContextMenu={e => e.preventDefault()} role="img" aria-label={circuit.title}>
       <defs><pattern id="g" width={100} height={100} patternUnits="userSpaceOnUse"><circle cx={0} cy={0} r={5} fill="var(--line)" /></pattern></defs>

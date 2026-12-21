@@ -2,6 +2,7 @@
 import type { Lang } from '../i18n';
 export type CT = Record<string, string>;
 const en: CT = {
+  circuits: 'Complete circuits (guided projects)',
   ph: 'Search: part, function or value (e.g. inductor, buck, class D, LM2596)…', cat_all: 'All categories', pkg_all: 'Any package', pins_all: 'Any pin count',
   pins_le3: '2–3 pins', pins_48: '4–8 pins', pins_916: '9–16 pins', pins_17: '17+ pins', reset: 'Reset filters', found: 'found', of: 'of',
   dym: 'Did you mean', none: 'No part matches this search.', missing: 'A part is missing?', missing_hint: 'Look it up on trusted sites or send it to us',
@@ -13,6 +14,7 @@ const en: CT = {
   c: { 'Inductors & Magnetics': 'Inductors & magnetics', Capacitors: 'Capacitors', Resistors: 'Resistors & thermistors', Diodes: 'Diodes', Transistors: 'Transistors & thyristors', 'Power Management': 'Power: buck, boost, LDO, chargers', Audio: 'Audio & amplifiers', 'Analog ICs': 'Analog ICs', Drivers: 'Motor & gate drivers', Converters: 'ADC / DAC', Memory: 'Memory', Interface: 'Interface (RS-485, CAN…)', Timing: 'Clocks & crystals', Optoelectronics: 'Optoelectronics & LEDs', 'Switches & Relays': 'Switches & relays', Connectors: 'Connectors & holders', Electromechanical: 'Motors, speakers, fans', Protection: 'Protection (fuse, TVS, varistor)', Sensors: 'Sensors & modules', Logic: 'Logic', Displays: 'Displays', Microcontroller: 'Microcontrollers & boards', ICs: 'Other ICs' } as unknown as string,
 };
 const fr: CT = {
+  circuits: 'Circuits complets (projets guidés)',
   ph: 'Chercher : pièce, fonction ou valeur (ex. bobine, buck, classe D, LM2596)…', cat_all: 'Toutes les catégories', pkg_all: 'Tout boîtier', pins_all: 'Toutes les broches',
   pins_le3: '2–3 broches', pins_48: '4–8 broches', pins_916: '9–16 broches', pins_17: '17 broches et +', reset: 'Effacer les filtres', found: 'trouvées', of: 'sur',
   dym: 'Vouliez-vous dire', none: 'Aucune pièce ne correspond à cette recherche.', missing: 'Il manque une pièce ?', missing_hint: 'La chercher sur des sites fiables ou nous la proposer',
@@ -24,6 +26,7 @@ const fr: CT = {
   c: { 'Inductors & Magnetics': 'Bobines et magnétique', Capacitors: 'Condensateurs', Resistors: 'Résistances et thermistances', Diodes: 'Diodes', Transistors: 'Transistors et thyristors', 'Power Management': 'Alimentation : buck, boost, LDO, chargeurs', Audio: 'Audio et amplificateurs', 'Analog ICs': 'Circuits analogiques', Drivers: 'Pilotes de moteur et de grille', Converters: 'CAN / CNA', Memory: 'Mémoire', Interface: 'Interface (RS-485, CAN…)', Timing: 'Horloges et quartz', Optoelectronics: 'Optoélectronique et LED', 'Switches & Relays': 'Interrupteurs et relais', Connectors: 'Connecteurs et supports', Electromechanical: 'Moteurs, haut-parleurs, ventilateurs', Protection: 'Protection (fusible, TVS, varistance)', Sensors: 'Capteurs et modules', Logic: 'Logique', Displays: 'Afficheurs', Microcontroller: 'Microcontrôleurs et cartes', ICs: 'Autres circuits intégrés' } as unknown as string,
 };
 const de: CT = {
+  circuits: 'Komplette Schaltungen (geführte Projekte)',
   ph: 'Suchen: Bauteil, Funktion oder Wert (z. B. Spule, Buck, Klasse D, LM2596)…', cat_all: 'Alle Kategorien', pkg_all: 'Jedes Gehäuse', pins_all: 'Beliebige Pinzahl', pins_le3: '2–3 Pins', pins_48: '4–8 Pins', pins_916: '9–16 Pins', pins_17: '17+ Pins', reset: 'Filter zurücksetzen', found: 'gefunden', of: 'von',
   dym: 'Meinten Sie', none: 'Kein Bauteil passt zu dieser Suche.', missing: 'Ein Bauteil fehlt?', missing_hint: 'Auf vertrauenswürdigen Seiten suchen oder uns vorschlagen',
   nf_title: 'Noch nicht in unserem Katalog', nf_body: 'Prüfen Sie diese Quellen für Datenblatt, Pinbelegung und Symbol und fügen Sie das Bauteil unten hinzu: Sie können es sofort nutzen, wir nehmen es für alle in den Katalog auf.',
@@ -33,6 +36,7 @@ const de: CT = {
   c: { 'Inductors & Magnetics': 'Spulen und Magnetik', Capacitors: 'Kondensatoren', Resistors: 'Widerstände und Thermistoren', Diodes: 'Dioden', Transistors: 'Transistoren und Thyristoren', 'Power Management': 'Stromversorgung: Buck, Boost, LDO, Lader', Audio: 'Audio und Verstärker', 'Analog ICs': 'Analoge ICs', Drivers: 'Motor- und Gate-Treiber', Converters: 'ADC / DAC', Memory: 'Speicher', Interface: 'Schnittstellen (RS-485, CAN…)', Timing: 'Takt und Quarze', Optoelectronics: 'Optoelektronik und LEDs', 'Switches & Relays': 'Schalter und Relais', Connectors: 'Steckverbinder und Halter', Electromechanical: 'Motoren, Lautsprecher, Lüfter', Protection: 'Schutz (Sicherung, TVS, Varistor)', Sensors: 'Sensoren und Module', Logic: 'Logik', Displays: 'Anzeigen', Microcontroller: 'Mikrocontroller und Boards', ICs: 'Weitere ICs' } as unknown as string,
 };
 const es: CT = {
+  circuits: 'Circuitos completos (proyectos guiados)',
   ph: 'Buscar: componente, función o valor (p. ej. bobina, buck, clase D, LM2596)…', cat_all: 'Todas las categorías', pkg_all: 'Cualquier encapsulado', pins_all: 'Cualquier nº de pines', pins_le3: '2–3 pines', pins_48: '4–8 pines', pins_916: '9–16 pines', pins_17: '17 pines o más', reset: 'Borrar filtros', found: 'encontradas', of: 'de',
   dym: '¿Quisiste decir', none: 'Ningún componente coincide con esta búsqueda.', missing: '¿Falta un componente?', missing_hint: 'Búscalo en sitios fiables o propónnoslo',
   nf_title: 'Aún no está en nuestro catálogo', nf_body: 'Consulta estas fuentes fiables para la hoja de datos, la distribución de pines y el símbolo, y añádelo abajo: puedes usarlo ya y lo incorporaremos al catálogo para todos.',
@@ -42,6 +46,7 @@ const es: CT = {
   c: { 'Inductors & Magnetics': 'Bobinas y magnéticos', Capacitors: 'Condensadores', Resistors: 'Resistencias y termistores', Diodes: 'Diodos', Transistors: 'Transistores y tiristores', 'Power Management': 'Alimentación: buck, boost, LDO, cargadores', Audio: 'Audio y amplificadores', 'Analog ICs': 'CI analógicos', Drivers: 'Drivers de motor y de puerta', Converters: 'ADC / DAC', Memory: 'Memoria', Interface: 'Interfaz (RS-485, CAN…)', Timing: 'Relojes y cristales', Optoelectronics: 'Optoelectrónica y LED', 'Switches & Relays': 'Interruptores y relés', Connectors: 'Conectores y soportes', Electromechanical: 'Motores, altavoces, ventiladores', Protection: 'Protección (fusible, TVS, varistor)', Sensors: 'Sensores y módulos', Logic: 'Lógica', Displays: 'Pantallas', Microcontroller: 'Microcontroladores y placas', ICs: 'Otros CI' } as unknown as string,
 };
 const pt: CT = {
+  circuits: 'Circuitos completos (projetos guiados)',
   ph: 'Pesquisar: componente, função ou valor (ex. bobina, buck, classe D, LM2596)…', cat_all: 'Todas as categorias', pkg_all: 'Qualquer encapsulamento', pins_all: 'Qualquer nº de pinos', pins_le3: '2–3 pinos', pins_48: '4–8 pinos', pins_916: '9–16 pinos', pins_17: '17 pinos ou mais', reset: 'Limpar filtros', found: 'encontrados', of: 'de',
   dym: 'Quis dizer', none: 'Nenhum componente corresponde a esta pesquisa.', missing: 'Falta um componente?', missing_hint: 'Procure em sites fiáveis ou proponha-nos',
   nf_title: 'Ainda não está no nosso catálogo', nf_body: 'Consulte estas fontes fiáveis para a folha de dados, a pinagem e o símbolo e adicione-o abaixo: pode usá-lo já e nós incluímo-lo no catálogo para todos.',
@@ -51,6 +56,7 @@ const pt: CT = {
   c: { 'Inductors & Magnetics': 'Bobinas e magnéticos', Capacitors: 'Condensadores', Resistors: 'Resistências e termístores', Diodes: 'Díodos', Transistors: 'Transístores e tirístores', 'Power Management': 'Alimentação: buck, boost, LDO, carregadores', Audio: 'Áudio e amplificadores', 'Analog ICs': 'CI analógicos', Drivers: 'Drivers de motor e de gate', Converters: 'ADC / DAC', Memory: 'Memória', Interface: 'Interface (RS-485, CAN…)', Timing: 'Relógios e cristais', Optoelectronics: 'Optoeletrónica e LED', 'Switches & Relays': 'Interruptores e relés', Connectors: 'Conectores e suportes', Electromechanical: 'Motores, altifalantes, ventoinhas', Protection: 'Proteção (fusível, TVS, varistor)', Sensors: 'Sensores e módulos', Logic: 'Lógica', Displays: 'Ecrãs', Microcontroller: 'Microcontroladores e placas', ICs: 'Outros CI' } as unknown as string,
 };
 const sw: CT = {
+  circuits: 'Saketi kamili (miradi ya mwongozo)',
   ph: 'Tafuta: kipengele, kazi au thamani (mf. koili, buck, daraja D, LM2596)…', cat_all: 'Makundi yote', pkg_all: 'Kifurushi chochote', pins_all: 'Idadi yoyote ya pini', pins_le3: 'Pini 2–3', pins_48: 'Pini 4–8', pins_916: 'Pini 9–16', pins_17: 'Pini 17+', reset: 'Futa vichujio', found: 'zimepatikana', of: 'kati ya',
   dym: 'Ulimaanisha', none: 'Hakuna kipengele kinacholingana na utafutaji huu.', missing: 'Kipengele kinakosekana?', missing_hint: 'Kitafute kwenye tovuti zinazoaminika au kitupendekeze',
   nf_title: 'Bado hakimo kwenye katalogi yetu', nf_body: 'Angalia vyanzo hivi vinavyoaminika kwa karatasi ya data, mpangilio wa pini na alama, kisha kiongeze hapa chini: unaweza kukitumia mara moja na tutakiweka kwenye katalogi kwa kila mtu.',
@@ -60,6 +66,7 @@ const sw: CT = {
   c: { Capacitors: 'Vikondakta (capacitors)', Resistors: 'Vipingamizi', Diodes: 'Diodi', Transistors: 'Transistor', 'Power Management': 'Nguvu: buck, boost, LDO, chaja', Audio: 'Sauti na vikuza', Memory: 'Kumbukumbu', Connectors: 'Viunganishi', Sensors: 'Vihisi na moduli', Logic: 'Mantiki', Displays: 'Skrini' } as unknown as string,
 };
 const ar: CT = {
+  circuits: 'دارات كاملة (مشاريع موجّهة)',
   ph: 'ابحث: مكوّن أو وظيفة أو قيمة (مثل ملف، buck، فئة D، LM2596)…', cat_all: 'كل الفئات', pkg_all: 'أي غلاف', pins_all: 'أي عدد من الأطراف', pins_le3: '2–3 أطراف', pins_48: '4–8 أطراف', pins_916: '9–16 طرفًا', pins_17: '17 طرفًا فأكثر', reset: 'مسح المرشحات', found: 'نتيجة', of: 'من',
   dym: 'هل تقصد', none: 'لا يوجد مكوّن يطابق هذا البحث.', missing: 'مكوّن ناقص؟', missing_hint: 'ابحث عنه في مواقع موثوقة أو اقترحه علينا',
   nf_title: 'غير موجود في فهرسنا بعد', nf_body: 'راجع هذه المصادر الموثوقة للحصول على ورقة البيانات وترتيب الأطراف والرمز، ثم أضفه أدناه: يمكنك استخدامه فورًا وسنضيفه إلى الفهرس للجميع.',

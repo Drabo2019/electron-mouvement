@@ -3,13 +3,14 @@ import { loadCatalog, type CatPart } from '../core/catalog';
 import { applyFilters, cleanRequest, didYouMean, issueUrl, lookupLinks, packages, query, suggest, valueHint, type Filters, type PartRequest } from '../core/catsearch';
 import { detectLang, type Dict } from '../i18n';
 import { ct } from './catText';
+import type { CircuitHit } from '../learn/psearch';
 
 const LS = 'electronmouvement.requests';
 const saved = (): PartRequest[] => { try { return JSON.parse(localStorage.getItem(LS) ?? '[]'); } catch { return []; } };
 
 // Catalogue de pièces (puces, discrets, cartes, capteurs…) : chargé au premier clic, jamais au démarrage.
 // Recherche multi-mots avec synonymes, filtres, suggestions ; si la pièce manque : sources fiables + fiche à proposer.
-export default function CatalogPicker({ t, add, q, setQ }: { t: Dict; add: (p: CatPart) => void; q: string; setQ: (q: string) => void }) {
+export default function CatalogPicker({ t, add, q, setQ, openProject }: { t: Dict; add: (p: CatPart) => void; q: string; setQ: (q: string) => void; openProject?: (id: string) => void }) {
   const [open, setOpen] = useState(false); const [list, setList] = useState<CatPart[] | null>(null); const [err, setErr] = useState('');
   const [f, setF] = useState<Filters>({}); const [form, setForm] = useState(false);
   const { s, cat } = ct(detectLang());
@@ -21,9 +22,15 @@ export default function CatalogPicker({ t, add, q, setQ }: { t: Dict; add: (p: C
   const total = useMemo(() => list ? query(list, q, f, 1e6).length : 0, [list, q, f]);
   const sugg = useMemo(() => list && q.trim() ? suggest(applyFilters(list, f), q, 8) : [], [list, q, f]);
   const dym = useMemo(() => list && q.trim() && !shown.length ? didYouMean(list, q) : [], [list, q, shown.length]);
+  const [circuits, setCircuits] = useState<CircuitHit[]>([]); const lang = detectLang();
+  useEffect(() => { // circuits complets : le module des projets n'est chargé que lorsqu'on cherche
+    if (!open || !q.trim()) { setCircuits([]); return; } let live = true;
+    Promise.all([import('../learn/projects'), import('../learn/psearch')]).then(([p, m]) => { if (live) setCircuits(m.searchCircuits(p.PROJECTS, q, lang)); }, () => { /* hors ligne : pièces seulement */ });
+    return () => { live = false; };
+  }, [open, q, lang]);
   const hint = valueHint(q);
   const filtered = !!(f.cat || f.pkg || f.pins);
-  const showHelp = form || (!!q.trim() && shown.length < 3);
+  const showHelp = form || (!!q.trim() && shown.length + circuits.length < 3);
   return <details open={open} onToggle={e => setOpen((e.target as HTMLDetailsElement).open)} style={{ marginTop: 12 }}>
     <summary><strong>{t.catalog}</strong></summary>
     {err ? <p role="alert">{t.catalog_off}</p> : !list ? open && <p>…</p> : <>
@@ -38,7 +45,9 @@ export default function CatalogPicker({ t, add, q, setQ }: { t: Dict; add: (p: C
       </div>
       <p className="meta" role="status" style={{ margin: '4px 0' }}>{shown.length < total ? `${shown.length} ${s('of')} ${total}` : total} {s('found')}</p>
       <div className="tiles">{shown.map(p => <button key={p.id} onClick={() => add(p.sym && hint ? { ...p, v: hint } : p)} title={p.d}><span><strong>{p.id}</strong> · {p.t}<br /><small>{p.n.length} {t.catalog_pins}{p.p?.length ? ' · ' + p.p.slice(0, 2).join(', ') : ''}</small></span></button>)}</div>
-      {!shown.length && <p>{s('none')}</p>}
+      {!!circuits.length && openProject && <section aria-label={s('circuits')}><strong>{s('circuits')}</strong>
+        <ul style={{ margin: '4px 0', paddingInlineStart: 0, listStyle: 'none' }}>{circuits.map(c => <li key={c.id} style={{ margin: '4px 0' }}><button className="linklike" onClick={() => openProject(c.id)}>▶ {c.title}</button><br /><small>{'★'.repeat(c.level)} · {c.min} min — {c.goal}</small></li>)}</ul></section>}
+      {!shown.length && !circuits.length && <p>{s('none')}</p>}
       {!!dym.length && <p>{s('dym')} {dym.map((w, i) => <span key={w}>{i > 0 && ', '}<button className="linklike" onClick={() => setQ(w)}>{w}</button></span>)} ?</p>}
       {!showHelp && <p><button className="linklike" onClick={() => setForm(true)}>＋ {s('missing')}</button> <small>{s('missing_hint')}</small></p>}
       {showHelp && <Missing q={q} cats={cats} add={add} close={() => setForm(false)} />}

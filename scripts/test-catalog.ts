@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { addPart, parseDez, serialize, type Circuit } from '../src/core/circuit';
 import { LIB } from '../src/core/library';
 import { layout, makePart, pinName, search, typeOf, type CatPart } from '../src/core/catalog';
+import { searchCircuits } from '../src/learn/psearch';
+import { PROJECTS } from '../src/learn/projects';
 import { cleanRequest, didYouMean, issueUrl, lookupLinks, packages, query, REPO, suggest, valueHint, type Filters } from '../src/core/catsearch';
 import { onBreadboard } from '../src/core/breadboard';
 import { buildNetlist } from '../src/sim/netlist';
@@ -87,4 +89,9 @@ assert.deepEqual(rq.n, ['VIN', 'OUT', 'GND', 'FB']); assert.equal(rq.id, 'XYZ123
 assert.equal(cleanRequest({ id: '  ' }), null);
 const iu = issueUrl(rq); assert.ok(iu.startsWith(REPO + '/issues/new?title=') && decodeURIComponent(iu).includes('"VIN"'));
 assert.doesNotThrow(() => makePart({ format: 'electronmouvement', version: 1, title: 't', parts: [], wires: [], nextId: 1 }, rq, [0, 0]), 'une demande se pose telle quelle');
+// --- circuits complets (projets guidés) dans la même recherche
+const hits = (q: string, l: 'fr' | 'en' = 'fr') => searchCircuits(PROJECTS, q, l).map(h => h.id);
+assert.ok(hits('555').includes('ne555') && hits('clignoter').length >= 1 && hits('relais').includes('relay'), 'projets trouvés par nom ou thème');
+assert.ok(hits('servo').includes('uno-servo') && hits('led', 'en').includes('led-ohm') && hits('transistor moteur').includes('npn-motor'));
+assert.deepEqual(hits(''), []); assert.deepEqual(hits('zzzz-inconnu'), []);
 console.log(`catalogue : ${list.length} brochages, OK`);
