@@ -186,6 +186,14 @@ pn = connect(connect(connect(pn, qn + '.1', 'R8.1'), 'R8.2', 'SW1.1'), 'SW1.2', 
 pn = connect(connect(addPart(pn, 'resistor', 'R9', { resistance: '100k' }), 'R9.1', qn + '.1'), 'R9.2', 'VCC1.+'); step(pnM, pn, 5);
 assert.ok(ledMa(pn, true) > 3 && ledMa(pn, false) < 0.1, 'LED commandée par le PNP');
 
+// les autres PNP du catalogue passent aussi toutes les étapes
+for (const id of ['BC557', 'TIP32C', 'TIP127']) {
+  const cp = ([...JSON.parse(readFileSync('public/catalog/parts.json', 'utf8')).parts, ...JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts] as CatPart[]).find(p => p.id === id)!; let x = makePart(pnM.start(), cp, [600, 400]); step(pnM, x, 1); const qx = x.parts.find(p => p.props.sym === 'pnp')!.label;
+  x = unwire(x, 'VCC1', 'R1'); x = connect(connect(x, 'VCC1.+', qx + '.3'), qx + '.2', 'R1.1'); step(pnM, x, 2);
+  x = addPart(addPart(x, 'button', 'SW1'), 'resistor', 'R8', { resistance: '10k' }); x = connect(connect(connect(x, qx + '.1', 'R8.1'), 'R8.2', 'SW1.1'), 'SW1.2', 'GND1.G');
+  x = connect(connect(addPart(x, 'resistor', 'R9', { resistance: '100k' }), 'R9.1', qx + '.1'), 'R9.2', 'VCC1.+'); step(pnM, x, 5);
+}
+
 // 22. Inductance : en série la LED reste allumée, en parallèle elle est court-circuitée
 const inM = get('inductor'); let id = inM.start(); step(inM, id, 0);
 const inCat = [...JSON.parse(readFileSync('public/catalog/parts.json', 'utf8')).parts, ...JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts].find((p: CatPart) => p.id === 'INDUCTOR') as CatPart;
