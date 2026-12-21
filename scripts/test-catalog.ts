@@ -23,6 +23,8 @@ for (const p of list) { assert.ok(p.n.length >= 2 && p.n.every(Boolean), p.id); 
 // recherche : numéro, alias, catégorie, sans accent ni casse
 assert.ok(search(list, '74hc595').some(p => p.id === '74HC595'));
 assert.ok(search(list, 'lm2904').some(p => p.id === 'LM358'), 'alias');
+for (const q of ['OPV', 'amplificador operacional', 'AmpOp', 'Kipaza-op', 'مضخم عمليات']) assert.ok(search(list, q).some(p => p.id === 'OPAMP'), `AOP : ${q}`);
+for (const q of ['Komparator', 'comparador', 'kilinganishi', 'مقارن']) assert.ok(search(list, q).some(p => p.id.toLowerCase() === 'lm393'), `comparateur : ${q}`);
 assert.ok(search(list, 'ssd1306').length >= 1);
 assert.equal(search(list, 'zzzz-inconnu').length, 0);
 
