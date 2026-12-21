@@ -228,8 +228,8 @@ const siBase = unwire(unwire(sh, 'VCC1', qs), qs, 'R1'); const siD = makePart({ 
 const qd2 = siD.parts.find(p => p.props.sym === 'dio')!.label; const si = connect(connect(siD, 'VCC1.+', qd2 + '.1'), qd2 + '.2', 'R1.1');
 assert.ok(ledMa(si, false) < 6 && ledMa(si, false) > 3, 'diode ordinaire : LED allumée mais plus faible'); assert.notEqual(progress(shM, si), 3);
 
-// BAT54 (petit signal), SS34 et 1N5822 (3 A) : mêmes broches, passent aussi toutes les étapes
-for (const id of ['BAT54', 'SS34', '1N5822']) { const bat = allCat.find(p => p.id === id)!; let x = makePart(shM.start(), bat, [600, 400]); step(shM, x, 1); const qb = x.parts.find(p => p.props.sym === 'sch')!.label;
+// BAT54 (petit signal), SS34, 1N5822 et SB560 : mêmes broches, passent aussi toutes les étapes
+for (const id of ['BAT54', 'SS34', '1N5822', 'SB560']) { const bat = allCat.find(p => p.id === id)!; let x = makePart(shM.start(), bat, [600, 400]); step(shM, x, 1); const qb = x.parts.find(p => p.props.sym === 'sch')!.label;
   x = unwire(x, 'VCC1', 'R1'); x = connect(connect(x, 'VCC1.+', qb + '.1'), qb + '.2', 'R1.1'); step(shM, x, 2); step(shM, low(x), 3); }
 
 // 25. TVS : résistance série + TVS en inverse ; à 24 V la LED reste dans sa plage, sans TVS elle serait en surintensité
