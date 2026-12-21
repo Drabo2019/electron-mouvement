@@ -36,7 +36,7 @@ console.log('générateur : f0', gs.f0, 'sinus', gs.sine); assert.ok(Math.abs(gs
 const r1 = c0.parts.find(p => p.label === 'R1')!; const rr = resistance(nl, nl.pinNode.get(`${r1.id}.1`)!, nl.pinNode.get(`${r1.id}.2`)!); console.log('R1 mesurée', rr);
 assert.ok(rr > 0 && rr < 1e7, 'résistance mesurée');
 // diode isolée (en circuit, les chemins parallèles faussent la mesure, comme avec un vrai multimètre)
-const one = { nodes: 2, elements: [{ kind: 'D' as const, label: 'D', partId: 1, a: 1, b: 0, value: 0, model: diodeModel('led', 'Red') }], relays: [], opamps: [], bjts: [], switches: [], timers: [], pinNode: new Map(), warnings: [] };
+const one = { nodes: 2, elements: [{ kind: 'D' as const, label: 'D', partId: 1, a: 1, b: 0, value: 0, model: diodeModel('led', 'Red') }], relays: [], opamps: [], bjts: [], fets: [], thys: [], switches: [], timers: [], pinNode: new Map(), warnings: [] };
 const vf = diodeTest(one, 1, 0), vr = diodeTest(one, 0, 1); console.log('LED', vf, vr); assert.ok(vf > 1.2 && vf < 2.6 && vr > 2.9, 'sens direct / inverse');
 // FFT et limites
 const sig = Array.from({ length: 500 }, (_, i) => Math.sin(2 * Math.PI * 10 * i / 500)); const sp = spectrum(Array.from({ length: 500 }, (_, i) => i / 500), sig); const top = sp.reduce((a, b) => b.v > a.v ? b : a);

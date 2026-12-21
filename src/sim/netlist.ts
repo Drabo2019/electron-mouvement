@@ -2,16 +2,21 @@ import { BOARDS, SUPPLY, isGnd, type Io } from '../core/boards';
 import type { Circuit } from '../core/circuit';
 import { LIB, canonPin, coilOf, npnOf, parseValue, potPos } from '../core/library';
 import { opampOf } from './opamp';
+import { discOf, slotsOf } from './discrete';
 
-export interface Element { kind: 'R' | 'C' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; wave?: (t: number) => number /* source dépendant du temps (générateur) */ } // hidden : élément interne d'un circuit intégré
+export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */ } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
 export interface Timer { label: string; gnd: number; trig: number; out: number; reset: number | null; ctrl: number; thr: number; dis: number; vcc: number; tn: number }
 export interface Switch { partId: number; a: number; b: number } // bouton poussoir, ouvert au repos
-export interface Bjt { label: string; partId: number; c: number; b: number; e: number; icMax: number }
+export interface Bjt { label: string; partId: number; c: number; b: number; e: number; icMax: number; pol: 1 | -1 }
+// MOSFET, JFET et IGBT (canal N ou P) : g commande, d et s sont les bornes du canal ; vth seuil, k transconductance (A/V²).
+export interface Fet { label: string; partId: number; g: number; d: number; s: number; pol: 1 | -1; vth: number; k: number }
+// Thyristor, triac, diac : deux branches de conduction (a→k, et k→a si bidirectionnel) enclenchées par la gâchette ou le claquage vbo ; r résistance passante, ih courant de maintien.
+export interface Thy { label: string; partId: number; a: number; k: number; g: number | null; m1: number; m2: number; bi: boolean; vbo: number; r: number; ih: number }
 export interface Relay { label: string; partId: number; a1: number; a2: number; com: number; no: number; nc: number; volts: number }
 // Amplificateur opérationnel (ou comparateur) : une entrée par amplificateur d'un boîtier ; hi et lo = marges de sortie par rapport à V+ et V−.
 export interface OpAmp { label: string; partId: number; p: number; n: number; out: number; vp: number; vn: number; hi: number; lo: number; oc: boolean }
-export interface Netlist { nodes: number; opamps: OpAmp[]; elements: Element[]; relays: Relay[]; bjts: Bjt[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
+export interface Netlist { nodes: number; opamps: OpAmp[]; elements: Element[]; relays: Relay[]; bjts: Bjt[]; fets: Fet[]; thys: Thy[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
 
 const VF: Record<string, number> = { red: 2, green: 2.1, yellow: 2.1, orange: 2, blue: 3, white: 3 };
 export function diodeModel(type: string, prop: string) {
@@ -35,7 +40,7 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
   const ids = new Map<string, number>(); let n = 0; if (groot) ids.set(groot, 0);
   const node = (k: string) => { const r = find(k); if (!ids.has(r)) ids.set(r, ++n + (groot ? 0 : 0)); return ids.get(r)!; };
   if (!groot) { n = 0; }
-  const pinNode = new Map<string, number>(); const elements: Element[] = []; const switches: Switch[] = []; const bjts: Bjt[] = []; const relays: Relay[] = []; const opamps: OpAmp[] = [];
+  const pinNode = new Map<string, number>(); const elements: Element[] = []; const switches: Switch[] = []; const bjts: Bjt[] = []; const fets: Fet[] = []; const thys: Thy[] = []; const relays: Relay[] = []; const opamps: OpAmp[] = [];
   const ne555: { id: number; label: string; used: (pin: string) => boolean }[] = [];
   for (const p of c.parts) {
     const d = LIB[p.type]; if (!d) continue;
@@ -53,6 +58,36 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
         });
         continue;
       }
+      const ds = discOf(p);
+      if (ds) {
+        const at = (pin: string) => pinNode.get(`${p.id}.${pin}`)!; const nm = (pin: string) => p.props.pins.split('|')[+pin - 1];
+        const used = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));
+        for (const pin of Object.keys(d.pins)) if (!used(pin)) warnings.push(`${p.label}.${nm(pin)} n'est pas reliée.`);
+        const hid = (kind: Element['kind'], label: string, a: number, b: number, value: number, model?: Element['model']): Element => ({ kind, label, partId: p.id, a, b, value, model, hidden: true });
+        if (ds.t === 'R' || ds.t === 'C' || ds.t === 'L') {
+          const a = at('1'), b = at('2'); if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
+          elements.push({ kind: ds.t, label: p.label, partId: p.id, a, b, value: ds.value });
+        } else if (ds.t === 'D') {
+          const a = at('1'), b = at('2'), model = { is: ds.is, n: ds.n }; if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
+          if (!ds.bi) elements.push({ kind: 'D', label: p.label, partId: p.id, a, b, value: 0, model });
+          if (ds.vz) { // claquage inverse : diode en série avec une source qui fixe la tension de claquage
+            const branch = (from: number, to: number, label: string) => { const m = ++n; elements.push({ kind: 'D', label, partId: p.id, a: from, b: m, value: 0, model, hidden: label !== `${p.label}.z` }, hid('V', `${label}.v`, m, to, Math.max(ds.vz! - 0.7, 0.1))); };
+            branch(b, a, ds.bi ? p.label : `${p.label}.z`); if (ds.bi) branch(a, b, `${p.label}.z2`);
+          }
+        } else if (ds.t === 'Q') {
+          const [gb, gc, ge] = slotsOf(p); bjts.push({ label: p.label, partId: p.id, c: at(gc), b: at(gb), e: at(ge), icMax: Infinity, pol: ds.pol });
+        } else if (ds.t === 'F') {
+          const [gg, gd, gs] = slotsOf(p); let dn = at(gd);
+          if (ds.igbt) { const m = ++n; elements.push({ kind: 'D', label: `${p.label}.vce`, partId: p.id, a: dn, b: m, value: 0, model: diodeModel('diode', ''), hidden: true }); dn = m; }
+          const logic = /^(IRL|AO34|FDN|SI23|BSS|DMN|DMP)/i.test(p.props.pn ?? '');
+          fets.push({ label: p.label, partId: p.id, g: at(gg), d: dn, s: at(gs), pol: ds.pol, vth: logic ? 1.5 : ds.vth, k: ds.k });
+        } else if (ds.t === 'THY') {
+          const [gg, ga, gk] = p.props.sym === 'diac' ? ['', '1', '2'] : slotsOf(p); const a = at(ga), k = at(gk);
+          const gate = ds.gate ? at(gg) : null;
+          thys.push({ label: p.label, partId: p.id, a, k, g: gate, m1: ++n, m2: ds.bi ? ++n : 0, bi: ds.bi, vbo: ds.vbo, r: ds.gate ? 0.3 : 30, ih: ds.gate ? 0.01 : 0.0005 });
+        }
+        continue;
+      }
       warnings.push(`${p.label} (${p.props.pn ?? p.type}) : pièce du catalogue, non simulée.`); continue; }
     if (d.kind === 'M') continue; // traitées après : elles ajoutent des nœuds internes
     const used = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));
@@ -60,7 +95,7 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
     if (d.kind === 'Q') {
       const at = (pin: string) => pinNode.get(`${p.id}.${pin}`)!;
       for (const pin of Object.keys(d.pins)) if (!used(pin)) warnings.push(`${p.label}.${pin} n'est pas reliée.`);
-      bjts.push({ label: p.label, partId: p.id, c: at('C'), b: at('B'), e: at('E'), icMax: npnOf(p).icMax }); continue;
+      bjts.push({ label: p.label, partId: p.id, c: at('C'), b: at('B'), e: at('E'), icMax: npnOf(p).icMax, pol: 1 }); continue;
     }
     if (d.kind === 'K') {
       const at = (pin: string) => pinNode.get(`${p.id}.${pin}`)!; const { volts, ohms } = coilOf(p);
@@ -113,7 +148,7 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
     if (T.reset === null) warnings.push(`${t.label}.4 (RST) en l'air : à relier à VCC sur le montage réel.`);
     return T;
   });
-  return { nodes: n + 1, opamps, elements, relays, bjts, switches, timers, pinNode, warnings };
+  return { nodes: n + 1, opamps, elements, relays, bjts, fets, thys, switches, timers, pinNode, warnings };
 }
 
 // Export texte SPICE (ngspice/LTspice/KiCad le lisent).
@@ -128,6 +163,7 @@ export function toSpice(c: Circuit, nl = buildNetlist(c)): string {
     else L.push(`${e.kind}${e.label} ${e.a} ${e.b} ${e.value}`);
   }
   for (const k of nl.relays) L.push(`* ${k.label} (relais) : seule la bobine est exportée, pas les contacts.`);
-  for (const q of nl.bjts) { models.add('.model QNPN NPN(IS=1e-14 BF=200 BR=2)'); L.push(`Q${q.label} ${q.c} ${q.b} ${q.e} QNPN`); }
+  for (const q of nl.bjts) { const m = q.pol > 0 ? 'QNPN' : 'QPNP'; models.add(`.model ${m} ${q.pol > 0 ? 'NPN' : 'PNP'}(IS=1e-14 BF=200 BR=2)`); L.push(`Q${q.label} ${q.c} ${q.b} ${q.e} ${m}`); }
+  for (const f of [...nl.fets, ...nl.thys]) L.push(`* ${f.label} (MOSFET, JFET, IGBT ou thyristor) non exporté : ajoutez son modèle SPICE.`);
   return [...L, ...models, '.op', '.end', ''].join('\n');
 }

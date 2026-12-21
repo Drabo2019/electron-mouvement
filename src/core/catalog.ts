@@ -1,6 +1,6 @@
 // Catalogue de brochages (public/catalog/parts.json) : ~290 puces, cartes, capteurs et afficheurs, chargé à la demande.
 // Données issues de designElectronics (MIT, © 2026 Nesara Hippla), voir public/licences.txt et scripts/build-catalog.mjs.
-// Ces pièces sont « brochage seulement » : sur le schéma, câblables et exportables, mais non simulées (kind 'P').
+// Ces pièces sont de kind 'P' : câblables et exportables ; celles dont le symbole est connu (sim/discrete.ts : passifs, diodes, transistors, thyristors) et les amplificateurs (sim/opamp.ts) sont simulées, les autres restent « brochage seulement ».
 import { LIB } from './library';
 import type { Circuit, Part } from './circuit';
 import { query } from './catsearch';

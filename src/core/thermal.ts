@@ -77,7 +77,7 @@ export function powers(c: Circuit, nl: Netlist, sols: Solution[], sub: Sub = 'bb
       else if (e.kind === 'V') a.p += i * i * RI_BATTERY;
       a.i2 += (e.kind === 'R' ? (va - vb) / e.value : i) ** 2; a.v += Math.abs(va - vb);
     }
-    for (const q of nl.bjts) { if (!part.has(q.partId)) continue; const a = get(q.partId), ic = sol.iElem[q.label] ?? 0, ib = sol.iBase[q.label] ?? 0; a.p += ((sol.v[q.c] ?? 0) - (sol.v[q.e] ?? 0)) * ic + ((sol.v[q.b] ?? 0) - (sol.v[q.e] ?? 0)) * ib; a.i2 += ic * ic; a.v += Math.abs((sol.v[q.c] ?? 0) - (sol.v[q.e] ?? 0)); }
+    for (const q of nl.bjts) { if (!part.has(q.partId)) continue; const a = get(q.partId), ic = sol.iElem[q.label] ?? 0, ib = sol.iBase[q.label] ?? 0; a.p += q.pol * (((sol.v[q.c] ?? 0) - (sol.v[q.e] ?? 0)) * ic + ((sol.v[q.b] ?? 0) - (sol.v[q.e] ?? 0)) * ib); a.i2 += ic * ic; a.v += Math.abs((sol.v[q.c] ?? 0) - (sol.v[q.e] ?? 0)); }
     for (const p of c.parts) { // circuits intégrés non modélisés en détail : VCC × ICC typique ; cartes : consommation propre
       const ic = p.type === 'dip8' ? IC_SPEC[p.props.model] : undefined, ids = p.type === 'dip8' ? ICS[p.props.model] : undefined, bs = BOARD_SPEC[p.type];
       if (ic && ids) { const vcc = Math.max(0, (sol.v[nl.pinNode.get(`${p.id}.${ids.vcc}`) ?? 0] ?? 0) - (ids.gnd ? sol.v[nl.pinNode.get(`${p.id}.${ids.gnd}`) ?? 0] ?? 0 : 0)); const a = get(p.id); a.p += vcc * ic.icc(vcc); a.i2 += ic.icc(vcc) ** 2; a.v += vcc; }
