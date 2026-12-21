@@ -23,7 +23,11 @@ for (const p of list) { assert.ok(p.n.length >= 2 && p.n.every(Boolean), p.id); 
 // recherche : numéro, alias, catégorie, sans accent ni casse
 assert.ok(search(list, '74hc595').some(p => p.id === '74HC595'));
 assert.ok(search(list, 'lm2904').some(p => p.id === 'LM358'), 'alias');
-for (const q of ['OPV', 'amplificador operacional', 'AmpOp', 'Kipaza-op', 'مضخم عمليات']) assert.ok(search(list, q).some(p => p.id === 'OPAMP'), `AOP : ${q}`);
+for (const id of ['aop-inverting', 'aop-summing', 'aop-comparator', 'aop-integrator']) { // projets AOP traduits dans les 7 langues, même structure
+  const p = PROJECTS.find(x => x.id === id)!;
+  for (const l of ['de', 'es', 'pt', 'sw', 'ar'] as const) { const x = p.t[l]; assert.ok(x, `${id} ${l}`); assert.equal(x.steps.length, p.t.en.steps.length, `${id} ${l} : étapes`); assert.equal(x.concepts.length, p.t.en.concepts.length, `${id} ${l} : notions`); assert.ok(x.title && x.goal && x.observe && x.pitfalls && x.next && x.parts.length, `${id} ${l} : champs`); }
+}
+for (const q of ['OPV','amplificador operacional', 'AmpOp', 'Kipaza-op', 'مضخم عمليات']) assert.ok(search(list, q).some(p => p.id === 'OPAMP'), `AOP : ${q}`);
 for (const q of ['Komparator', 'comparador', 'kilinganishi', 'مقارن']) assert.ok(search(list, q).some(p => p.id.toLowerCase() === 'lm393'), `comparateur : ${q}`);
 assert.ok(search(list, 'ssd1306').length >= 1);
 assert.equal(search(list, 'zzzz-inconnu').length, 0);

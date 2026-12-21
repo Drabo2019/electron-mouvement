@@ -1,6 +1,7 @@
 // Projets guidés : chacun est un circuit en texte (core/netlist.ts) + une explication pas à pas.
-// Textes en français et en anglais ; les autres langues retombent sur l'anglais.
+// Textes en français et en anglais ; les autres langues retombent sur l'anglais (sauf les 4 projets AOP, traduits dans projectsAop.ts).
 import type { Lang } from '../i18n';
+import { AOP_TEXT } from './projectsAop';
 import type { AopId } from '../ui/aopNames';
 
 export type Cat = 'basics' | 'arduino' | 'micro' | 'analog' | 'pcb';
@@ -765,3 +766,4 @@ ${SERVO_UNO}
     },
   },
 ];
+for (const p of PROJECTS) Object.assign(p.t, AOP_TEXT[p.id]);
