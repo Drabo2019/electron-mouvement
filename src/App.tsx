@@ -15,6 +15,7 @@ import { DOCS_LABEL, PRIVACY_LABEL } from './ui/docsLabels';
 import { LEARN_LABEL, PROJECTS_LABEL } from './learn/labels';
 import { IOT_LABEL } from './iot/label';
 import { MissionCtx, TITLES, missionTitle, RELAY_NAME } from './ui/missionContext';
+import { AOP_IDS, aopName, type AopId } from './ui/aopNames';
 import { tr } from './core/errLang';
 import { canFullscreen, detach, popParam, toggleFullscreen } from './ui/popout';
 
@@ -121,6 +122,7 @@ export default function App() {
     else if (k === '555') load((await import('./core/sample555')).sample555());
     else if (k === 'relay') load((await import('./core/sampleRelay')).sampleRelay());
     else if (k === 'esp32') { load((await import('./core/sampleEsp32')).sampleEsp32()); setView('schematic'); }
+    else if ((AOP_IDS as readonly string[]).includes(k)) { load((await import('./core/sampleOpamp')).sampleOpamp(k as AopId)); setView('schematic'); }
     else if (k === 'new') load({ format: 'electronmouvement', version: 1, title: t.new_circuit, parts: [], wires: [], nextId: 1 });
   };
   const startMission = async (id: string) => {
@@ -168,7 +170,7 @@ export default function App() {
           <div className="views" role="group" aria-label={t.view}>{([['breadboard', t.view_breadboard], ['schematic', t.view_schematic], ['pcb', t.view_pcb], ['enclosure', xt(lang).enc]] as const).map(([v, l]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>)}</div>
           <button title={xt(lang).detach_hint} onClick={() => { if (!detach(view)) setError(xt(lang).pop_blocked); }}>⧉ {xt(lang).detach}</button>
           {fs && <button title={xt(lang).fullscreen} aria-label={xt(lang).fullscreen} onClick={toggleFullscreen}>⛶</button>}
-          <select aria-label={t.examples} value="" onChange={e => example(e.target.value)}><option value="">{t.examples}…</option><option value="led">LED</option><option value="555">NE555</option><option value="relay">{RELAY_NAME[lang] ?? 'Relais'}</option><option value="esp32">ESP32</option><option value="new">+ {t.new_circuit}</option></select>
+          <select aria-label={t.examples} value="" onChange={e => example(e.target.value)}><option value="">{t.examples}…</option><option value="led">LED</option><option value="555">NE555</option><option value="relay">{RELAY_NAME[lang] ?? 'Relais'}</option><option value="esp32">ESP32</option><optgroup label="AOP / Op-amp">{AOP_IDS.map(k => <option key={k} value={k}>{aopName(k, lang)}</option>)}</optgroup><option value="new">+ {t.new_circuit}</option></select>
           <select aria-label={t.missions} value="" onChange={e => startMission(e.target.value)}><option value="">{t.missions}{won.length ? ` (${won.length}/${Object.keys(TITLES).length})` : ''}…</option>{Object.entries(TITLES).map(([k, v], i) => <option key={k} value={k}>{won.includes(k) ? '✓' : `${i + 1}.`} {missionTitle(k as keyof typeof TITLES, lang)}</option>)}</select>
           <label className="file"><input type="file" accept=".dez,.json,.kicad_sch" hidden onChange={e => { openFile(e.target.files?.[0]); e.target.value = ''; }} /><span role="button" tabIndex={0}>{t.open}</span></label>
           <button aria-pressed={autoSync} title={xt(lang).sync_hint} onClick={() => setAutoSync(!autoSync)}>{autoSync ? '🔗 ' : '⛓ '}{xt(lang).sync}</button>

@@ -1,5 +1,6 @@
 // Solveur MNA (analyse nodale modifiée) : point de fonctionnement DC (Newton pour diodes/LED) et transitoire (Euler arrière).
-import type { Element, Netlist, Relay, Timer } from './netlist';
+import type { Element, Netlist, OpAmp, Relay, Timer } from './netlist';
+import { GAIN } from './opamp';
 
 const VT = 0.02585, GMIN = 1e-12;
 let NOW = 0; // instant du pas en cours, pour les sources à forme d'onde
@@ -27,8 +28,8 @@ const limit = (vn: number, vo: number, nvt: number, is: number) => {
 };
 
 // h = null : DC (condensateurs ouverts). vPrev : tension des nœuds au pas précédent.
-function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: number[]): Solution {
-  const N = nl.nodes - 1; const vs = nl.elements.filter(e => e.kind === 'V'); const M = N + vs.length;
+function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: number[], opMode: Map<OpAmp, number> = new Map()): Solution {
+  const N = nl.nodes - 1; const vs = nl.elements.filter(e => e.kind === 'V'); const ops = nl.opamps; const M = N + vs.length + ops.length;
   let v = vGuess.slice(); const vd = new Map<Element, number>(nl.elements.filter(e => e.kind === 'D').map(e => [e, (v[e.a] ?? 0) - (v[e.b] ?? 0)]));
   const vq = nl.bjts.map(q => [(v[q.b] ?? 0) - (v[q.e] ?? 0), (v[q.b] ?? 0) - (v[q.c] ?? 0)]); // [Vbe, Vbc] linéarisés
   for (let it = 1; it <= 150; it++) {
@@ -45,6 +46,16 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
         const id = is * (ex - 1), gd = is / nvt * ex + GMIN; g(e.a, e.b, gd); inj(e.b, e.a, id - gd * x) ; // i = gd*v + Ieq (a→b)
       } else { const r = N + k++; if (e.a) { A[e.a - 1][r] += 1; A[r][e.a - 1] += 1; } if (e.b) { A[e.b - 1][r] -= 1; A[r][e.b - 1] -= 1; } z[r] = e.wave ? e.wave(NOW) : e.value; }
     }
+    // Amplificateurs opérationnels : sortie = source de tension pilotée ; mode 0 linéaire (gain GAIN), 1 saturé haut (V+ − marge), 2 saturé bas (V− + marge), 3 sortie ouverte (comparateur à collecteur ouvert, haut).
+    ops.forEach((o, i) => {
+      const r = N + vs.length + i, mode = opMode.get(o) ?? 0; const set = (row: number, node: number, val: number) => { if (node) A[row][node - 1] += val; };
+      if (o.out) A[o.out - 1][r] += 1;
+      if (mode === 3) { A[r][r] = 1; return; }
+      set(r, o.out, 1);
+      if (mode === 0) { set(r, o.p, -GAIN); set(r, o.n, GAIN); }
+      else if (mode === 1) { set(r, o.vp, -1); z[r] = -o.hi; }
+      else { set(r, o.vn, -1); z[r] = o.lo; }
+    });
     nl.bjts.forEach((q, i) => {
       const [vbe, vbc] = vq[i]; const If = junction(vbe), Ir = junction(vbc);
       const gf = (If + IS) / VT + GMIN, gr = (Ir + IS) / VT + GMIN;
@@ -87,8 +98,20 @@ const NONE: ReadonlySet<number> = new Set();
 // Relais : colle à 75 % de la tension nominale de la bobine, retombe sous 10 % (limites de la fiche technique).
 const pulled = (k: Relay, v: number[], on: boolean) => Math.abs(v[k.a1] - v[k.a2]) >= (on ? 0.1 : 0.75) * k.volts;
 // États : une case par NE555 puis une par relais.
-const states = (nl: Netlist, v: number[], q: boolean[]) => [...nl.timers.map((t, i) => latch(t, v, q[i])), ...nl.relays.map((k, i) => pulled(k, v, q[nl.timers.length + i]))];
-const rest = (nl: Netlist) => [...nl.timers, ...nl.relays].map(() => false);
+// Amplificateurs : deux cases chacun (saturé haut ou ouvert, saturé bas) ; ni l'une ni l'autre = zone linéaire.
+const opNext = (o: OpAmp, v: number[], cur: [boolean, boolean]): [boolean, boolean] => {
+  const vd = v[o.p] - v[o.n]; if (o.oc) return vd < 0 ? [false, true] : [true, false];
+  const t = GAIN * vd, hi = v[o.vp] - o.hi, lo = v[o.vn] + o.lo;
+  if (cur[0]) return t >= hi ? [true, false] : [false, false];
+  if (cur[1]) return t <= lo ? [false, true] : [false, false];
+  return t > hi ? [true, false] : t < lo ? [false, true] : [false, false];
+};
+const states = (nl: Netlist, v: number[], q: boolean[]) => {
+  const b = nl.timers.length + nl.relays.length;
+  return [...nl.timers.map((t, i) => latch(t, v, q[i])), ...nl.relays.map((k, i) => pulled(k, v, q[nl.timers.length + i])), ...nl.opamps.flatMap((o, i) => opNext(o, v, [q[b + 2 * i], q[b + 2 * i + 1]]))];
+};
+const rest = (nl: Netlist) => [...nl.timers, ...nl.relays].map(() => false).concat(nl.opamps.flatMap(() => [false, false]));
+const opModes = (nl: Netlist, q: boolean[]) => { const b = nl.timers.length + nl.relays.length; return new Map(nl.opamps.map((o, i) => [o, q[b + 2 * i] ? (o.oc ? 3 : 1) : q[b + 2 * i + 1] ? 2 : 0] as [OpAmp, number])); };
 // Ajoute ce qui dépend de l'état : sorties des NE555, contacts des relais et boutons enfoncés (identifiants de pièces).
 function withState(nl: Netlist, q: boolean[], pressed: ReadonlySet<number>): Netlist {
   const R = (label: string, a: number, b: number, value: number): Element => ({ kind: 'R', label, partId: 0, a, b, value, hidden: true });
@@ -98,14 +121,14 @@ function withState(nl: Netlist, q: boolean[], pressed: ReadonlySet<number>): Net
 export function solveDC(nl: Netlist, pressed = NONE): Solution & { unstable?: boolean } {
   const zero = new Array(nl.nodes).fill(0); let q = rest(nl); NOW = 0;
   for (let i = 0; ; i++) {
-    const s = solveStep(withState(nl, q, pressed), null, zero, zero); const next = states(nl, s.v, q);
-    if (next.every((x, k) => x === q[k])) return s; if (i === 6) return { ...s, unstable: true }; q = next;
+    const s = solveStep(withState(nl, q, pressed), null, zero, zero, opModes(nl, q)); const next = states(nl, s.v, q);
+    if (next.every((x, k) => x === q[k])) return s; if (i === 12) return { ...s, unstable: true }; q = next;
   }
 }
 // Transitoire pas à pas (condensateurs déchargés au départ).
 export function stepper(nl: Netlist, h: number) {
   let prev: number[] = new Array(nl.nodes).fill(0), q = rest(nl), tt = 0;
-  return (pressed = NONE) => { tt += h; NOW = tt; const s = solveStep(withState(nl, q, pressed), h, prev, prev); prev = s.v; q = states(nl, s.v, q); return { sol: s, q }; };
+  return (pressed = NONE) => { tt += h; NOW = tt; const s = solveStep(withState(nl, q, pressed), h, prev, prev, opModes(nl, q)); prev = s.v; q = states(nl, s.v, q); return { sol: s, q }; };
 }
 
 export function solveTransient(nl: Netlist, tstop: number, steps = 400): { t: number[]; v: number[][] } {

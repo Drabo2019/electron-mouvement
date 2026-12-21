@@ -70,6 +70,7 @@ function labelAt(p: Part, v: { at: [number, number]; rot?: number }): { ref: [nu
   if (d?.kind === 'M') return { ref: [ax, ay - 630, 'middle'], val: null };
   if (d?.kind === 'X') return { ref: [ax, ay - 200, 'middle'], val: [ax, ay + 350, 'middle'] };
   if (p.type === 'npn' || p.type === 'potentiometer' || (d?.kind === 'P' && d.sym && d.sym in SYM3_TAGS)) return { ref: [ax - 130, ay - 150, 'middle'], val: [ax - 130, ay + 230, 'middle'] };
+  if (d?.kind === 'P' && d.sym === 'opamp') return { ref: [ax - 130, ay - 210, 'end'], val: [ax - 130, ay + 250, 'end'] };
   const vertical = (p.type === 'battery' || p.type === 'ground') !== (rot % 180 !== 0);
   if (vertical) return p.type === 'battery' ? { ref: [ax - 130, ay - 6, 'end'], val: [ax - 130, ay + 56, 'end'] } : { ref: [ax + 130, ay + (p.type === 'ground' ? 60 : -6), 'start'], val: [ax + 130, ay + (p.type === 'ground' ? 120 : 56), 'start'] };
   return { ref: [ax, ay - (p.type === 'servo' ? 170 : 125), 'middle'], val: [ax, ay + 175, 'middle'] };

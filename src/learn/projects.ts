@@ -1,13 +1,14 @@
 // Projets guidés : chacun est un circuit en texte (core/netlist.ts) + une explication pas à pas.
 // Textes en français et en anglais ; les autres langues retombent sur l'anglais.
 import type { Lang } from '../i18n';
+import type { AopId } from '../ui/aopNames';
 
 export type Cat = 'basics' | 'arduino' | 'micro' | 'analog' | 'pcb';
 export type Level = 1 | 2 | 3;
 export interface ProjectText { title: string; goal: string; concepts: string[]; parts: string[]; steps: [string, string][]; observe: string; pitfalls: string; next: string }
 export interface Project {
   id: string; cat: Cat; level: Level; min: number;
-  src: { net: string } | { fn: '555' | 'relay' | 'esp32' };
+  src: { net: string } | { fn: '555' | 'relay' | 'esp32' | AopId };
   view?: 'schematic' | 'breadboard' | 'pcb' | 'enclosure'; // vue ouverte au chargement
   t: { fr: ProjectText; en: ProjectText } & Partial<Record<Lang, ProjectText>>;
 }
@@ -641,6 +642,126 @@ ${SERVO_UNO}
         observe: 'No DRC or EMC warning; Gerber files downloadable; printable enclosure.',
         pitfalls: 'Routing before placing sensibly; forgetting mounting holes; ordering without reviewing the Gerbers in a viewer.',
         next: 'Read the “EMC PCB guide” in the documentation, then redo it with a project of your own.' },
+    },
+  },
+  {
+    id: 'aop-inverting', cat: 'analog', level: 2, min: 30,
+    src: { fn: 'aop-inv' },
+    t: {
+      fr: { title: 'AOP inverseur : multiplier un signal par −4,7', goal: "Régler le gain d'un amplificateur opérationnel avec deux résistances.",
+        concepts: ['Contre-réaction', 'Masse virtuelle', 'Gain = −R2/R1', 'Saturation'],
+        parts: ['1 amplificateur opérationnel', '2 piles 12 V (alimentation symétrique ±12 V)', '1 source 1 V', 'résistances 10 kΩ, 47 kΩ'],
+        steps: [
+          ['Le montage', "La source de 1 V attaque l'entrée − à travers R1. R2 ramène la sortie sur cette même entrée : c'est la contre-réaction. L'entrée + est à la masse."],
+          ['La masse virtuelle', "Avec la contre-réaction, l'AOP règle sa sortie pour que les deux entrées soient au même potentiel : l'entrée − reste à 0 V. Tout le courant de R1 (1 V / 10 kΩ = 0,1 mA) traverse donc R2."],
+          ['Calculer le gain', 'Vout = −R2 / R1 × Vin = −47 k / 10 k × 1 V = −4,7 V. Lancez la simulation et lisez la tension de sortie.'],
+          ['Expérimenter', "Passez R2 à 100 kΩ : la sortie vaut −10 V. Passez-la à 1 MΩ : elle ne peut pas dépasser environ −10,5 V, c'est la saturation (alimentation moins 1,5 V)."],
+          ['Aller plus loin', "Retournez la polarité de la source : la sortie devient positive. Le signe − du gain n'est pas un défaut, il dit que le montage inverse."]],
+        observe: "La sortie vaut −4,7 V ; l'entrée − est à 0 V.",
+        pitfalls: "Oublier de relier V− (alimentation négative) : la sortie ne peut plus descendre. Prendre un gain trop grand : la sortie sature et le gain formulé ne s'applique plus.",
+        next: 'Additionner plusieurs signaux : « AOP additionneur ».' },
+      en: { title: 'Inverting op-amp: multiply a signal by −4.7', goal: "Set an op-amp's gain with two resistors.",
+        concepts: ['Negative feedback', 'Virtual ground', 'Gain = −R2/R1', 'Saturation'],
+        parts: ['1 × op-amp', '2 × 12 V batteries (±12 V split supply)', '1 × 1 V source', 'resistors 10 kΩ, 47 kΩ'],
+        steps: [
+          ['The circuit', 'The 1 V source drives the − input through R1. R2 feeds the output back to that same input: that is the negative feedback. The + input is grounded.'],
+          ['Virtual ground', "With feedback, the op-amp adjusts its output so both inputs sit at the same potential: the − input stays at 0 V. All of R1's current (1 V / 10 kΩ = 0.1 mA) therefore flows through R2."],
+          ['Compute the gain', 'Vout = −R2 / R1 × Vin = −47 k / 10 k × 1 V = −4.7 V. Run the simulation and read the output voltage.'],
+          ['Experiment', 'Set R2 to 100 kΩ: the output is −10 V. Set it to 1 MΩ: it cannot go beyond about −10.5 V, that is saturation (supply minus 1.5 V).'],
+          ['Go further', 'Reverse the source polarity: the output turns positive. The minus sign of the gain is not a flaw, it says the circuit inverts.']],
+        observe: 'The output is −4.7 V; the − input is at 0 V.',
+        pitfalls: 'Forgetting to connect V− (negative supply): the output can no longer go down. Choosing too large a gain: the output saturates and the gain formula no longer applies.',
+        next: 'Add several signals: “Op-amp summer”.' },
+    },
+  },
+  {
+    id: 'aop-summing', cat: 'analog', level: 2, min: 30,
+    src: { fn: 'aop-sum' },
+    t: {
+      fr: { title: 'AOP additionneur : faire la somme de deux tensions', goal: 'Mélanger deux signaux avec un seul amplificateur opérationnel.',
+        concepts: ['Masse virtuelle', 'Théorème de superposition', 'Mélangeur audio'],
+        parts: ['1 amplificateur opérationnel', '2 piles 12 V (±12 V)', '2 sources 1 V et 2 V', '3 résistances 10 kΩ'],
+        steps: [
+          ['Le montage', "Deux sources attaquent la même entrée − chacune par sa résistance. Comme l'entrée − reste à 0 V (masse virtuelle), chaque source débite son courant sans gêner l'autre."],
+          ['Calculer la sortie', "Les courants s'ajoutent : 1 V / 10 kΩ + 2 V / 10 kΩ = 0,3 mA, qui traverse R2. Vout = −(V1 + V2) = −3 V quand les trois résistances sont égales."],
+          ['Pondérer', 'Changez la résistance de V2 à 20 kΩ : V2 compte deux fois moins. Vout = −(V1 × R2/R1 + V2 × R2/R3) = −(1 + 1) = −2 V.'],
+          ['Retrouver le signe', 'Pour une vraie somme positive, ajoutez derrière un second étage inverseur de gain 1.'],
+          ['Aller plus loin', "C'est le principe du mélangeur audio : chaque voie a son potentiomètre à la place de sa résistance."]],
+        observe: 'La sortie vaut −3 V (= −(1 V + 2 V)).',
+        pitfalls: 'Résistances différentes sans le vouloir : la somme est pondérée. Oublier le signe moins de la sortie.',
+        next: 'Soustraire deux signaux : « AOP soustracteur » dans le menu Exemples.' },
+      en: { title: 'Op-amp summer: add two voltages', goal: 'Mix two signals with a single op-amp.',
+        concepts: ['Virtual ground', 'Superposition', 'Audio mixer'],
+        parts: ['1 × op-amp', '2 × 12 V batteries (±12 V)', '2 sources 1 V and 2 V', '3 × 10 kΩ resistors'],
+        steps: [
+          ['The circuit', 'Two sources drive the same − input, each through its own resistor. As the − input stays at 0 V (virtual ground), each source delivers its current without disturbing the other.'],
+          ['Compute the output', 'The currents add up: 1 V / 10 kΩ + 2 V / 10 kΩ = 0.3 mA, which flows through R2. Vout = −(V1 + V2) = −3 V when the three resistors are equal.'],
+          ['Weighting', "Change V2's resistor to 20 kΩ: V2 counts half as much. Vout = −(V1 × R2/R1 + V2 × R2/R3) = −(1 + 1) = −2 V."],
+          ['Recover the sign', 'For a true positive sum, add a second inverting stage of gain 1 behind it.'],
+          ['Go further', 'This is the principle of an audio mixer: each channel has its own potentiometer in place of its resistor.']],
+        observe: 'The output is −3 V (= −(1 V + 2 V)).',
+        pitfalls: 'Unequal resistors by mistake: the sum becomes weighted. Forgetting the minus sign of the output.',
+        next: 'Subtract two signals: “Op-amp subtractor” in the Examples menu.' },
+    },
+  },
+  {
+    id: 'aop-comparator', cat: 'analog', level: 2, min: 25,
+    src: { fn: 'aop-cmp' },
+    t: {
+      fr: { title: 'AOP comparateur : un seuil qui allume une LED', goal: 'Utiliser un amplificateur opérationnel sans contre-réaction pour décider « plus grand ou plus petit ».',
+        concepts: ['Boucle ouverte', 'Saturation', 'Seuil de comparaison', 'Diviseur de tension'],
+        parts: ['1 amplificateur opérationnel', '1 pile 12 V (alimentation simple)', '1 potentiomètre 10 kΩ', '1 source de référence 6 V', '1 résistance 1 kΩ', '1 LED'],
+        steps: [
+          ['Le principe', 'Sans contre-réaction, le gain énorme (100 000) fait saturer la sortie dès que les entrées diffèrent de quelques microvolts : la sortie est haute si + > −, basse sinon.'],
+          ['Le seuil', "L'entrée − reçoit la référence de 6 V. Le curseur du potentiomètre, entre 0 et 12 V, arrive sur l'entrée +. La sortie bascule quand le curseur passe 6 V."],
+          ['Lancer la simulation', "Curseur à 30 % du côté + 12 V : le curseur est à 8,4 V, au-dessus de 6 V. La sortie monte à environ 10,5 V (12 V − 1,5 V) et la LED s'allume."],
+          ['Changer la position', "Placez le curseur à 70 % : il tombe à 3,6 V, sous la référence. La sortie descend à environ 1,5 V, et la LED s'éteint."],
+          ['Aller plus loin', "Un comparateur réel (LM393) a une sortie à collecteur ouvert : il faut ajouter une résistance de rappel vers l'alimentation."]],
+        observe: 'LED allumée curseur à 30 %, éteinte à 70 % ; seuil à 6 V.',
+        pitfalls: "Bruit sur l'entrée : la sortie vibre autour du seuil (il faut une hystérésis, ou trigger de Schmitt). Un AOP lent n'est pas un bon comparateur : préférez un vrai comparateur.",
+        next: 'Lisez la vidéo « Le comparateur » via la barre de recherche.' },
+      en: { title: 'Op-amp comparator: a threshold that lights an LED', goal: 'Use an op-amp without feedback to decide “greater or smaller”.',
+        concepts: ['Open loop', 'Saturation', 'Comparison threshold', 'Voltage divider'],
+        parts: ['1 × op-amp', '1 × 12 V battery (single supply)', '1 × 10 kΩ potentiometer', '1 × 6 V reference source', '1 × 1 kΩ resistor', '1 × LED'],
+        steps: [
+          ['The principle', 'Without feedback, the huge gain (100,000) saturates the output as soon as the inputs differ by a few microvolts: the output is high if + > −, low otherwise.'],
+          ['The threshold', 'The − input gets the 6 V reference. The potentiometer wiper, anywhere between 0 and 12 V, goes to the + input. The output flips when the wiper crosses 6 V.'],
+          ['Run the simulation', 'Wiper at 30 % on the +12 V side: the wiper is at 8.4 V, above 6 V. The output rises to about 10.5 V (12 V − 1.5 V) and the LED lights.'],
+          ['Change the position', 'Set the wiper to 70 %: it falls to 3.6 V, below the reference. The output drops to about 1.5 V and the LED goes out.'],
+          ['Go further', 'A real comparator (LM393) has an open-collector output: add a pull-up resistor to the supply.']],
+        observe: 'LED on with the wiper at 30 %, off at 70 %; threshold at 6 V.',
+        pitfalls: 'Noise on the input: the output chatters around the threshold (add hysteresis, a Schmitt trigger). A slow op-amp is a poor comparator: prefer a real comparator.',
+        next: 'Watch the “comparator” video via the search bar.' },
+    },
+  },
+  {
+    id: 'aop-integrator', cat: 'analog', level: 3, min: 35,
+    src: { fn: 'aop-int' },
+    t: {
+      fr: { title: 'AOP intégrateur : transformer un niveau en rampe', goal: "Observer un condensateur dans la contre-réaction qui intègre le signal d'entrée.",
+        concepts: ['Intégration', 'Constante de temps RC', 'Rampe', 'Remise à zéro'],
+        parts: ['1 amplificateur opérationnel', '2 piles 12 V (±12 V)', '1 source 1 V', '1 résistance 10 kΩ', '1 condensateur 100 nF', '1 bouton'],
+        steps: [
+          ['Le principe', "Le courant constant de R1 (1 V / 10 kΩ = 0,1 mA) charge C1 en entier, car l'entrée − est une masse virtuelle. Une charge à courant constant donne une tension qui monte en ligne droite."],
+          ['La formule', 'Vout = −(1 / RC) × ∫ Vin dt. Ici RC = 10 kΩ × 100 nF = 1 ms : la sortie descend de 1 V par milliseconde pour 1 V en entrée.'],
+          ["Tracer en fonction du temps", "Dans la barre du schéma, choisissez la sonde U1.3 (la sortie), une durée de 15 ms, puis cliquez sur Tracer : la rampe descend jusqu'à la saturation vers −10,5 V après environ 10 ms."],
+          ['Remettre à zéro', "Le bouton en parallèle sur C1 le décharge : sortie à 0 V. Sans lui, les petits défauts de l'AOP finissent par saturer la sortie."],
+          ['Aller plus loin', 'Doublez C1 : la pente est divisée par deux. Mettez une entrée alternative (carrée) : la sortie devient triangulaire.']],
+        observe: "La sortie descend d'environ 1 V par ms jusqu'à la saturation vers −10,5 V.",
+        pitfalls: "Pas de remise à zéro (dérive jusqu'à la saturation). Un condensateur fuyant : l'intégrale n'est plus parfaite.",
+        next: "Dérivateur et filtres actifs : regardez la vidéo sur l'amplificateur opérationnel." },
+      en: { title: 'Op-amp integrator: turn a level into a ramp', goal: 'See a feedback capacitor integrate the input signal.',
+        concepts: ['Integration', 'RC time constant', 'Ramp', 'Reset'],
+        parts: ['1 × op-amp', '2 × 12 V batteries (±12 V)', '1 × 1 V source', '1 × 10 kΩ resistor', '1 × 100 nF capacitor', '1 × push button'],
+        steps: [
+          ['The principle', "R1's constant current (1 V / 10 kΩ = 0.1 mA) all goes into C1, because the − input is a virtual ground. Charging at constant current gives a voltage that climbs in a straight line."],
+          ['The formula', 'Vout = −(1 / RC) × ∫ Vin dt. Here RC = 10 kΩ × 100 nF = 1 ms: the output falls by 1 V per millisecond for 1 V at the input.'],
+          ['Plot versus time', 'In the schematic toolbar, pick probe U1.3 (the output), a duration of 15 ms, then click Plot: the ramp falls until it saturates near −10.5 V after about 10 ms.'],
+          ['Reset', "The button across C1 discharges it: output back to 0 V. Without it, the op-amp's small offsets end up saturating the output."],
+          ['Go further', 'Double C1: the slope halves. Use an alternating (square) input: the output becomes triangular.']],
+        observe: 'The output falls about 1 V per ms until it saturates near −10.5 V.',
+        pitfalls: 'No reset (drift to saturation). A leaky capacitor: the integral is no longer perfect.',
+        next: 'Differentiator and active filters: watch the op-amp video.' },
     },
   },
 ];

@@ -1,3 +1,4 @@
+import type { AopId } from './aopNames';
 import { useEffect, useState } from 'react';
 import type { Circuit, View } from '../core/circuit';
 import type { Lang } from '../i18n';
@@ -43,7 +44,7 @@ const rawUrl = (u: string) => u.replace(/^https:\/\/github\.com\/([^/]+)\/([^/]+
 
 async function build(p: Project): Promise<{ circuit: Circuit; text: string }> {
   if ('net' in p.src) { const circuit = fromNetlist(p.src.net).circuit; return { circuit, text: p.src.net }; }
-  const circuit = p.src.fn === '555' ? (await import('../core/sample555')).sample555() : p.src.fn === 'relay' ? (await import('../core/sampleRelay')).sampleRelay() : (await import('../core/sampleEsp32')).sampleEsp32();
+  const circuit = p.src.fn.startsWith('aop-') ? (await import('../core/sampleOpamp')).sampleOpamp(p.src.fn as AopId) : p.src.fn === '555' ? (await import('../core/sample555')).sample555() : p.src.fn === 'relay' ? (await import('../core/sampleRelay')).sampleRelay() : (await import('../core/sampleEsp32')).sampleEsp32();
   return { circuit, text: toNetlist(circuit) };
 }
 const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);

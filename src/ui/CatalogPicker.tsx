@@ -3,7 +3,7 @@ import { loadCatalog, type CatPart } from '../core/catalog';
 import { applyFilters, cleanRequest, didYouMean, issueUrl, lookupLinks, packages, query, suggest, valueHint, type Filters, type PartRequest } from '../core/catsearch';
 import { detectLang, type Dict } from '../i18n';
 import { ct } from './catText';
-import type { ActionHit, CircuitHit } from '../learn/psearch';
+import type { ActionHit, CircuitHit, VideoHit } from '../learn/psearch';
 
 const LS = 'electronmouvement.requests';
 const saved = (): PartRequest[] => { try { return JSON.parse(localStorage.getItem(LS) ?? '[]'); } catch { return []; } };
@@ -22,10 +22,10 @@ export default function CatalogPicker({ t, add, q, setQ, openProject, run }: { t
   const total = useMemo(() => list ? query(list, q, f, 1e6).length : 0, [list, q, f]);
   const sugg = useMemo(() => list && q.trim() ? suggest(applyFilters(list, f), q, 8) : [], [list, q, f]);
   const dym = useMemo(() => list && q.trim() && !shown.length ? didYouMean(list, q) : [], [list, q, shown.length]);
-  const [circuits, setCircuits] = useState<CircuitHit[]>([]); const [acts, setActs] = useState<ActionHit[]>([]); const lang = detectLang();
+  const [circuits, setCircuits] = useState<CircuitHit[]>([]); const [acts, setActs] = useState<ActionHit[]>([]); const [vids, setVids] = useState<VideoHit[]>([]); const lang = detectLang();
   useEffect(() => { // circuits complets : le module des projets n'est chargé que lorsqu'on cherche
-    if (!open || !q.trim()) { setCircuits([]); setActs([]); return; } let live = true;
-    Promise.all([import('../learn/projects'), import('../learn/psearch')]).then(([p, m]) => { if (live) { setCircuits(m.searchCircuits(p.PROJECTS, q, lang)); setActs(m.searchActions(q, lang)); } }, () => { /* hors ligne : pièces seulement */ });
+    if (!open || !q.trim()) { setCircuits([]); setActs([]); setVids([]); return; } let live = true;
+    Promise.all([import('../learn/projects'), import('../learn/psearch')]).then(([p, m]) => { if (live) { setCircuits(m.searchCircuits(p.PROJECTS, q, lang)); setActs(m.searchActions(q, lang)); setVids(m.searchVideos(q)); } }, () => { /* hors ligne : pièces seulement */ });
     return () => { live = false; };
   }, [open, q, lang]);
   const hint = valueHint(q);
@@ -49,6 +49,8 @@ export default function CatalogPicker({ t, add, q, setQ, openProject, run }: { t
         <ul style={{ margin: '4px 0', paddingInlineStart: 0, listStyle: 'none' }}>{circuits.map(c => <li key={c.id} style={{ margin: '4px 0' }}><button className="linklike" onClick={() => openProject(c.id)}>▶ {c.title}</button><br /><small>{'★'.repeat(c.level)} · {c.min} min — {c.goal}</small></li>)}</ul></section>}
       {!!acts.length && run && ([['example', s('examples')], ['mission', s('missions')]] as const).map(([k, h]) => { const l = acts.filter(a => a.kind === k); return !!l.length && <section key={k} aria-label={h}><strong>{h}</strong>
         <ul style={{ margin: '4px 0', paddingInlineStart: 0, listStyle: 'none' }}>{l.map(a => <li key={a.id} style={{ margin: '4px 0' }}><button className="linklike" onClick={() => run(a.kind, a.id)}>▶ {a.title}</button></li>)}</ul></section>; })}
+      {!!vids.length && <section aria-label={s('videos')}><strong>{s('videos')}</strong>
+        <ul style={{ margin: '4px 0', paddingInlineStart: 0, listStyle: 'none' }}>{vids.map(v => <li key={v.id} style={{ margin: '4px 0' }}><a href={v.url} target="_blank" rel="noopener noreferrer">▶ {v.title}</a>{v.short && <> · <a href={v.short} target="_blank" rel="noopener noreferrer">Short</a></>} <small>({s('video_fr')})</small></li>)}</ul></section>}
       {!shown.length && !circuits.length && !acts.length && <p>{s('none')}</p>}
       {!!dym.length && <p>{s('dym')} {dym.map((w, i) => <span key={w}>{i > 0 && ', '}<button className="linklike" onClick={() => setQ(w)}>{w}</button></span>)} ?</p>}
       {!showHelp && <p><button className="linklike" onClick={() => setForm(true)}>＋ {s('missing')}</button> <small>{s('missing_hint')}</small></p>}

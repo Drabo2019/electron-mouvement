@@ -170,6 +170,8 @@ export const AR: [RegExp, string | ((...m: string[]) => string)][] = [
   R('Aucune masse : ajoutez une pièce Masse\\.', 'لا يوجد تأريض: أضف قطعة «التأريض».'),
   R('(\\S+) \\((.+)\\) : pièce du catalogue, non simulée\\.', '$1 ($2): قطعة من الكتالوج، غير محاكاة.'),
   R('(\\S+) : circuit intégré non simulé\\.', '$1: دارة متكاملة غير محاكاة.'),
+  R('(\\S+) \\(alimentation\\) n\'est pas reliée\\.', '$1 (التغذية) غير موصول.'),
+  R('(\\S+) \\(entrée\\) n\'est pas reliée : elle flotte\\.', '$1 (الدخل) غير موصول: يبقى طافيًا.'),
   R('(\\S+) \\(bobine\\) n\'est pas reliée\\.', '$1 (الملف) غير موصول.'),
   R('(\\S+) \\((.+)\\) n\'est pas reliée\\.', '$1 ($2) غير موصول.'),
   R('(\\S+) n\'est pas reliée\\.', '$1 غير موصول.'),

@@ -170,6 +170,8 @@ export const SW: [RegExp, string | ((...m: string[]) => string)][] = [
   R('Aucune masse : ajoutez une pièce Masse\\.', 'Hakuna ardhi: ongeza kipengele cha Ardhi.'),
   R('(\\S+) \\((.+)\\) : pièce du catalogue, non simulée\\.', '$1 ($2): kipengele cha katalogi, hakijaigizwa.'),
   R('(\\S+) : circuit intégré non simulé\\.', '$1: saketi iliyounganishwa haijaigizwa.'),
+  R('(\\S+) \\(alimentation\\) n\'est pas reliée\\.', '$1 (nguvu) haijaunganishwa.'),
+  R('(\\S+) \\(entrée\\) n\'est pas reliée : elle flotte\\.', '$1 (ingizo) haijaunganishwa: inaelea.'),
   R('(\\S+) \\(bobine\\) n\'est pas reliée\\.', '$1 (koili) haijaunganishwa.'),
   R('(\\S+) \\((.+)\\) n\'est pas reliée\\.', '$1 ($2) haijaunganishwa.'),
   R('(\\S+) n\'est pas reliée\\.', '$1 haijaunganishwa.'),

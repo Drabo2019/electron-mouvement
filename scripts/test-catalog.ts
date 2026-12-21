@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { addPart, parseDez, serialize, type Circuit } from '../src/core/circuit';
 import { LIB } from '../src/core/library';
 import { layout, makePart, pinName, search, typeOf, type CatPart } from '../src/core/catalog';
-import { searchActions, searchCircuits } from '../src/learn/psearch';
+import { searchActions, searchCircuits, searchVideos } from '../src/learn/psearch';
 import { PROJECTS } from '../src/learn/projects';
 import { cleanRequest, didYouMean, issueUrl, lookupLinks, packages, query, REPO, suggest, valueHint, type Filters } from '../src/core/catsearch';
 import { onBreadboard } from '../src/core/breadboard';
@@ -72,7 +72,7 @@ assert.ok(suggest(list, 'lm25').some(i => i.startsWith('LM25')));
 
 // --- symboles des pièces discrètes : 2 broches en ligne, transistors comme le NPN, valeur proposée enregistrée et relue
 const ind = list.find(p => p.id === 'INDUCTOR')!; assert.equal(ind.sym, 'ind');
-for (const p of extra.filter(x => x.sym)) { const need = ['npn', 'pnp', 'nmos', 'pmos'].includes(p.sym!) ? 3 : 2; assert.equal(p.n.length, need, `${p.id} : symbole ${p.sym}`); }
+for (const p of extra.filter(x => x.sym)) { const need = p.sym === 'opamp' ? 5 : ['npn', 'pnp', 'nmos', 'pmos', 'njf', 'pjf', 'igbt', 'scr', 'triac'].includes(p.sym!) ? 3 : 2; assert.equal(p.n.length, need, `${p.id} : symbole ${p.sym}`); }
 let d: Circuit = { format: 'electronmouvement', version: 1, title: 'buck', parts: [], wires: [], nextId: 1 };
 d = makePart(d, list.find(p => p.id === 'LM2596')!, [0, 0]); d = makePart(d, ind, [600, 0]); d = makePart(d, list.find(p => p.id === 'IRLZ44N')!, [1200, 0]); d = makePart(d, list.find(p => p.id === 'IRLZ44N')!, [1800, 0]);
 assert.deepEqual(d.parts.map(p => p.label), ['U1', 'L1', 'Q1', 'Q2']); assert.equal(d.parts[1].props.value, '10µH');
@@ -98,5 +98,10 @@ const acts = (q: string, l: 'fr' | 'en' = 'fr') => searchActions(q, l).map(h => 
 assert.ok(acts('555').includes('example:555') && acts('relais').includes('example:relay') && acts('esp32').includes('example:esp32'), 'exemples trouvés');
 assert.ok(acts('servomoteur').includes('mission:servo') && acts('doorbell', 'en').includes('mission:doorbell') && acts('transistor').includes('mission:npn'), 'missions trouvées');
 assert.deepEqual(acts('relais').filter(a => a.startsWith('example')), ['example:relay'], 'relais : un seul exemple');
+assert.ok(acts('inverseur').includes('example:aop-inv') && acts('additionneur').includes('example:aop-sum') && acts('integrator', 'en').includes('example:aop-int') && acts('comparateur').includes('example:aop-cmp'), 'montages AOP trouvés');
+const vids = (q: string, d: string) => searchVideos(q, new Date(d + 'T12:00:00Z')).map(v => v.id);
+assert.ok(vids('resistance', '2026-12-21').includes('resistance') && vids('capacitor', '2026-12-21').includes('condensateur'), 'vidéos déjà publiées trouvées');
+assert.deepEqual(vids('aop', '2026-12-21'), [], 'vidéo pas encore publiée : aucun lien'); assert.ok(vids('aop', '2027-04-05').includes('aop') && vids('opamp', '2027-04-06').includes('aop'));
+assert.ok(searchVideos('resistance', new Date('2026-12-21T12:00:00Z'))[0].short?.startsWith('https://youtube.com/shorts/')); assert.deepEqual(searchVideos('', new Date()), []);
 assert.deepEqual(acts(''), []); assert.deepEqual(acts('zzzz-inconnu'), []);
 console.log(`catalogue : ${list.length} brochages, OK`);

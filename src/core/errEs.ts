@@ -170,6 +170,8 @@ export const ES: [RegExp, string | ((...m: string[]) => string)][] = [
   R('Aucune masse : ajoutez une pièce Masse\\.', 'Sin masa: añade una pieza Masa.'),
   R('(\\S+) \\((.+)\\) : pièce du catalogue, non simulée\\.', '$1 ($2): pieza del catálogo, no simulada.'),
   R('(\\S+) : circuit intégré non simulé\\.', '$1: circuito integrado no simulado.'),
+  R('(\\S+) \\(alimentation\\) n\'est pas reliée\\.', '$1 (alimentación) no está conectada.'),
+  R('(\\S+) \\(entrée\\) n\'est pas reliée : elle flotte\\.', '$1 (entrada) no está conectada: queda flotante.'),
   R('(\\S+) \\(bobine\\) n\'est pas reliée\\.', '$1 (bobina) no está conectada.'),
   R('(\\S+) \\((.+)\\) n\'est pas reliée\\.', '$1 ($2) no está conectada.'),
   R('(\\S+) n\'est pas reliée\\.', '$1 no está conectada.'),

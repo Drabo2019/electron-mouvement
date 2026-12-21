@@ -1,6 +1,7 @@
 import { BOARDS, SUPPLY, isGnd, type Io } from '../core/boards';
 import type { Circuit } from '../core/circuit';
 import { LIB, canonPin, coilOf, npnOf, parseValue, potPos } from '../core/library';
+import { opampOf } from './opamp';
 
 export interface Element { kind: 'R' | 'C' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; wave?: (t: number) => number /* source dépendant du temps (générateur) */ } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
@@ -8,7 +9,9 @@ export interface Timer { label: string; gnd: number; trig: number; out: number; 
 export interface Switch { partId: number; a: number; b: number } // bouton poussoir, ouvert au repos
 export interface Bjt { label: string; partId: number; c: number; b: number; e: number; icMax: number }
 export interface Relay { label: string; partId: number; a1: number; a2: number; com: number; no: number; nc: number; volts: number }
-export interface Netlist { nodes: number; elements: Element[]; relays: Relay[]; bjts: Bjt[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
+// Amplificateur opérationnel (ou comparateur) : une entrée par amplificateur d'un boîtier ; hi et lo = marges de sortie par rapport à V+ et V−.
+export interface OpAmp { label: string; partId: number; p: number; n: number; out: number; vp: number; vn: number; hi: number; lo: number; oc: boolean }
+export interface Netlist { nodes: number; opamps: OpAmp[]; elements: Element[]; relays: Relay[]; bjts: Bjt[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
 
 const VF: Record<string, number> = { red: 2, green: 2.1, yellow: 2.1, orange: 2, blue: 3, white: 3 };
 export function diodeModel(type: string, prop: string) {
@@ -32,13 +35,25 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
   const ids = new Map<string, number>(); let n = 0; if (groot) ids.set(groot, 0);
   const node = (k: string) => { const r = find(k); if (!ids.has(r)) ids.set(r, ++n + (groot ? 0 : 0)); return ids.get(r)!; };
   if (!groot) { n = 0; }
-  const pinNode = new Map<string, number>(); const elements: Element[] = []; const switches: Switch[] = []; const bjts: Bjt[] = []; const relays: Relay[] = [];
+  const pinNode = new Map<string, number>(); const elements: Element[] = []; const switches: Switch[] = []; const bjts: Bjt[] = []; const relays: Relay[] = []; const opamps: OpAmp[] = [];
   const ne555: { id: number; label: string; used: (pin: string) => boolean }[] = [];
   for (const p of c.parts) {
     const d = LIB[p.type]; if (!d) continue;
     for (const pin of Object.keys(d.pins)) pinNode.set(`${p.id}.${pin}`, node(`${p.id}.${pin}`));
     if (d.kind === 'G') continue;
-    if (d.kind === 'P') { warnings.push(`${p.label} (${p.props.pn ?? p.type}) : pièce du catalogue, non simulée.`); continue; }
+    if (d.kind === 'P') {
+      const op = opampOf(p);
+      if (op) {
+        const at = (pin: string) => pinNode.get(`${p.id}.${pin}`)!; const nm = (pin: string) => p.props.pins.split('|')[+pin - 1];
+        const used = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));
+        for (const pin of [op.vp, op.vn]) if (!used(pin)) warnings.push(`${p.label}.${nm(pin)} (alimentation) n'est pas reliée.`);
+        op.units.forEach(u => {
+          for (const pin of [u.p, u.n]) if (!used(pin)) warnings.push(`${p.label}.${nm(pin)} (entrée) n'est pas reliée : elle flotte.`);
+          opamps.push({ label: op.units.length > 1 ? `${p.label}.${u.tag || op.units.indexOf(u) + 1}` : p.label, partId: p.id, p: at(u.p), n: at(u.n), out: at(u.o), vp: at(op.vp), vn: at(op.vn), hi: op.hi, lo: op.lo, oc: op.oc });
+        });
+        continue;
+      }
+      warnings.push(`${p.label} (${p.props.pn ?? p.type}) : pièce du catalogue, non simulée.`); continue; }
     if (d.kind === 'M') continue; // traitées après : elles ajoutent des nœuds internes
     const used = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));
     if (d.kind === 'X') { if (p.type === 'dip8') { if (p.props.model === 'NE555') ne555.push({ id: p.id, label: p.label, used }); else warnings.push(`${p.label} : circuit intégré non simulé.`); } continue; }
@@ -98,7 +113,7 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
     if (T.reset === null) warnings.push(`${t.label}.4 (RST) en l'air : à relier à VCC sur le montage réel.`);
     return T;
   });
-  return { nodes: n + 1, elements, relays, bjts, switches, timers, pinNode, warnings };
+  return { nodes: n + 1, opamps, elements, relays, bjts, switches, timers, pinNode, warnings };
 }
 
 // Export texte SPICE (ngspice/LTspice/KiCad le lisent).

@@ -16,7 +16,8 @@ export interface PartSpec { label: string; type: string; props: Record<string, s
 export interface LinkSpec { a: string; b: string; via?: Pt[] }
 export interface NetSpec { title?: string; parts: PartSpec[]; links: LinkSpec[]; code: Record<string, { lang: 'cpp' | 'py'; text: string }> }
 
-const words = (line: string): string[] => [...line.matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]);
+// Mots séparés par des espaces ; un guillemet protège les espaces, y compris au milieu d'un mot (title="Op-Amp (generic)").
+const words = (line: string): string[] => [...line.matchAll(/(?:[^\s"]|"[^"]*")+|""/g)].map(m => /^"[^"]*"$/.test(m[0]) ? m[0].slice(1, -1) : m[0].replace(/"/g, ''));
 const pt = (s: string): Pt => { const [x, y] = s.split(',').map(Number); if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`Coordonnées invalides : « ${s} ».`); return [x, y]; };
 
 export function parseNetlist(text: string): NetSpec {

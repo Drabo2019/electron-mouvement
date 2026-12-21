@@ -3,6 +3,8 @@ import type { Lang } from '../i18n';
 import { query, type SearchItem } from '../core/catsearch';
 import { pick, type Project } from './projects';
 import { TITLES, missionTitle, RELAY_NAME } from '../ui/missionContext';
+import { AOP_IDS, aopName } from '../ui/aopNames';
+import { VIDEOS, longUrl, shortUrl } from './videos';
 
 export interface CircuitHit { id: string; title: string; goal: string; level: number; min: number }
 export function searchCircuits(projects: Project[], q: string, lang: Lang, limit = 6): CircuitHit[] {
@@ -14,9 +16,28 @@ export function searchCircuits(projects: Project[], q: string, lang: Lang, limit
 // Exemples et missions : mêmes règles de recherche (ils s'ouvrent depuis les menus du haut, la barre les rend trouvables).
 export interface ActionHit { kind: 'example' | 'mission'; id: string; title: string }
 const EXAMPLES: [string, string, string][] = [['led', 'LED', 'led pile battery resistance resistor circuit simple'], ['555', 'NE555', '555 ne555 timer minuterie temporisateur astable oscillateur clignotant'], ['relay', '', 'relay relais bobine'], ['esp32', 'ESP32', 'esp32 wifi bluetooth microcontroleur microcontroller']];
+// Mots-clés des montages AOP (toutes langues, sans accent) : inverseur, additionneur, etc.
+const AOP_WORDS: Record<(typeof AOP_IDS)[number], string> = {
+  'aop-inv': 'aop opv opamp amplificateur operationnel ampli op inverseur inverting invertierend inversor gain negatif',
+  'aop-noninv': 'aop opv opamp amplificateur operationnel ampli op non inverseur non inverting nichtinvertierend no inversor gain',
+  'aop-follower': 'aop opv opamp amplificateur operationnel ampli op suiveur follower buffer tampon spannungsfolger seguidor adaptateur impedance',
+  'aop-sum': 'aop opv opamp amplificateur operationnel ampli op additionneur sommateur summer summing addierer sumador somador',
+  'aop-diff': 'aop opv opamp amplificateur operationnel ampli op soustracteur differentiel difference subtractor differential subtrahierer restador subtrator',
+  'aop-int': 'aop opv opamp amplificateur operationnel ampli op integrateur integrator rampe ramp integrierer integrador',
+  'aop-cmp': 'aop opv opamp amplificateur operationnel ampli op comparateur comparator schmitt seuil threshold komparator comparador',
+};
 export function searchActions(q: string, lang: Lang, limit = 6): ActionHit[] {
   if (!q.trim()) return [];
   const ex: (SearchItem & { k: ActionHit['kind'] })[] = EXAMPLES.map(([id, t, d]) => ({ id, t: t || RELAY_NAME[lang] || 'Relais', c: 'example', n: [], d, a: [t || 'Relais'], k: 'example' }));
+  const aop: (SearchItem & { k: ActionHit['kind'] })[] = AOP_IDS.map(id => ({ id, t: aopName(id, lang), c: 'example', n: [], d: AOP_WORDS[id], a: [aopName(id, 'fr'), aopName(id, 'en')], k: 'example' }));
   const ms: (SearchItem & { k: ActionHit['kind'] })[] = (Object.keys(TITLES) as (keyof typeof TITLES)[]).map(id => ({ id, t: missionTitle(id, lang), c: 'mission', n: [], d: id, a: [TITLES[id], missionTitle(id, 'en')], k: 'mission' }));
-  return query([...ex, ...ms], q, {}, limit).map(i => ({ kind: i.k, id: i.id, title: i.t }));
+  return query([...ex, ...aop, ...ms], q, {}, limit).map(i => ({ kind: i.k, id: i.id, title: i.t }));
+}
+
+// Vidéos de la série « les composants » : seulement celles déjà publiées (la date du jour est passée).
+export interface VideoHit { id: string; title: string; url: string; short?: string }
+export function searchVideos(q: string, now = new Date(), limit = 3): VideoHit[] {
+  if (!q.trim()) return []; const day = now.toISOString().slice(0, 10);
+  const items: (SearchItem & { row: typeof VIDEOS[number] })[] = VIDEOS.filter(v => v[4] <= day).map(v => ({ id: v[0], t: v[1], c: 'video', n: [], d: v[6], a: [v[0]], row: v }));
+  return query(items, q, {}, limit).map(i => ({ id: i.row[0], title: i.row[1], url: longUrl(i.row[2]), ...(i.row[5] <= day ? { short: shortUrl(i.row[3]) } : {}) }));
 }
