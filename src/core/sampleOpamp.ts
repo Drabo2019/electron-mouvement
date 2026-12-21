@@ -20,7 +20,7 @@ const NOTES: Record<OpampId, string> = {
   'aop-follower': 'Vout = Vin. Gain 1, mais impédance d\'entrée très grande et sortie capable de débiter : il isole un capteur de sa charge.',
   'aop-sum': 'Vout = −(V1·R2/R1 + V2·R2/R3). Ici 10 kΩ partout : −(1 + 2) = −3 V.',
   'aop-diff': 'Vout = V2 − V1 quand les quatre résistances sont égales : +3 V − 1 V = +2 V. Les paires de résistances doivent être appariées.',
-  'aop-int': 'Vout = −(1/RC)·∫Vin dt : une entrée continue donne une rampe de −1 V par ms ici. Lancez l\'analyse temporelle ; le bouton court-circuite C et remet la sortie à 0.',
+  'aop-int': 'Vout = −(1/RC)·∫Vin dt : une entrée continue donne une rampe de −1 V par ms ici. La rampe ne se voit que dans « Tracer » (sonde sur U1.3) ; en simulation directe la sortie reste saturée. Le bouton court-circuite C et remet la sortie à 0.',
   'aop-cmp': 'Sans contre-réaction, la sortie sature : haute si le curseur dépasse la référence de 6 V, basse sinon. Tournez le potentiomètre : la LED bascule.',
 };
 const BASE: P[] = [['battery', 'V1', '12V', [-100, 100]], ['ground', 'GND1', '', [-100, 400]], ['ic_opamp', 'U1', '', [1400, 800]]];
