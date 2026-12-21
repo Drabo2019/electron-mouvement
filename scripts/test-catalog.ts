@@ -4,14 +4,18 @@ import { readFileSync } from 'node:fs';
 import { addPart, parseDez, serialize, type Circuit } from '../src/core/circuit';
 import { LIB } from '../src/core/library';
 import { layout, makePart, pinName, search, typeOf, type CatPart } from '../src/core/catalog';
+import { cleanRequest, didYouMean, issueUrl, lookupLinks, packages, query, REPO, suggest, valueHint, type Filters } from '../src/core/catsearch';
 import { onBreadboard } from '../src/core/breadboard';
 import { buildNetlist } from '../src/sim/netlist';
 import { exportKicadSch } from '../src/export/kicad';
 import { exportWokwi } from '../src/core/wokwi';
 
-const list: CatPart[] = JSON.parse(readFileSync('public/catalog/parts.json', 'utf8')).parts;
-assert.ok(list.length >= 250, `${list.length} brochages`);
+const base: CatPart[] = JSON.parse(readFileSync('public/catalog/parts.json', 'utf8')).parts;
+const extra: CatPart[] = JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts;
+const seen = new Set(base.map(p => p.id.toLowerCase())); const list: CatPart[] = [...base, ...extra.filter(p => !seen.has(p.id.toLowerCase()))]; // comme loadCatalog()
+assert.ok(list.length >= 500, `${list.length} brochages`);
 assert.equal(new Set(list.map(p => p.id.toLowerCase())).size, list.length, 'identifiants uniques');
+assert.equal(new Set(extra.map(p => p.id.toLowerCase())).size, extra.length, 'identifiants uniques (extra)');
 for (const p of list) { assert.ok(p.n.length >= 2 && p.n.every(Boolean), p.id); assert.ok(p.t && p.c, p.id); }
 
 // recherche : numéro, alias, catégorie, sans accent ni casse
@@ -44,4 +48,43 @@ const back = parseDez(text); assert.ok(LIB[type], 'restauré sans réseau'); ass
 assert.equal(onBreadboard(back.parts[0]), false);
 const warn = buildNetlist(back).warnings.join('\n'); assert.match(warn, /74HC595.*non simulée/);
 assert.doesNotThrow(() => exportKicadSch(back)); assert.doesNotThrow(() => exportWokwi(addPart(back, 'uno', 'B1')));
+
+// --- recherche : synonymes français/anglais, plusieurs mots, filtres, suggestions
+const ids = (q: string, f: Filters = {}) => query(list, q, f, 60).map(p => p.id);
+assert.ok(ids('bobine').some(i => i.startsWith('L-POWER')) && ids('bobine').includes('INDUCTOR'), 'bobine → inductances');
+assert.equal(valueHint('inductor 33uh'), '33µh'); assert.equal(valueHint('condensateur 100 nF'), '100nF'); assert.equal(valueHint('ne555'), ''); assert.equal(valueHint('7805'), ''); assert.equal(valueHint('res 4k7'), '4k7');
+assert.ok(ids('inductor 33uh').includes('INDUCTOR') && ids('self').includes('INDUCTOR'));
+assert.ok(ids('ampli classe d').includes('PAM8403') && ids('class d amplifier').includes('TPA3116D2'), 'amplificateur classe D');
+assert.ok(ids('buck').includes('LM2596') && ids('abaisseur').includes('MP1584') && ids('boost').includes('MT3608'), 'convertisseurs');
+assert.ok(ids('supercondensateur').includes('CAP-SUPER') && ids('supercap').includes('CAP-SUPER-2V7'), 'supercondensateurs');
+assert.ok(ids('condensateur electrolytique').includes('CAP-ELEC') && ids('condensateur ceramique').includes('CAP-MLCC') && ids('tantale').includes('CAP-TANTALUM'));
+assert.ok(ids('schottky').includes('1N5822') && ids('ams1117').includes('AMS1117-3.3') && ids('lm2904')[0] === 'LM358');
+assert.equal(query(list, 'LM2596', {}, 5)[0].id, 'LM2596', 'le numéro exact passe en premier');
+assert.ok(ids('sda').length > 5, 'recherche aussi dans les noms de broches');
+assert.equal(ids('zzzz-inconnu').length, 0);
+assert.ok(ids('', { cat: 'Capacitors' }).length >= 30 && ids('', { cat: 'Capacitors' }).every(i => list.find(p => p.id === i)!.c === 'Capacitors'));
+assert.ok(ids('', { pins: 'le3' }).every(i => list.find(p => p.id === i)!.n.length <= 3) && ids('', { pkg: 'TO-220' }).includes('LM317'));
+assert.ok(packages(list).includes('TO-220') && packages(list).includes('SOIC'));
+assert.ok(didYouMean(list, 'inductr').includes('inductor') && didYouMean(list, 'lm2569').includes('lm2596'), 'fautes de frappe');
+assert.ok(suggest(list, 'lm25').some(i => i.startsWith('LM25')));
+
+// --- symboles des pièces discrètes : 2 broches en ligne, transistors comme le NPN, valeur proposée enregistrée et relue
+const ind = list.find(p => p.id === 'INDUCTOR')!; assert.equal(ind.sym, 'ind');
+for (const p of extra.filter(x => x.sym)) { const need = ['npn', 'pnp', 'nmos', 'pmos'].includes(p.sym!) ? 3 : 2; assert.equal(p.n.length, need, `${p.id} : symbole ${p.sym}`); }
+let d: Circuit = { format: 'electronmouvement', version: 1, title: 'buck', parts: [], wires: [], nextId: 1 };
+d = makePart(d, list.find(p => p.id === 'LM2596')!, [0, 0]); d = makePart(d, ind, [600, 0]); d = makePart(d, list.find(p => p.id === 'IRLZ44N')!, [1200, 0]); d = makePart(d, list.find(p => p.id === 'IRLZ44N')!, [1800, 0]);
+assert.deepEqual(d.parts.map(p => p.label), ['U1', 'L1', 'Q1', 'Q2']); assert.equal(d.parts[1].props.value, '10µH');
+assert.deepEqual(LIB[d.parts[1].type].pins, { '1': [-200, 0], '2': [200, 0] }); assert.deepEqual(LIB[d.parts[2].type].pins['2'], [100, -200]);
+const saved = serialize(d); delete LIB[d.parts[1].type]; delete LIB[d.parts[2].type]; const again = parseDez(saved);
+assert.equal(LIB[again.parts[1].type].sym, 'ind'); assert.equal(LIB[again.parts[1].type].prop, 'value'); assert.equal(LIB[again.parts[2].type].sym, 'nmos');
+assert.doesNotThrow(() => exportKicadSch(again)); assert.match(buildNetlist(again).warnings.join('\n'), /non simulée/);
+
+// --- pièce introuvable : liens fiables (HTTPS, requête encodée), fiche de demande propre, lien GitHub prérempli
+const links = lookupLinks('TPA3255 & co/é'); assert.ok(links.length >= 5 && links.every(l => l.url.startsWith('https://') && !/\s|[&]co/.test(l.url.split('?')[1] ?? '')));
+assert.ok(links.some(l => l.id === 'octopart') && links.some(l => l.id === 'snapeda') && links.some(l => l.id === 'wikipedia'));
+const rq = cleanRequest({ id: ' XYZ123 ', t: '', pins: 'VIN, OUT;GND  FB', ds: 'javascript:alert(1)', p: 'SOIC-8, DIP-8' })!;
+assert.deepEqual(rq.n, ['VIN', 'OUT', 'GND', 'FB']); assert.equal(rq.id, 'XYZ123'); assert.equal(rq.t, 'XYZ123'); assert.equal(rq.ds, undefined, 'seuls les liens https sont gardés'); assert.deepEqual(rq.p, ['SOIC-8', 'DIP-8']);
+assert.equal(cleanRequest({ id: '  ' }), null);
+const iu = issueUrl(rq); assert.ok(iu.startsWith(REPO + '/issues/new?title=') && decodeURIComponent(iu).includes('"VIN"'));
+assert.doesNotThrow(() => makePart({ format: 'electronmouvement', version: 1, title: 't', parts: [], wires: [], nextId: 1 }, rq, [0, 0]), 'une demande se pose telle quelle');
 console.log(`catalogue : ${list.length} brochages, OK`);

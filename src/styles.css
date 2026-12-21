@@ -219,3 +219,4 @@ main:has(.iot){max-width:1320px}
 .sim-note{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin:0 0 10px;font-size:.88rem}.sim-note button{flex:none;min-width:32px}
 
 .iot-guide{margin-top:8px}.iot-guide summary{cursor:pointer;font-weight:600}.iot-guide ol{margin:8px 0 8px 1.2em;padding:0;display:grid;gap:6px;font-size:.9rem}.iot-guide h3{font-size:.95rem;margin:10px 0 4px}.iot-guide ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:.88rem}.iot-guide li button{margin-inline-end:6px}
+.linklike{background:none;border:0;padding:0;color:var(--primary);text-decoration:underline;cursor:pointer;font:inherit;min-height:0}

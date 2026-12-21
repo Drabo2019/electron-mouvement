@@ -76,3 +76,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Source : https://github.com/rORrEtboLt/designElectronics (dossier parts/ et src/catalog.cpp). Seuls les brochages et descriptions sont repris, convertis par scripts/build-catalog.mjs en public/catalog/parts.json.
+
+Catalogue complémentaire (public/catalog/extra.json) : composants discrets, dérivés et circuits intégrés courants écrits pour ce projet (scripts/build-extra.mjs) ; les brochages sont des faits des fiches techniques des fabricants. Les pièces proposées par les utilisateurs passent par scripts/add-part.mjs.

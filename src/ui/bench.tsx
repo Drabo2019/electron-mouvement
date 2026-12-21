@@ -4,7 +4,8 @@ import type { Circuit, View } from '../core/circuit';
 import { LIB } from '../core/library';
 import { nextStep, type Act } from '../core/steps';
 import { clampK, pinch } from '../core/zoom';
-import type { Dict } from '../i18n';
+import { detectLang, type Dict } from '../i18n';
+import { ct } from './catText';
 import MissionCard from './MissionCard';
 import { MissionCtx } from './missionContext';
 import PartArt from './PartArt';
@@ -13,11 +14,12 @@ const CATS = [['cat_mcu', ['esp32', 'uno', 'pico', 'stm32', 'pic']], ['cat_passi
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const CENTER: Record<string, number> = { dip8: 50, button: 100, connector4: 50 };
 
-export function Palette({ t, add }: { t: Dict; add: (type: string) => void }) {
-  const [q, setQ] = useState(''); const [cat, setCat] = useState('');
+// q / setQ : texte de recherche partagé avec le catalogue (une seule barre pour les pièces de base et le catalogue)
+export function Palette({ t, add, q: q0, setQ: setQ0 }: { t: Dict; add: (type: string) => void; q?: string; setQ?: (q: string) => void }) {
+  const [q1, setQ1] = useState(''); const [cat, setCat] = useState(''); const q = q0 ?? q1, setQ = setQ0 ?? setQ1; const ph = q0 === undefined ? t.search : ct(detectLang()).s('ph');
   const types: string[] = CATS.filter(([k]) => !cat || k === cat).flatMap(([, l]): string[] => [...l]).filter(k => plain(`${LIB[k].name} ${t.part_names[k] ?? ''} ${k} ${LIB[k].def}`).includes(plain(q.trim())));
   return <>
-    <input type="search" aria-label={t.search} placeholder={t.search} value={q} onChange={e => setQ(e.target.value)} />
+    <input type="search" aria-label={ph} placeholder={ph} value={q} onChange={e => setQ(e.target.value)} />
     <select aria-label={t.cat_all} value={cat} onChange={e => setCat(e.target.value)}><option value="">{t.cat_all}</option>{CATS.map(([k]) => <option key={k} value={k}>{t[k]}</option>)}</select>
     <div className="tiles">{types.map(k => { const d = LIB[k]; return <button key={k} onClick={() => add(k)}>
       <svg viewBox={`${(CENTER[k] ?? 0) - 260} -125 520 250`} aria-hidden="true"><PartArt p={{ id: 0, type: k, label: '', props: d.prop ? { [d.prop]: d.def } : {}, views: {} }} glow={k === 'led' ? 0.7 : 0} /></svg>

@@ -2,7 +2,7 @@
 import { BOARDS, boardPins } from './boards';
 import type { Circuit, Part } from './circuit';
 export type Kind = 'P' | 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'K' | 'T' | 'X' | 'M'; // T : potentiomètre et servomoteur (3 broches) ; S : bouton poussoir ; Q : transistor ; K : relais ; X : pièce à plusieurs broches ; M : carte programmable
-export interface PartDef { type: string; kind: Kind; prefix: string; pins: Record<string, [number, number]>; prop: string; def: string; name: string }
+export interface PartDef { type: string; kind: Kind; prefix: string; pins: Record<string, [number, number]>; prop: string; def: string; name: string; sym?: string /* forme du symbole (pièces du catalogue) */ }
 export const LIB: Record<string, PartDef> = {
   resistor: { type: 'resistor', kind: 'R', prefix: 'R', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'resistance', def: '1k', name: 'Résistance' },
   capacitor: { type: 'capacitor', kind: 'C', prefix: 'C', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'capacitance', def: '100n', name: 'Condensateur' },

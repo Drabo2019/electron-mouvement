@@ -4,6 +4,7 @@ import type { Circuit, Part, Wire } from '../core/circuit';
 import { COILS, ICS, LIB, NPNS, canonPin, coilOf, fmt, icOf, pinPos, potPos, spot } from '../core/library';
 import CodePanel from './CodePanel';
 import CatalogPicker from './CatalogPicker';
+import { catSym, SYM3_TAGS } from './catSym';
 import { makePart, pinName, register, type CatPart } from '../core/catalog';
 import { NextStep, Palette, Project, useKeys, useZoom } from './bench';
 import { useBeep, usePress, useSim } from './useSim';
@@ -51,7 +52,8 @@ function Symbol({ p, glow, iec, held, angle, rot }: { p: Part; glow: number; iec
       {glow > 0.2 && <circle cx={0} cy={-440} r={80} fill="#ffd54a" opacity={0.35} stroke="none" />}
       {Object.entries(boardPins(b)).map(([k, [x, y]]) => <g key={k}><path d={`M${x} ${y}H${x < 0 ? -240 : 240}`} /><Tx rot={rot} x={x < 0 ? -222 : 222} y={y + 16} fontSize={46} textAnchor={x < 0 ? 'start' : 'end'} fill="var(--text)" stroke="none">{k.replace(/^GND2$/, 'GND')}</Tx></g>)}
       <text transform="rotate(-90)" y={18} textAnchor="middle" fontSize={60} fontWeight={700} fill="var(--accent)" stroke="none">{b.name}</text></g>; }
-    default: { const d = LIB[p.type]; if (d?.kind !== 'P') return <rect x={-150} y={-80} width={300} height={160} rx={20} {...s} />;
+    default: { const d = LIB[p.type]; if (d?.kind === 'P' && d.sym && catSym(d.sym)) return <g {...s}>{catSym(d.sym)}{SYM3_TAGS[d.sym] && SYM3_TAGS[d.sym].map((k, i) => <Tx rot={rot} key={k} x={[-110, 140, 140][i]} y={[-30, -110, 150][i]} fontSize={48} fill="var(--muted)" stroke="none">{k}</Tx>)}</g>;
+      if (d?.kind !== 'P') return <rect x={-150} y={-80} width={300} height={160} rx={20} {...s} />;
       const n = Object.keys(d.pins).length, h = Math.ceil(n / 2);
       return <g {...s}><rect x={-150} y={-170} width={300} height={100 * (h - 1) + 240} fill="var(--surface)" />
         {Object.entries(d.pins).map(([k, [x, y]]) => <g key={k}><path d={`M${x} ${y}H${x < 0 ? -150 : 150}`} /><Tx rot={rot} x={x < 0 ? -140 : 140} y={y + 13} fontSize={36} textAnchor={x < 0 ? 'start' : 'end'} fill="var(--text)" stroke="none">{pinName(p, k) ?? k}</Tx>
@@ -67,7 +69,7 @@ function labelAt(p: Part, v: { at: [number, number]; rot?: number }): { ref: [nu
   const [ax, ay] = v.at; const rot = (((v.rot ?? 0) % 360) + 360) % 360; const d = LIB[p.type];
   if (d?.kind === 'M') return { ref: [ax, ay - 630, 'middle'], val: null };
   if (d?.kind === 'X') return { ref: [ax, ay - 200, 'middle'], val: [ax, ay + 350, 'middle'] };
-  if (p.type === 'npn' || p.type === 'potentiometer') return { ref: [ax - 130, ay - 150, 'middle'], val: [ax - 130, ay + 230, 'middle'] };
+  if (p.type === 'npn' || p.type === 'potentiometer' || (d?.kind === 'P' && d.sym && d.sym in SYM3_TAGS)) return { ref: [ax - 130, ay - 150, 'middle'], val: [ax - 130, ay + 230, 'middle'] };
   const vertical = (p.type === 'battery' || p.type === 'ground') !== (rot % 180 !== 0);
   if (vertical) return p.type === 'battery' ? { ref: [ax - 130, ay - 6, 'end'], val: [ax - 130, ay + 56, 'end'] } : { ref: [ax + 130, ay + (p.type === 'ground' ? 60 : -6), 'start'], val: [ax + 130, ay + (p.type === 'ground' ? 120 : 56), 'start'] };
   return { ref: [ax, ay - (p.type === 'servo' ? 170 : 125), 'middle'], val: [ax, ay + 175, 'middle'] };
@@ -87,7 +89,7 @@ function Sheet({ box, circuit }: { box: string; circuit: Circuit }) {
     <text x={tx + 1224} y={ty + 172} fontSize={28} fill={ink}>FEUILLE</text><text x={tx + 1224} y={ty + 232} fontSize={40} fill="var(--text)">1/1</text></g>;
 }
 export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circuit: Circuit; setCircuit: (c: Circuit) => void; iec: boolean }) {
-  const [sel, setSel] = useState<Sel>(null); const [pending, setPending] = useState<{ part: number; pin: string } | null>(null);
+  const [pq, setPq] = useState(''); const [sel, setSel] = useState<Sel>(null); const [pending, setPending] = useState<{ part: number; pin: string } | null>(null);
   const [on, setOn] = useState(false); const undo = useRef<Circuit[]>([]); const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null); const frozen = useRef<string | null>(null);
   const hasBoard = circuit.parts.some(p => BOARDS[p.type]); const [showCode, setShowCode] = useState(true); const coding = hasBoard && showCode;
@@ -171,7 +173,7 @@ export default function Editor({ t, circuit, setCircuit, iec }: { t: Dict; circu
       <button onClick={download}>{t.ed_spice}</button>
       <button onClick={exportKicad}>{t.ed_kicad}</button>
     </div>
-    <aside className="left">{coding ? <CodePanel t={t} circuit={circuit} setCircuit={setCircuit} apply={commit} serial={on ? res?.serial : undefined} error={res?.e} selected={sel?.k === 'part' ? sel.id : undefined} /> : <><Palette t={t} add={add} /><CatalogPicker t={t} add={addCat} /></>}</aside>
+    <aside className="left">{coding ? <CodePanel t={t} circuit={circuit} setCircuit={setCircuit} apply={commit} serial={on ? res?.serial : undefined} error={res?.e} selected={sel?.k === 'part' ? sel.id : undefined} /> : <><Palette t={t} add={add} q={pq} setQ={setPq} /><CatalogPicker t={t} add={addCat} q={pq} setQ={setPq} /></>}</aside>
     <div className="work">
     <svg ref={svg} className="canvas" viewBox={zm.viewBox} onPointerMove={e => { move(e); if (!drag.current) zm.pan(e); }} onPointerUp={up} onPointerDown={e => { setSel(null); setPending(null); zm.start(e); }} onContextMenu={e => e.preventDefault()} role="img" aria-label={circuit.title}>
       <defs><pattern id="g" width={100} height={100} patternUnits="userSpaceOnUse"><circle cx={0} cy={0} r={5} fill="var(--line)" /></pattern></defs>
