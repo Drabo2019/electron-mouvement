@@ -26,7 +26,7 @@ const AOP_WORDS: Record<(typeof AOP_IDS)[number], string> = {
   'aop-int': 'aop opv opamp amplificateur operationnel ampli op integrateur integrator rampe ramp integrierer integrador',
   'aop-cmp': 'aop opv opamp amplificateur operationnel ampli op comparateur comparator schmitt seuil threshold komparator comparador',
 };
-const MISSION_AOP: Record<string, string> = { aopinv: AOP_WORDS['aop-inv'], aopcmp: AOP_WORDS['aop-cmp'] }; // les missions AOP se trouvent avec les mêmes mots que les montages
+const MISSION_AOP: Record<string, string> = { aopinv: AOP_WORDS['aop-inv'], aopcmp: AOP_WORDS['aop-cmp'], mosfet: 'mosfet fet transistor canal n n-channel irlz44n grille gate drain source interrupteur switch schalter interruptor swichi' }; // les missions AOP se trouvent avec les mêmes mots que les montages
 export function searchActions(q: string, lang: Lang, limit = 9): ActionHit[] {
   if (!q.trim()) return [];
   const ex: (SearchItem & { k: ActionHit['kind'] })[] = EXAMPLES.map(([id, t, d]) => ({ id, t: t || RELAY_NAME[lang] || 'Relais', c: 'example', n: [], d, a: [t || 'Relais'], k: 'example' }));

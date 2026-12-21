@@ -88,6 +88,9 @@ const resBetween = (c: Circuit, ohms: number, a: [Part[], string[]], b: [Part[],
 // tension de sortie (broche 3) du premier amplificateur opérationnel
 const vout = (c: Circuit): number => { const u = of(c, 'ic_opamp')[0]; try { return u ? simulate(c).pinV[`${u.id}.3`] ?? NaN : NaN; } catch { return NaN; } };
 
+// broche (par son nom : G, D, S) du MOSFET à canal N ajouté depuis le catalogue ; ses broches sont numérotées dans l'ordre de ses noms
+const mos = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'nmos'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+
 // ---------- Missions de programmation : on fait tourner le programme et on regarde ce qu'il fait. ----------
 // Images toutes les 50 ms ; null si le programme ne se compile pas ou s'arrête sur une erreur.
 function observe(c: Circuit, ms: number, pressed = false): McuFrame[] | null {
@@ -298,6 +301,18 @@ export const MISSIONS: Mission[] = [
       { text: 'La LED doit être allumée avec le curseur à 30 % et éteinte à 70 %.', help: 'Touchez le potentiomètre pour régler sa position. Le seuil est la référence de 6 V : à 30 % le curseur est à 8,4 V, à 70 % il est à 3,6 V.', done: switches },
     ],
     quiz: { q: 'Le curseur est à 4 V alors que la référence est à 6 V. La sortie de l\'AOP est…', options: ['basse : la LED reste éteinte', 'haute : la LED s\'allume', 'à 4 V'], answer: 0, why: 'Sans contre-réaction, la sortie sature : l\'entrée + (4 V) est sous l\'entrée − (6 V), donc elle va en bas de sa plage. Elle ne prend jamais de valeur intermédiaire.' },
+  },
+  {
+    id: 'mosfet', title: TITLES.mosfet, goal: 'Commandez la LED avec un MOSFET : c\'est la tension sur la grille, et non un courant, qui ouvre le passage.', view: 'schematic',
+    start: from('Mission : le MOSFET', 'La LED est allumée en permanence. Un MOSFET à canal N (par exemple l\'IRLZ44N du catalogue) va la commander.'),
+    steps: [
+      { text: 'Ajoutez un MOSFET à canal N depuis le catalogue (cherchez « IRLZ44N »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont G (grille), D (drain) et S (source).', done: c => mos(c, 'G')[0].length > 0 },
+      { text: 'Supprimez le fil entre la cathode (K) de la LED et la masse, puis reliez K au drain (D) et la source (S) à la masse.', help: 'Touchez le fil puis « Supprimer ».', done: c => linked(c, pin(c, 'led', 'K'), mos(c, 'D')) && linked(c, mos(c, 'S'), gnd(c)) && !linked(c, pin(c, 'led', 'K'), gnd(c)) },
+      { text: 'Ajoutez un bouton poussoir.', done: has('button') },
+      { text: 'Reliez pile + → bouton → grille (G).', help: 'La LED doit être éteinte au repos et allumée bouton enfoncé. Pas de résistance de protection nécessaire ici : la grille ne consomme aucun courant.', done: c => linked(c, mos(c, 'G'), pin(c, 'button', '1', '2')) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+      { text: 'Ajoutez une résistance de 100 kΩ entre la grille et la masse.', help: 'Sans elle, la grille reste « en l\'air » bouton relâché : elle capte les parasites et peut garder sa charge, donc la LED peut s\'allumer toute seule.', done: c => resBetween(c, 1e5, mos(c, 'G'), gnd(c)) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Bouton enfoncé depuis longtemps, le courant qui entre par la grille est…', options: ['pratiquement nul', 'le même que celui de la LED', 'plus grand que celui de la LED'], answer: 0, why: 'La grille est isolée du canal : elle ne prend du courant que le temps de se charger, comme un condensateur. Ensuite seule sa tension compte, et elle doit dépasser le seuil (environ 1,5 V pour un MOSFET « logic level »).' },
   },
 ];
 

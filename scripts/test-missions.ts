@@ -96,6 +96,19 @@ o = connect(o, 'P1.2', 'U1.1'); step(cmp, o, 2);
 o = connect(o, 'U1.3', 'R1.1'); step(cmp, o, 4);
 step(cmp, { ...o, parts: o.parts.map(p => p.label === 'V3' ? { ...p, props: { ...p.props, voltage: '10V' } } : p) }, 3); // seuil à 10 V : à 30 % (8,4 V) la LED reste éteinte
 
+// 14. MOSFET : pièce du catalogue, LED pilotée par la grille, résistance de rappel
+import { readFileSync } from 'node:fs';
+import { makePart, type CatPart } from '../src/core/catalog';
+const mosCat = (JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts as CatPart[]).find(p => p.id === 'IRLZ44N')!;
+const mosM = get('mosfet'); let mo = mosM.start(); step(mosM, mo, 0);
+mo = makePart(mo, mosCat, [600, 400]); step(mosM, mo, 1); const ql = mo.parts.find(p => p.props.sym === 'nmos')!.label; // broches : 1 = G, 2 = D, 3 = S
+mo = unwire(mo, 'LED1', 'GND1'); // supprime LED.K → masse (le fil de la pile reste)
+mo = connect(connect(mo, 'LED1.K', ql + '.2'), ql + '.3', 'GND1.G'); step(mosM, mo, 2);
+mo = addPart(mo, 'button', 'SW1'); step(mosM, mo, 3);
+mo = connect(connect(mo, 'VCC1.+', 'SW1.1'), 'SW1.2', ql + '.1'); step(mosM, mo, 4);
+mo = connect(connect(addPart(mo, 'resistor', 'R9', { resistance: '100k' }), 'R9.1', ql + '.1'), 'R9.2', 'GND1.G'); step(mosM, mo, 5);
+assert.ok(ledMa(mo, true) > 3 && ledMa(mo, false) < 0.1, 'LED commandée par la grille');
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');
