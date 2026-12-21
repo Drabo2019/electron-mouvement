@@ -1,8 +1,9 @@
 // Missions guidées : un montage à réaliser pas à pas. Chaque étape se vérifie sur le circuit lui-même
 // (réseaux, simulation, plaque, carte), quelle que soit la façon dont l'apprenant s'y est pris. Textes en français.
 import { compare, onBreadboard } from './breadboard';
-import type { Circuit, Part, View } from './circuit';
+import type { Circuit, Part, View, Wire } from './circuit';
 import { LIB, parseValue, pinPos } from './library';
+import { sampleOpamp } from './sampleOpamp';
 import { session, type McuFrame } from './mcu';
 import { drc, hasFoot, ratsnest, schNet } from './pcb';
 import { sample } from './sample';
@@ -66,6 +67,26 @@ function build(title: string, notes: string, list: [string, string, string, numb
 const plus = (c: Circuit): [Part[], string[]] => [of(c, 'battery'), ['+']];
 const gnd = (c: Circuit): [Part[], string[]] => [of(c, 'ground'), ['G']];
 const pin = (c: Circuit, type: string, ...pins: string[]): [Part[], string[]] => [of(c, type), pins];
+const lab = (c: Circuit, label: string, ...pins: string[]): [Part[], string[]] => [c.parts.filter(p => p.label === label), pins];
+
+// ---------- Missions AOP : montages de sampleOpamp.ts dont on retire une partie du câblage. ----------
+// Retire des pièces (et leurs fils) puis des fils précis « pièce.broche » ; remplace titre et notes.
+function strip(c: Circuit, title: string, notes: string, gone: string[], cut: [string, string][]): Circuit {
+  const id = (l: string) => c.parts.find(p => p.label === l)!.id;
+  const out = new Set(gone.map(id));
+  const end = (s: string) => { const [l, pn] = s.split('.'); return { part: id(l), pin: pn }; };
+  const same = (a: { part: number; pin: string } | undefined, b: { part: number; pin: string }) => a?.part === b.part && a.pin === b.pin;
+  const cutW = (w: Wire) => cut.some(([x, y]) => { const [a, b] = [end(x), end(y)]; return (same(w.from, a) && same(w.to, b)) || (same(w.from, b) && same(w.to, a)); });
+  return { ...c, title, notes, parts: c.parts.filter(p => !out.has(p.id)), wires: c.wires.filter(w => !(w.from && out.has(w.from.part)) && !(w.to && out.has(w.to.part)) && !cutW(w)) };
+}
+const ohm = (p: Part) => parseValue(p.props[LIB[p.type].prop]);
+const added = (c: Circuit, ohms: number) => of(c, 'resistor').filter(p => p.label !== 'RL' && near(ohm(p), ohms)); // résistances ajoutées (la charge RL du montage de départ ne compte pas)
+const near = (v: number, x: number) => Math.abs(v - x) <= x * 0.05;
+// vrai si une résistance de cette valeur est branchée entre les deux groupes de broches
+const resBetween = (c: Circuit, ohms: number, a: [Part[], string[]], b: [Part[], string[]]) =>
+  added(c, ohms).some(p => (linked(c, [[p], ['1']], a) && linked(c, [[p], ['2']], b)) || (linked(c, [[p], ['2']], a) && linked(c, [[p], ['1']], b)));
+// tension de sortie (broche 3) du premier amplificateur opérationnel
+const vout = (c: Circuit): number => { const u = of(c, 'ic_opamp')[0]; try { return u ? simulate(c).pinV[`${u.id}.3`] ?? NaN : NaN; } catch { return NaN; } };
 
 // ---------- Missions de programmation : on fait tourner le programme et on regarde ce qu'il fait. ----------
 // Images toutes les 50 ms ; null si le programme ne se compile pas ou s'arrête sur une erreur.
@@ -103,6 +124,8 @@ const follows = once(c => {
   const [a, b, d] = [0, 50, 100].map(pos => { const f = observe(turned(c, pos), 300); return f ? f[f.length - 1].servos[id] : NaN; });
   return Math.abs(d - a) >= 90 && b > Math.min(a, d) + 10 && b < Math.max(a, d) - 10;
 });
+// comparateur AOP : la LED s'allume avec le curseur du potentiomètre à 30 % et s'éteint à 70 %
+const switches = once(c => { const [a, b] = [30, 70].map(pos => ledMa(turned(c, pos), false)); return lit(a) && b < 0.1; });
 const coded = (c: Circuit, code: string): Circuit => ({ ...c, parts: c.parts.map(p => p.type === 'uno' ? { ...p, props: { ...p.props, code } } : p) });
 const skeleton = (hint: string, top = '') => `${top}// ${hint}
 
@@ -252,6 +275,29 @@ export const MISSIONS: Mission[] = [
       { text: 'Programmez : l\'angle suit le potentiomètre.', help: 'Dans setup() : bras.attach(6); Dans loop() : bras.write(map(analogRead(A0), 0, 1023, 0, 180)); delay(20);', done: follows },
     ],
     quiz: { q: 'Un gros servomoteur doit être alimenté…', options: ['par une alimentation à part, masses reliées', 'par une broche de sortie de la carte', 'sans masse commune'], answer: 0, why: 'La carte ne peut pas fournir son courant. La masse commune donne au signal sa référence.' },
+  },
+  {
+    id: 'aopinv', title: TITLES.aopinv, goal: 'Réglez le gain d\'un amplificateur opérationnel avec deux résistances, et obtenez −4,7 V en sortie.', view: 'schematic',
+    start: () => strip(sampleOpamp('aop-inv'), 'Mission : l\'AOP inverseur', 'Alimentation ±12 V (deux piles) et source de 1 V déjà en place. Il manque les deux résistances qui fixent le gain, et la masse de l\'entrée +.', ['R1', 'R2', 'GND4'], []),
+    steps: [
+      { text: 'Ajoutez une résistance de 10 kΩ (valeur : 10k). Ce sera R1.', help: 'Le tiroir « ＋ pièces » contient les résistances ; touchez-la ensuite pour régler sa valeur.', done: c => added(c, 1e4).length > 0 },
+      { text: 'Placez-la entre le + de la source V3 (1 V) et l\'entrée − de l\'AOP (broche 2).', help: wire, done: c => resBetween(c, 1e4, lab(c, 'V3', '+'), pin(c, 'ic_opamp', '2')) },
+      { text: 'Ajoutez une résistance de 47 kΩ entre la sortie (broche 3) et l\'entrée − (broche 2) : c\'est la contre-réaction.', help: 'Elle ramène une partie de la sortie sur l\'entrée −. Sans elle, le gain serait énorme et la sortie saturerait.', done: c => resBetween(c, 47e3, pin(c, 'ic_opamp', '3'), pin(c, 'ic_opamp', '2')) },
+      { text: 'Reliez l\'entrée + (broche 1) à la masse.', help: wire, done: c => linked(c, pin(c, 'ic_opamp', '1'), gnd(c)) },
+      { text: 'Lancez la simulation : la sortie (broche 3) doit valoir environ −4,7 V.', help: 'Gain = −R2 / R1 = −47 k / 10 k. Lisez la tension affichée à la broche 3 de l\'AOP.', done: c => Math.abs(vout(c) + 4.7) < 0.3 },
+    ],
+    quiz: { q: 'Vous remplacez R2 par 94 kΩ (R1 reste à 10 kΩ). La sortie vaut environ…', options: ['−9,4 V', '−2,35 V', '−4,7 V'], answer: 0, why: 'Gain = −R2 / R1 = −94 k / 10 k = −9,4 V, tant que la sortie reste sous la limite de saturation (environ −10,5 V ici).' },
+  },
+  {
+    id: 'aopcmp', title: TITLES.aopcmp, goal: 'Utilisez un amplificateur opérationnel sans contre-réaction pour allumer une LED au-dessus d\'un seuil de 6 V.', view: 'schematic',
+    start: () => strip(sampleOpamp('aop-cmp'), 'Mission : l\'AOP comparateur', 'Alimentation 12 V, potentiomètre, référence de 6 V, résistance et LED sont posés. Il faut câbler les deux entrées et la sortie.', [], [['P1.2', 'U1.1'], ['V3.+', 'U1.2'], ['U1.3', 'R1.1']]),
+    steps: [
+      { text: 'Reliez le + de la référence de 6 V (V3) à l\'entrée − de l\'AOP (broche 2).', help: wire, done: c => linked(c, lab(c, 'V3', '+'), pin(c, 'ic_opamp', '2')) },
+      { text: 'Reliez le curseur du potentiomètre (broche 2 de P1) à l\'entrée + de l\'AOP (broche 1).', help: wire, done: c => linked(c, lab(c, 'P1', '2'), pin(c, 'ic_opamp', '1')) },
+      { text: 'Reliez la sortie de l\'AOP (broche 3) à la résistance R1, devant la LED.', help: wire, done: c => linked(c, pin(c, 'ic_opamp', '3'), lab(c, 'R1', '1', '2')) },
+      { text: 'La LED doit être allumée avec le curseur à 30 % et éteinte à 70 %.', help: 'Touchez le potentiomètre pour régler sa position. Le seuil est la référence de 6 V : à 30 % le curseur est à 8,4 V, à 70 % il est à 3,6 V.', done: switches },
+    ],
+    quiz: { q: 'Le curseur est à 4 V alors que la référence est à 6 V. La sortie de l\'AOP est…', options: ['basse : la LED reste éteinte', 'haute : la LED s\'allume', 'à 4 V'], answer: 0, why: 'Sans contre-réaction, la sortie sature : l\'entrée + (4 V) est sous l\'entrée − (6 V), donc elle va en bas de sa plage. Elle ne prend jamais de valeur intermédiaire.' },
   },
 ];
 

@@ -4,6 +4,7 @@ import { autoPlace as bbPlace, autoWire } from '../src/core/breadboard';
 import { addPart, connect, type Circuit } from '../src/core/circuit';
 import { MISSIONS, ledMa, progress } from '../src/core/missions';
 import { autoPlace, autoRoute, boardOf, fitBoard } from '../src/core/pcb';
+import { simulate } from '../src/sim';
 
 const get = (id: string) => MISSIONS.find(m => m.id === id)!;
 for (const m of MISSIONS) {
@@ -74,6 +75,26 @@ const cap = (value: string) => connect(connect(addPart(u, 'capacitor', 'C2', { c
 step(t, cap('1000u'), 4); // trop lent : pas de clignotement visible
 step(t, cap('100n'), 4); // trop rapide pour l'œil
 step(t, cap('10u'), 5);
+
+// 12. AOP inverseur : deux résistances aux bonnes valeurs, l'entrée + à la masse, puis la sortie à −4,7 V
+const inv = get('aopinv'); let v = inv.start();
+v = addPart(v, 'resistor', 'R1', { resistance: '10k' }); step(inv, v, 1);
+step(inv, connect(connect(v, 'V3.+', 'R1.1'), 'R1.2', 'U1.2'), 2);
+step(inv, connect(connect(addPart(v, 'resistor', 'R9', { resistance: '22k' }), 'V3.+', 'R9.1'), 'R9.2', 'U1.2'), 1); // mauvaise valeur : refusée
+v = connect(connect(v, 'V3.+', 'R1.1'), 'R1.2', 'U1.2'); step(inv, v, 2);
+v = connect(connect(addPart(v, 'resistor', 'R2', { resistance: '47k' }), 'U1.3', 'R2.1'), 'R2.2', 'U1.2'); step(inv, v, 3);
+v = connect(v, 'U1.1', 'GND1.G'); step(inv, v, 5);
+const vo = (x: Circuit) => simulate(x).pinV[`${x.parts.find(p => p.label === 'U1')!.id}.3`];
+assert.ok(Math.abs(vo(v) + 4.7) < 0.3, `sortie ${vo(v)}`);
+assert.equal(progress(inv, v), 5); // gain 4,7 obtenu : toutes les étapes sont faites, la dernière aussi
+step(inv, { ...v, parts: v.parts.map(p => p.label === 'R2' ? { ...p, props: { ...p.props, resistance: '100k' } } : p) }, 2); // R2 changée : plus la bonne valeur
+
+// 13. AOP comparateur : câbler le seuil, la LED bascule avec le potentiomètre
+const cmp = get('aopcmp'); let o = cmp.start();
+o = connect(o, 'V3.+', 'U1.2'); step(cmp, o, 1);
+o = connect(o, 'P1.2', 'U1.1'); step(cmp, o, 2);
+o = connect(o, 'U1.3', 'R1.1'); step(cmp, o, 4);
+step(cmp, { ...o, parts: o.parts.map(p => p.label === 'V3' ? { ...p, props: { ...p.props, voltage: '10V' } } : p) }, 3); // seuil à 10 V : à 30 % (8,4 V) la LED reste éteinte
 
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';

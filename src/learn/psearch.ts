@@ -26,11 +26,12 @@ const AOP_WORDS: Record<(typeof AOP_IDS)[number], string> = {
   'aop-int': 'aop opv opamp amplificateur operationnel ampli op integrateur integrator rampe ramp integrierer integrador',
   'aop-cmp': 'aop opv opamp amplificateur operationnel ampli op comparateur comparator schmitt seuil threshold komparator comparador',
 };
-export function searchActions(q: string, lang: Lang, limit = 6): ActionHit[] {
+const MISSION_AOP: Record<string, string> = { aopinv: AOP_WORDS['aop-inv'], aopcmp: AOP_WORDS['aop-cmp'] }; // les missions AOP se trouvent avec les mêmes mots que les montages
+export function searchActions(q: string, lang: Lang, limit = 9): ActionHit[] {
   if (!q.trim()) return [];
   const ex: (SearchItem & { k: ActionHit['kind'] })[] = EXAMPLES.map(([id, t, d]) => ({ id, t: t || RELAY_NAME[lang] || 'Relais', c: 'example', n: [], d, a: [t || 'Relais'], k: 'example' }));
   const aop: (SearchItem & { k: ActionHit['kind'] })[] = AOP_IDS.map(id => ({ id, t: aopName(id, lang), c: 'example', n: [], d: AOP_WORDS[id], a: [aopName(id, 'fr'), aopName(id, 'en')], k: 'example' }));
-  const ms: (SearchItem & { k: ActionHit['kind'] })[] = (Object.keys(TITLES) as (keyof typeof TITLES)[]).map(id => ({ id, t: missionTitle(id, lang), c: 'mission', n: [], d: id, a: [TITLES[id], missionTitle(id, 'en')], k: 'mission' }));
+  const ms: (SearchItem & { k: ActionHit['kind'] })[] = (Object.keys(TITLES) as (keyof typeof TITLES)[]).map(id => ({ id, t: missionTitle(id, lang), c: 'mission', n: [], d: MISSION_AOP[id] ?? id, a: [TITLES[id], missionTitle(id, 'en')], k: 'mission' }));
   return query([...ex, ...aop, ...ms], q, {}, limit).map(i => ({ kind: i.k, id: i.id, title: i.t }));
 }
 
