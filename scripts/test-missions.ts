@@ -169,6 +169,12 @@ pm = connect(connect(pm, qp + '.1', 'SW1.1'), 'SW1.2', 'GND1.G'); step(pmM, pm, 
 pm = connect(connect(addPart(pm, 'resistor', 'R9', { resistance: '100k' }), 'R9.1', qp + '.1'), 'R9.2', 'VCC1.+'); step(pmM, pm, 5);
 assert.ok(ledMa(pm, true) > 3 && ledMa(pm, false) < 0.1, 'LED commandée par le MOSFET canal P');
 
+// AO3401 (version CMS) : mêmes broches G, D, S, la mission l'accepte aussi
+const aoCat = (JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts as CatPart[]).find(p => p.id === 'AO3401')!;
+let ao = makePart(pmM.start(), aoCat, [600, 400]); step(pmM, ao, 1); const qa = ao.parts.find(p => p.props.sym === 'pmos')!.label;
+ao = unwire(ao, 'VCC1', 'R1'); ao = connect(connect(ao, 'VCC1.+', qa + '.3'), qa + '.2', 'R1.1'); step(pmM, ao, 2);
+ao = addPart(ao, 'button', 'SW1'); ao = connect(connect(ao, qa + '.1', 'SW1.1'), 'SW1.2', 'GND1.G'); ao = connect(connect(addPart(ao, 'resistor', 'R9', { resistance: '100k' }), 'R9.1', qa + '.1'), 'R9.2', 'VCC1.+'); step(pmM, ao, 5);
+
 // 21. Transistor PNP : côté positif, base tirée à la masse par bouton + résistance, rappel vers le +
 const pnM = get('pnp'); let pn = pnM.start(); step(pnM, pn, 0);
 const pnCat = (JSON.parse(readFileSync('public/catalog/parts.json', 'utf8')).parts as CatPart[]).find(p => p.id === '2N3906') ?? (JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts as CatPart[]).find(p => p.id === '2N3906')!;
