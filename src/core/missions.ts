@@ -91,6 +91,30 @@ const vout = (c: Circuit): number => { const u = of(c, 'ic_opamp')[0]; try { ret
 // broche (par son nom : G, D, S) du MOSFET à canal N ajouté depuis le catalogue ; ses broches sont numérotées dans l'ordre de ses noms
 const mos = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'nmos'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
 
+// broche (par son nom : A, K, G) du thyristor ajouté depuis le catalogue
+const scr = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'scr'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+// broche (par son nom : MT1, MT2, G) du triac ajouté depuis le catalogue
+const tri = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'triac'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+// broche (MT1, MT2) du diac ajouté depuis le catalogue
+const dia = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'diac'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+// broche (G, C, E) de l'IGBT ajouté depuis le catalogue
+const igbt = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'igbt'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+// broche (D, S, G) du JFET à canal N ajouté depuis le catalogue
+const jfet = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'njf'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+// broche (G, D, S) du MOSFET à canal P ajouté depuis le catalogue
+const pmos = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'pmos'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+// broche (B, C, E) du transistor PNP ajouté depuis le catalogue
+const pnp = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'pnp'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+// vrai si une inductance du catalogue a une broche sur chacun des deux groupes de broches
+const coil = (c: Circuit, a: [Part[], string[]], b: [Part[], string[]]) => c.parts.some(p => p.props.sym === 'ind' && ((linked(c, [[p], ['1']], a) && linked(c, [[p], ['2']], b)) || (linked(c, [[p], ['2']], a) && linked(c, [[p], ['1']], b))));
+// broche (A, K) de la diode Zener ajoutée depuis le catalogue
+const zener = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'zen'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+// broche (A, K) de la diode Schottky ajoutée depuis le catalogue
+const schottky = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'sch'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+// broche (A, K) de la diode TVS unidirectionnelle ajoutée depuis le catalogue
+const tvs = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'tvs'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+const volts = (c: Circuit) => parseValue(of(c, 'battery')[0]?.props.voltage);
+
 // ---------- Missions de programmation : on fait tourner le programme et on regarde ce qu'il fait. ----------
 // Images toutes les 50 ms ; null si le programme ne se compile pas ou s'arrête sur une erreur.
 function observe(c: Circuit, ms: number, pressed = false): McuFrame[] | null {
@@ -313,6 +337,126 @@ export const MISSIONS: Mission[] = [
       { text: 'Ajoutez une résistance de 100 kΩ entre la grille et la masse.', help: 'Sans elle, la grille reste « en l\'air » bouton relâché : elle capte les parasites et peut garder sa charge, donc la LED peut s\'allumer toute seule.', done: c => resBetween(c, 1e5, mos(c, 'G'), gnd(c)) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
     ],
     quiz: { q: 'Bouton enfoncé depuis longtemps, le courant qui entre par la grille est…', options: ['pratiquement nul', 'le même que celui de la LED', 'plus grand que celui de la LED'], answer: 0, why: 'La grille est isolée du canal : elle ne prend du courant que le temps de se charger, comme un condensateur. Ensuite seule sa tension compte, et elle doit dépasser le seuil (environ 1,5 V pour un MOSFET « logic level »).' },
+  },
+  {
+    id: 'thyristor', title: TITLES.thyristor, goal: 'Commandez la LED avec un thyristor : une brève impulsion sur la gâchette l\'amorce, puis il reste passant tout seul.', view: 'schematic',
+    start: from('Mission : le thyristor', 'La LED est allumée en permanence. Un thyristor (par exemple le BT169 du catalogue) va la commander.'),
+    steps: [
+      { text: 'Ajoutez un thyristor depuis le catalogue (cherchez « BT169 »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont A (anode), K (cathode) et G (gâchette).', done: c => scr(c, 'G')[0].length > 0 },
+      { text: 'Supprimez le fil entre la cathode (K) de la LED et la masse, puis reliez K de la LED à l\'anode (A) du thyristor et sa cathode (K) à la masse.', help: 'Touchez le fil puis « Supprimer ». Le thyristor se place en série avec la LED, comme un interrupteur.', done: c => linked(c, pin(c, 'led', 'K'), scr(c, 'A')) && linked(c, scr(c, 'K'), gnd(c)) && !linked(c, pin(c, 'led', 'K'), gnd(c)) },
+      { text: 'Ajoutez un bouton poussoir et une résistance de 1 kΩ.', done: c => has('button')(c) && of(c, 'resistor').some(p => p.label !== 'R1') },
+      { text: 'Reliez pile + → bouton → résistance → gâchette (G).', help: 'La LED doit être éteinte au repos et allumée bouton enfoncé. Contrairement au MOSFET, la gâchette d\'un thyristor consomme un courant : la résistance le limite.', done: c => linked(c, scr(c, 'G'), [of(c, 'resistor').filter(p => p.label !== 'R1'), ['1', '2']]) && linked(c, pin(c, 'button', '1', '2'), plus(c)) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Une fois le thyristor amorcé, vous relâchez le bouton. La LED…', options: ['reste allumée', 's\'éteint aussitôt', 'clignote'], answer: 0, why: 'Le thyristor se verrouille : tant que le courant anode-cathode reste au-dessus du courant de maintien, il conduit sans plus avoir besoin de la gâchette. Pour l\'éteindre, il faut couper l\'alimentation (ou faire tomber le courant sous ce seuil).' },
+  },
+  {
+    id: 'triac', title: TITLES.triac, goal: 'Commandez la LED avec un triac : une impulsion sur la gâchette l\'amorce, et il laisse passer le courant dans les deux sens.', view: 'schematic',
+    start: from('Mission : le triac', 'La LED est allumée en permanence. Un triac (par exemple le BT136 du catalogue) va la commander.'),
+    steps: [
+      { text: 'Ajoutez un triac depuis le catalogue (cherchez « BT136 »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont MT1, MT2 (les deux bornes de puissance) et G (gâchette).', done: c => tri(c, 'G')[0].length > 0 },
+      { text: 'Supprimez le fil entre la cathode (K) de la LED et la masse, puis reliez K de la LED à MT2 et MT1 à la masse.', help: 'Touchez le fil puis « Supprimer ». Le triac se place en série avec la LED, comme un interrupteur.', done: c => linked(c, pin(c, 'led', 'K'), tri(c, 'MT2')) && linked(c, tri(c, 'MT1'), gnd(c)) && !linked(c, pin(c, 'led', 'K'), gnd(c)) },
+      { text: 'Ajoutez un bouton poussoir et une résistance de 1 kΩ.', done: c => has('button')(c) && of(c, 'resistor').some(p => p.label !== 'R1') },
+      { text: 'Reliez pile + → bouton → résistance → gâchette (G).', help: 'La LED doit être éteinte au repos et allumée bouton enfoncé. Comme le thyristor, la gâchette consomme un courant : la résistance le limite.', done: c => linked(c, tri(c, 'G'), [of(c, 'resistor').filter(p => p.label !== 'R1'), ['1', '2']]) && linked(c, pin(c, 'button', '1', '2'), plus(c)) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Pourquoi un triac convient-il mieux qu\'un thyristor pour commander une lampe sur le secteur ?', options: ['il conduit dans les deux sens, donc pendant les deux alternances', 'il consomme moins de courant de gâchette', 'il reste passant sans courant'], answer: 0, why: 'Un thyristor ne laisse passer le courant que de l\'anode vers la cathode : une seule alternance du courant alternatif. Le triac équivaut à deux thyristors montés en sens inverse, avec une seule gâchette.' },
+  },
+  {
+    id: 'diac', title: TITLES.diac, goal: 'Placez un diac en série avec la LED : il bloque tant que la tension reste sous son seuil (environ 32 V), puis conduit d\'un coup.', view: 'schematic',
+    start: from('Mission : le diac', 'La LED est allumée en permanence sous 9 V. Un diac (par exemple celui du catalogue) va la bloquer tant que la tension est trop faible.'),
+    steps: [
+      { text: 'Ajoutez un diac depuis le catalogue (cherchez « DIAC »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses deux broches MT1 et MT2 sont interchangeables : il n\'a pas de gâchette.', done: c => dia(c, 'MT1')[0].length > 0 },
+      { text: 'Supprimez le fil entre la cathode (K) de la LED et la masse, puis reliez K de la LED à MT1 et MT2 à la masse.', help: 'Touchez le fil puis « Supprimer ». Sous 9 V, la LED doit s\'éteindre : le diac ne conduit pas.', done: c => linked(c, pin(c, 'led', 'K'), dia(c, 'MT1')) && linked(c, dia(c, 'MT2'), gnd(c)) && !linked(c, pin(c, 'led', 'K'), gnd(c)) && (ledMa(c, false) < 0.1 || of(c, 'battery').some(p => parseValue(p.props.voltage) >= 40)) },
+      { text: 'Réglez la pile à 48 V et la résistance à 2,2 kΩ.', help: 'Au-delà de 32 V environ, le diac « claque » et conduit. La résistance limite alors le courant de la LED (entre 3 et 25 mA).', done: c => of(c, 'battery').some(p => parseValue(p.props.voltage) >= 40) && lit(ledMa(c, false)) },
+    ],
+    quiz: { q: 'Avec la pile à 20 V, que fait le diac ?', options: ['il bloque : aucun courant ne passe', 'il conduit comme une diode', 'il conduit comme un fil'], answer: 0, why: 'Un diac ne conduit qu\'au-delà de sa tension de claquage (environ 32 V), dans un sens comme dans l\'autre. En dessous, c\'est un interrupteur ouvert. Dans un gradateur, il sert à n\'envoyer l\'impulsion sur la gâchette du triac qu\'à partir d\'un certain niveau de tension.' },
+  },
+  {
+    id: 'igbt', title: TITLES.igbt, goal: 'Commandez la LED avec un IGBT : comme un MOSFET, c\'est la tension sur la grille qui ouvre le passage, mais il tient de bien plus fortes puissances.', view: 'schematic',
+    start: from('Mission : l\'IGBT', 'La LED est allumée en permanence. Un IGBT (cherchez « IGBT » dans le catalogue) va la commander.'),
+    steps: [
+      { text: 'Ajoutez un IGBT depuis le catalogue (cherchez « IGBT »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont G (grille), C (collecteur) et E (émetteur).', done: c => igbt(c, 'G')[0].length > 0 },
+      { text: 'Supprimez le fil entre la cathode (K) de la LED et la masse, puis reliez K au collecteur (C) et l\'émetteur (E) à la masse.', help: 'Touchez le fil puis « Supprimer ».', done: c => linked(c, pin(c, 'led', 'K'), igbt(c, 'C')) && linked(c, igbt(c, 'E'), gnd(c)) && !linked(c, pin(c, 'led', 'K'), gnd(c)) },
+      { text: 'Ajoutez un bouton poussoir.', done: has('button') },
+      { text: 'Reliez pile + → bouton → grille (G).', help: 'La LED doit être éteinte au repos et allumée bouton enfoncé. Comme pour le MOSFET, la grille ne consomme aucun courant, donc pas de résistance de protection. Son seuil est plus haut (environ 5 V) : la pile de 9 V suffit.', done: c => linked(c, igbt(c, 'G'), pin(c, 'button', '1', '2')) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+      { text: 'Ajoutez une résistance de 100 kΩ entre la grille et la masse.', help: 'Sans elle, la grille reste « en l\'air » bouton relâché : elle capte les parasites et peut garder sa charge.', done: c => resBetween(c, 1e5, igbt(c, 'G'), gnd(c)) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Comment un IGBT est-il commandé ?', options: ['par la tension sur sa grille, comme un MOSFET', 'par un courant de base, comme un transistor bipolaire', 'par une impulsion qui le verrouille, comme un thyristor'], answer: 0, why: 'L\'IGBT associe une entrée de MOSFET (grille isolée, pas de courant en régime établi) à une sortie de transistor bipolaire, qui supporte de fortes tensions et de forts courants : variateurs de moteurs, chauffage par induction. Son seuil de grille est plus haut qu\'un MOSFET « logic level » : on le pilote en général sous 10 à 15 V.' },
+  },
+  {
+    id: 'jfet', title: TITLES.jfet, goal: 'Découvrez le JFET : contrairement au MOSFET, il conduit quand sa grille est à 0 V, et c\'est une tension négative entre grille et source qui le bloque.', view: 'schematic',
+    start: from('Mission : le JFET', 'La LED est allumée en permanence. Un JFET à canal N (par exemple le J201 du catalogue) va la commander.'),
+    steps: [
+      { text: 'Ajoutez un JFET à canal N depuis le catalogue (cherchez « J201 »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont D (drain), S (source) et G (grille).', done: c => jfet(c, 'G')[0].length > 0 },
+      { text: 'Supprimez le fil entre la cathode (K) de la LED et la masse, puis reliez K au drain (D) et la grille (G) à la masse.', help: 'Touchez le fil puis « Supprimer ».', done: c => linked(c, pin(c, 'led', 'K'), jfet(c, 'D')) && linked(c, jfet(c, 'G'), gnd(c)) && !linked(c, pin(c, 'led', 'K'), gnd(c)) },
+      { text: 'Reliez la source (S) à la masse : la LED s\'allume, bien que la grille soit à 0 V.', help: 'Un JFET est « normalement passant » : à tension grille-source nulle, le courant circule.', done: c => (linked(c, jfet(c, 'S'), gnd(c)) && lit(ledMa(c, false))) || resBetween(c, 22e3, jfet(c, 'S'), gnd(c)) },
+      { text: 'Remplacez ce fil par une résistance de 22 kΩ entre la source et la masse : la LED s\'éteint.', help: 'Touchez le fil puis « Supprimer ». Le courant du JFET traverse la résistance et monte la source au-dessus de la grille : la tension grille-source devient négative et pince le canal.', done: c => resBetween(c, 22e3, jfet(c, 'S'), gnd(c)) && linked(c, jfet(c, 'G'), gnd(c)) && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Grille et source reliées toutes deux à la masse, le JFET…', options: ['conduit', 'est bloqué', 'conduit seulement si la grille est positive'], answer: 0, why: 'Un JFET est normalement passant : à tension grille-source nulle, il laisse passer son courant maximal. Il se bloque quand cette tension devient négative (environ −2 V ici, la « tension de pincement »). La résistance de source en fabrique une toute seule : c\'est l\'autopolarisation.' },
+  },
+  {
+    id: 'pmos', title: TITLES.pmos, goal: 'Commandez la LED côté positif avec un MOSFET à canal P : il conduit quand sa grille est tirée vers la masse, sous la tension de sa source.', view: 'schematic',
+    start: from('Mission : le MOSFET canal P', 'La LED est allumée en permanence. Un MOSFET à canal P (par exemple l\'IRF9540N du catalogue) va couper son alimentation, côté positif de la pile.'),
+    steps: [
+      { text: 'Ajoutez un MOSFET à canal P depuis le catalogue (cherchez « IRF9540N »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont G (grille), D (drain) et S (source).', done: c => pmos(c, 'G')[0].length > 0 },
+      { text: 'Supprimez le fil entre la pile (+) et la résistance R1, puis reliez pile + à la source (S) et le drain (D) à R1.', help: 'Touchez le fil puis « Supprimer ». Un canal P se place du côté du positif : sa source va à l\'alimentation, contrairement au canal N dont la source va à la masse.', done: c => linked(c, plus(c), pmos(c, 'S')) && linked(c, pmos(c, 'D'), lab(c, 'R1', '1')) && !linked(c, plus(c), lab(c, 'R1', '1')) },
+      { text: 'Ajoutez un bouton poussoir.', done: has('button') },
+      { text: 'Reliez la grille (G) au bouton, et l\'autre côté du bouton à la masse.', help: 'Bouton enfoncé, la grille tombe à 0 V alors que la source est à 9 V : la tension grille-source vaut −9 V, le MOSFET conduit et la LED s\'allume.', done: c => linked(c, pmos(c, 'G'), pin(c, 'button', '1', '2')) && linked(c, pin(c, 'button', '1', '2'), gnd(c)) && lit(ledMa(c, true)) },
+      { text: 'Ajoutez une résistance de 100 kΩ entre la grille et la pile +.', help: 'Bouton relâché, elle tire la grille au niveau de la source : tension grille-source nulle, le MOSFET est bloqué et la LED éteinte. Sans elle, la grille reste « en l\'air ».', done: c => resBetween(c, 1e5, pmos(c, 'G'), plus(c)) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Pour bloquer un MOSFET à canal P, il faut que la tension de grille soit…', options: ['proche de celle de la source', 'à 0 V, la masse', 'plus basse que celle de la source'], answer: 0, why: 'Un canal P conduit quand sa grille est plus basse que sa source d\'au moins son seuil (tension grille-source négative). Pour le bloquer, on ramène la grille au niveau de la source, ici avec la résistance vers le +. C\'est l\'inverse du canal N, qui conduit quand la grille est plus haute que la source.' },
+  },
+  {
+    id: 'pnp', title: TITLES.pnp, goal: 'Commandez la LED côté positif avec un transistor PNP : il conduit quand sa base est tirée sous la tension de son émetteur, donc quand un courant en sort.', view: 'schematic',
+    start: from('Mission : le transistor PNP', 'La LED est allumée en permanence. Un transistor PNP (par exemple le 2N3906 du catalogue) va couper son alimentation, côté positif de la pile.'),
+    steps: [
+      { text: 'Ajoutez un transistor PNP depuis le catalogue (cherchez « 2N3906 »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont B (base), C (collecteur) et E (émetteur).', done: c => pnp(c, 'B')[0].length > 0 },
+      { text: 'Supprimez le fil entre la pile (+) et la résistance R1, puis reliez pile + à l\'émetteur (E) et le collecteur (C) à R1.', help: 'Touchez le fil puis « Supprimer ». Un PNP se place du côté du positif : son émetteur va à l\'alimentation, contrairement au NPN dont l\'émetteur va à la masse.', done: c => linked(c, plus(c), pnp(c, 'E')) && linked(c, pnp(c, 'C'), lab(c, 'R1', '1')) && !linked(c, plus(c), lab(c, 'R1', '1')) },
+      { text: 'Ajoutez un bouton poussoir et une résistance de 10 kΩ pour protéger la base.', done: c => has('button')(c) && of(c, 'resistor').some(p => p.label !== 'R1') },
+      { text: 'Reliez la base (B) à la résistance, la résistance au bouton, et le bouton à la masse.', help: 'Bouton enfoncé, un courant sort de la base vers la masse : le transistor conduit et la LED s\'allume. Jamais de bouton directement sur la base.', done: c => linked(c, pnp(c, 'B'), [of(c, 'resistor').filter(p => p.label !== 'R1'), ['1', '2']]) && linked(c, pin(c, 'button', '1', '2'), gnd(c)) && lit(ledMa(c, true)) },
+      { text: 'Ajoutez une résistance de 100 kΩ entre la base et la pile +.', help: 'Bouton relâché, elle ramène la base au niveau de l\'émetteur : plus de courant de base, le transistor est bloqué et la LED éteinte. Sans elle, la base reste « en l\'air ».', done: c => resBetween(c, 1e5, pnp(c, 'B'), plus(c)) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Pour qu\'un transistor PNP conduise, sa base doit être…', options: ['environ 0,7 V sous l\'émetteur, avec un courant qui sort de la base', 'environ 0,7 V au-dessus de l\'émetteur, avec un courant qui entre dans la base', 'laissée en l\'air'], answer: 0, why: 'Le PNP est le miroir du NPN : un NPN conduit quand un courant entre dans sa base, un PNP quand un courant en sort, la base étant environ 0,7 V sous l\'émetteur. Pour le bloquer, on ramène la base au niveau de l\'émetteur, ici avec la résistance vers le +.' },
+  },
+  {
+    id: 'inductor', title: TITLES.inductor, goal: 'Découvrez l\'inductance : en courant continu établi, ce n\'est qu\'un fil. En série avec la LED elle ne change rien, en parallèle elle la court-circuite.', view: 'schematic',
+    start: from('Mission : l\'inductance', 'La LED est allumée, alimentée par la pile à travers R1. Une inductance du catalogue va y être ajoutée.'),
+    steps: [
+      { text: 'Ajoutez une inductance depuis le catalogue (cherchez « INDUCTOR »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; elle a deux broches, sans polarité.', done: c => c.parts.some(p => p.props.sym === 'ind') },
+      { text: 'Placez-la en série entre R1 et la LED : supprimez le fil entre R1 et l\'anode (A) de la LED, puis passez par l\'inductance. La LED reste allumée.', help: 'Touchez le fil puis « Supprimer ». En courant continu, une fois le régime établi, l\'inductance laisse passer le courant comme un simple fil.', done: c => (coil(c, lab(c, 'R1', '2'), pin(c, 'led', 'A')) && !linked(c, lab(c, 'R1', '2'), pin(c, 'led', 'A')) && lit(ledMa(c, false))) || (coil(c, pin(c, 'led', 'A'), pin(c, 'led', 'K')) && ledMa(c, false) < 0.1) },
+      { text: 'Placez maintenant l\'inductance en parallèle de la LED, entre son anode (A) et sa cathode (K) : la LED s\'éteint.', help: 'Rétablissez le fil entre R1 et la LED, puis reliez l\'inductance aux deux broches de la LED. Le courant préfère le fil (l\'inductance) à la LED : elle est court-circuitée.', done: c => coil(c, pin(c, 'led', 'A'), pin(c, 'led', 'K')) && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Une fois le courant établi, une inductance en courant continu se comporte comme…', options: ['un fil (un court-circuit)', 'un interrupteur ouvert', 'une résistance'], answer: 0, why: 'Une inductance s\'oppose aux variations du courant, pas à sa valeur : une fois le courant stable, plus rien ne varie et elle se réduit à son fil. C\'est quand le courant change, à l\'ouverture d\'un bouton ou en courant alternatif, qu\'elle réagit, par exemple avec une surtension aux bornes d\'un relais qu\'on coupe.' },
+  },
+  {
+    id: 'zener', title: TITLES.zener, goal: 'Faites de la diode Zener un seuil : montée en inverse, elle ne laisse passer le courant qu\'au-delà de sa tension (5,1 V), et la LED ne s\'allume qu\'à ce prix.', view: 'schematic',
+    start: from('Mission : la Zener', 'La LED est allumée sous 9 V. Une diode Zener 5,1 V du catalogue va lui imposer un seuil.'),
+    steps: [
+      { text: 'Ajoutez une diode Zener depuis le catalogue (cherchez « ZENER »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont A (anode) et K (cathode), sa valeur est 5V1 : la tension où elle conduit en inverse.', done: c => zener(c, 'K')[0].length > 0 },
+      { text: 'Supprimez le fil entre la cathode (K) de la LED et la masse, puis reliez K de la LED à la cathode (K) de la Zener et l\'anode (A) de la Zener à la masse.', help: 'Touchez le fil puis « Supprimer ». La Zener est montée à l\'envers : sa cathode côté LED. Sous 9 V la LED reste allumée : il reste 9 − 5,1 V pour la LED et R1.', done: c => linked(c, pin(c, 'led', 'K'), zener(c, 'K')) && linked(c, zener(c, 'A'), gnd(c)) && !linked(c, pin(c, 'led', 'K'), gnd(c)) && (lit(ledMa(c, false)) || volts(c) < 8) },
+      { text: 'Réglez la pile à 6 V : la LED s\'éteint.', help: 'Il faut 5,1 V pour la Zener et environ 2 V pour la LED : à 6 V, la Zener ne conduit pas et le courant s\'arrête.', done: c => volts(c) <= 7 && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Avec cette Zener de 5,1 V montée en inverse en série avec la LED, la LED peut s\'allumer à partir de…', options: ['environ 7 V (5,1 V de la Zener + environ 2 V de la LED)', 'environ 2 V, comme sans la Zener', 'exactement 5,1 V'], answer: 0, why: 'En inverse, la Zener bloque jusqu\'à sa tension Zener (5,1 V), puis la tient à peu près constante : c\'est un seuil, et la base d\'une référence de tension. Elle s\'ajoute au seuil de la LED. Montée dans l\'autre sens, elle se comporterait comme une diode ordinaire (environ 0,7 V).' },
+  },
+  {
+    id: 'schottky', title: TITLES.schottky, goal: 'Découvrez la diode Schottky : elle ne « mange » que 0,2 à 0,4 V, contre 0,7 V pour une diode ordinaire, ce qui compte quand la pile est faible.', view: 'schematic',
+    start: from('Mission : la Schottky', 'La LED est allumée sous 9 V. Une diode Schottky du catalogue va être placée sur le fil positif, comme protection contre une inversion de la pile.'),
+    steps: [
+      { text: 'Ajoutez une diode Schottky depuis le catalogue (cherchez « 1N5819 »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont A (anode) et K (cathode).', done: c => schottky(c, 'K')[0].length > 0 },
+      { text: 'Supprimez le fil entre la pile (+) et R1, puis reliez pile + à l\'anode (A) de la Schottky et sa cathode (K) à R1. La LED reste allumée.', help: 'Touchez le fil puis « Supprimer ». La diode laisse passer le courant dans le sens pile → LED et le bloquerait si la pile était branchée à l\'envers.', done: c => linked(c, plus(c), schottky(c, 'A')) && linked(c, schottky(c, 'K'), lab(c, 'R1', '1')) && !linked(c, plus(c), lab(c, 'R1', '1')) && (lit(ledMa(c, false)) || volts(c) <= 3.5) },
+      { text: 'Réglez la pile à 3 V et R1 à 100 Ω : la LED doit recevoir au moins 6 mA.', help: 'Avec une diode ordinaire (0,7 V) à la place, la LED n\'aurait qu\'environ 4 mA : la Schottky garde 0,4 V de plus pour la LED et R1.', done: c => volts(c) <= 3.5 && ledMa(c, false) >= 6 && ledMa(c, false) <= 25 },
+    ],
+    quiz: { q: 'Pourquoi choisir une Schottky plutôt qu\'une diode ordinaire pour protéger un montage sur pile ?', options: ['elle fait chuter moins la tension (environ 0,3 V au lieu de 0,7 V)', 'elle laisse passer le courant dans les deux sens', 'elle ne chauffe jamais'], answer: 0, why: 'Une diode Schottky (jonction métal-semiconducteur) a un seuil bas, environ 0,2 à 0,4 V, et commute très vite. Sur une pile de 3 V, perdre 0,3 V plutôt que 0,7 V laisse nettement plus de tension au montage. Son défaut : un courant de fuite en inverse plus élevé.' },
+  },
+  {
+    id: 'tvs', title: TITLES.tvs, goal: 'Protégez le montage d\'une surtension avec une diode TVS : montée en inverse, elle écrête la tension à environ 12 V et absorbe le surplus.', view: 'schematic',
+    start: from('Mission : la TVS', 'La LED est allumée sous 9 V. Une surtension à 24 V la ferait griller : une diode TVS du catalogue va l\'en protéger.'),
+    steps: [
+      { text: 'Ajoutez une diode TVS unidirectionnelle depuis le catalogue (cherchez « TVS-UNI »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont A (anode) et K (cathode), sa valeur est SMAJ12A : elle conduit à partir de 12 V.', done: c => tvs(c, 'K')[0].length > 0 },
+      { text: 'Placez une résistance de 100 Ω entre la pile (+) et R1 : supprimez le fil entre pile + et R1, puis passez par la résistance.', help: 'Touchez le fil puis « Supprimer ». Cette résistance, appelée résistance série, limitera le courant que la TVS devra absorber.', done: c => resBetween(c, 100, plus(c), lab(c, 'R1', '1')) && !linked(c, plus(c), lab(c, 'R1', '1')) && (lit(ledMa(c, false)) || volts(c) >= 20) },
+      { text: 'Reliez la cathode (K) de la TVS au point entre cette résistance et R1, et son anode (A) à la masse.', help: 'La TVS est montée en inverse, en parallèle du reste du montage. Sous 9 V elle ne fait rien, la LED reste allumée.', done: c => linked(c, tvs(c, 'K'), lab(c, 'R1', '1')) && linked(c, tvs(c, 'A'), gnd(c)) && (lit(ledMa(c, false)) || volts(c) >= 20) },
+      { text: 'Réglez la pile à 24 V (la surtension) : la LED doit rester dans sa plage de courant, sans griller.', help: 'Sans TVS, la LED recevrait environ 38 mA et grillerait. Avec elle, la tension du point protégé reste à environ 12 V.', done: c => volts(c) >= 20 && lit(ledMa(c, false)) },
+    ],
+    quiz: { q: 'Pendant la surtension de 24 V, la tension aux bornes de la TVS de 12 V est d\'environ…', options: ['12 V : la TVS l\'écrête, le surplus tombe dans la résistance série', '24 V : la TVS ne change rien', '0 V : la TVS court-circuite tout'], answer: 0, why: 'Une TVS reste invisible sous sa tension de seuil, puis conduit très fort et tient la tension près de ce seuil (l\'écrêtage). Le surplus se perd dans la résistance placée en série. Elle est faite pour absorber des impulsions brèves (foudre, décharge électrostatique, coupure d\'une bobine), pas une surtension permanente.' },
   },
 ];
 

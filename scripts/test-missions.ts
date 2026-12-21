@@ -109,6 +109,123 @@ mo = connect(connect(mo, 'VCC1.+', 'SW1.1'), 'SW1.2', ql + '.1'); step(mosM, mo,
 mo = connect(connect(addPart(mo, 'resistor', 'R9', { resistance: '100k' }), 'R9.1', ql + '.1'), 'R9.2', 'GND1.G'); step(mosM, mo, 5);
 assert.ok(ledMa(mo, true) > 3 && ledMa(mo, false) < 0.1, 'LED commandée par la grille');
 
+// 15. Thyristor : LED en série avec le thyristor, gâchette commandée par bouton + résistance
+const thM = get('thyristor'); let th = thM.start(); step(thM, th, 0);
+const thCat = (JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts as CatPart[]).find(p => p.id === 'BT169')!;
+th = makePart(th, thCat, [600, 400]); step(thM, th, 1); const qt = th.parts.find(p => p.props.sym === 'scr')!.label; // broches : 1 = K, 2 = G, 3 = A
+th = unwire(th, 'LED1', 'GND1');
+th = connect(connect(th, 'LED1.K', qt + '.3'), qt + '.1', 'GND1.G'); step(thM, th, 2);
+th = addPart(addPart(th, 'button', 'SW1'), 'resistor', 'R9', { resistance: '1k' }); step(thM, th, 3);
+th = connect(connect(connect(th, 'VCC1.+', 'SW1.1'), 'SW1.2', 'R9.1'), 'R9.2', qt + '.2'); step(thM, th, 4);
+assert.ok(ledMa(th, true) > 3 && ledMa(th, false) < 0.1, 'LED commandée par la gâchette');
+
+// 16. Triac : LED en série avec MT2-MT1, gâchette commandée par bouton + résistance
+const trM = get('triac'); let tr = trM.start(); step(trM, tr, 0);
+const trCat = (JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts as CatPart[]).find(p => p.id === 'BT136')!;
+tr = makePart(tr, trCat, [600, 400]); step(trM, tr, 1); const qr = tr.parts.find(p => p.props.sym === 'triac')!.label; // broches : 1 = MT1, 2 = MT2, 3 = G
+tr = unwire(tr, 'LED1', 'GND1');
+tr = connect(connect(tr, 'LED1.K', qr + '.2'), qr + '.1', 'GND1.G'); step(trM, tr, 2);
+tr = addPart(addPart(tr, 'button', 'SW1'), 'resistor', 'R9', { resistance: '1k' }); step(trM, tr, 3);
+tr = connect(connect(connect(tr, 'VCC1.+', 'SW1.1'), 'SW1.2', 'R9.1'), 'R9.2', qr + '.3'); step(trM, tr, 4);
+assert.ok(ledMa(tr, true) > 3 && ledMa(tr, false) < 0.1, 'LED commandée par le triac');
+
+// 17. Diac : bloque sous 9 V, conduit à 48 V (seuil de claquage ~32 V)
+const diM = get('diac'); let di = diM.start(); step(diM, di, 0);
+const diCat = (JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts as CatPart[]).find(p => p.id === 'DIAC')!;
+di = makePart(di, diCat, [600, 400]); step(diM, di, 1); const qd = di.parts.find(p => p.props.sym === 'diac')!.label; // broches : 1 = MT1, 2 = MT2
+di = unwire(di, 'LED1', 'GND1');
+di = connect(connect(di, 'LED1.K', qd + '.1'), qd + '.2', 'GND1.G'); step(diM, di, 2);
+di = { ...di, parts: di.parts.map(p => p.label === 'VCC1' ? { ...p, props: { ...p.props, voltage: '48V' } } : p.label === 'R1' ? { ...p, props: { ...p.props, resistance: '2.2k' } } : p) }; step(diM, di, 3);
+
+// 18. IGBT : comme le MOSFET, LED sur le collecteur, grille commandée par bouton + résistance de rappel
+const igM = get('igbt'); let ig = igM.start(); step(igM, ig, 0);
+const igCat = (JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts as CatPart[]).find(p => p.id === 'IGBT')!;
+ig = makePart(ig, igCat, [600, 400]); step(igM, ig, 1); const qi = ig.parts.find(p => p.props.sym === 'igbt')!.label; // broches : 1 = G, 2 = C, 3 = E
+ig = unwire(ig, 'LED1', 'GND1');
+ig = connect(connect(ig, 'LED1.K', qi + '.2'), qi + '.3', 'GND1.G'); step(igM, ig, 2);
+ig = addPart(ig, 'button', 'SW1'); step(igM, ig, 3);
+ig = connect(connect(ig, 'VCC1.+', 'SW1.1'), 'SW1.2', qi + '.1'); step(igM, ig, 4);
+ig = connect(connect(addPart(ig, 'resistor', 'R9', { resistance: '100k' }), 'R9.1', qi + '.1'), 'R9.2', 'GND1.G'); step(igM, ig, 5);
+assert.ok(ledMa(ig, true) > 3 && ledMa(ig, false) < 0.1, 'LED commandée par la grille de l\'IGBT');
+
+// 19. JFET : conduit à grille nulle, se bloque par autopolarisation (résistance de source)
+const jfM = get('jfet'); let jf = jfM.start(); step(jfM, jf, 0);
+const jfCat = (JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts as CatPart[]).find(p => p.id === 'J201')!;
+jf = makePart(jf, jfCat, [600, 400]); step(jfM, jf, 1); const qj = jf.parts.find(p => p.props.sym === 'njf')!.label; // broches : 1 = D, 2 = S, 3 = G
+jf = unwire(jf, 'LED1', 'GND1');
+jf = connect(connect(jf, 'LED1.K', qj + '.1'), qj + '.3', 'GND1.G'); step(jfM, jf, 2);
+jf = connect(jf, qj + '.2', 'GND1.G'); step(jfM, jf, 3); assert.ok(ledMa(jf, false) > 3, 'JFET passant à grille nulle');
+jf = { ...jf, wires: jf.wires.filter(w => !((w.from?.part === jf.parts.find(p => p.label === qj)!.id && w.from.pin === '2') || (w.to?.part === jf.parts.find(p => p.label === qj)!.id && w.to.pin === '2'))) };
+jf = connect(connect(addPart(jf, 'resistor', 'R9', { resistance: '22k' }), 'R9.1', qj + '.2'), 'R9.2', 'GND1.G'); step(jfM, jf, 4);
+
+// 20. MOSFET canal P : côté positif, grille tirée à la masse par le bouton, rappel vers le +
+const pmM = get('pmos'); let pm = pmM.start(); step(pmM, pm, 0);
+const pmCat = (JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts as CatPart[]).find(p => p.id === 'IRF9540N')!;
+pm = makePart(pm, pmCat, [600, 400]); step(pmM, pm, 1); const qp = pm.parts.find(p => p.props.sym === 'pmos')!.label; // broches : 1 = G, 2 = D, 3 = S
+pm = unwire(pm, 'VCC1', 'R1');
+pm = connect(connect(pm, 'VCC1.+', qp + '.3'), qp + '.2', 'R1.1'); step(pmM, pm, 2);
+pm = addPart(pm, 'button', 'SW1'); step(pmM, pm, 3);
+pm = connect(connect(pm, qp + '.1', 'SW1.1'), 'SW1.2', 'GND1.G'); step(pmM, pm, 4);
+pm = connect(connect(addPart(pm, 'resistor', 'R9', { resistance: '100k' }), 'R9.1', qp + '.1'), 'R9.2', 'VCC1.+'); step(pmM, pm, 5);
+assert.ok(ledMa(pm, true) > 3 && ledMa(pm, false) < 0.1, 'LED commandée par le MOSFET canal P');
+
+// 21. Transistor PNP : côté positif, base tirée à la masse par bouton + résistance, rappel vers le +
+const pnM = get('pnp'); let pn = pnM.start(); step(pnM, pn, 0);
+const pnCat = (JSON.parse(readFileSync('public/catalog/parts.json', 'utf8')).parts as CatPart[]).find(p => p.id === '2N3906') ?? (JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts as CatPart[]).find(p => p.id === '2N3906')!;
+pn = makePart(pn, pnCat, [600, 400]); step(pnM, pn, 1); const qn = pn.parts.find(p => p.props.sym === 'pnp')!.label; // broches : 1 = B, 2 = C, 3 = E
+pn = unwire(pn, 'VCC1', 'R1');
+pn = connect(connect(pn, 'VCC1.+', qn + '.3'), qn + '.2', 'R1.1'); step(pnM, pn, 2);
+pn = addPart(addPart(pn, 'button', 'SW1'), 'resistor', 'R8', { resistance: '10k' }); step(pnM, pn, 3);
+pn = connect(connect(connect(pn, qn + '.1', 'R8.1'), 'R8.2', 'SW1.1'), 'SW1.2', 'GND1.G'); step(pnM, pn, 4);
+pn = connect(connect(addPart(pn, 'resistor', 'R9', { resistance: '100k' }), 'R9.1', qn + '.1'), 'R9.2', 'VCC1.+'); step(pnM, pn, 5);
+assert.ok(ledMa(pn, true) > 3 && ledMa(pn, false) < 0.1, 'LED commandée par le PNP');
+
+// 22. Inductance : en série la LED reste allumée, en parallèle elle est court-circuitée
+const inM = get('inductor'); let id = inM.start(); step(inM, id, 0);
+const inCat = [...JSON.parse(readFileSync('public/catalog/parts.json', 'utf8')).parts, ...JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts].find((p: CatPart) => p.id === 'INDUCTOR') as CatPart;
+id = makePart(id, inCat, [600, 400]); step(inM, id, 1); const ql2 = id.parts.find(p => p.props.sym === 'ind')!.label;
+id = unwire(id, 'R1', 'LED1');
+id = connect(connect(id, 'R1.2', ql2 + '.1'), ql2 + '.2', 'LED1.A'); step(inM, id, 2); assert.ok(ledMa(id, false) > 3, 'LED allumée avec l\'inductance en série');
+// en parallèle : on retire l'inductance de la série et on la met sur les deux broches de la LED
+const idQ = connect(connect(connect(unwire(unwire(id, 'R1', ql2), ql2, 'LED1'), 'R1.2', 'LED1.A'), ql2 + '.1', 'LED1.A'), ql2 + '.2', 'LED1.K');
+step(inM, idQ, 3); assert.ok(ledMa(idQ, false) < 0.1, 'LED court-circuitée par l\'inductance');
+
+// 23. Zener : montée en inverse en série avec la LED, seuil de 5,1 V + LED
+const zeM = get('zener'); let ze = zeM.start(); step(zeM, ze, 0);
+const zeCat = [...JSON.parse(readFileSync('public/catalog/parts.json', 'utf8')).parts, ...JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts].find((p: CatPart) => p.id === 'ZENER') as CatPart;
+ze = makePart(ze, zeCat, [600, 400]); step(zeM, ze, 1); const qz = ze.parts.find(p => p.props.sym === 'zen')!.label; // broches : 1 = A, 2 = K
+ze = unwire(ze, 'LED1', 'GND1');
+ze = connect(connect(ze, 'LED1.K', qz + '.2'), qz + '.1', 'GND1.G'); step(zeM, ze, 2); assert.ok(ledMa(ze, false) > 1, 'LED allumée à 9 V avec la Zener');
+ze = { ...ze, parts: ze.parts.map(p => p.label === 'VCC1' ? { ...p, props: { ...p.props, voltage: '6V' } } : p) }; step(zeM, ze, 3);
+// la Zener montée dans l'autre sens ne bloque rien : la LED reste allumée à 6 V, l'étape finale refuse
+const zeRev = connect(connect(unwire(unwire(ze, 'LED1', qz), qz, 'GND1'), 'LED1.K', qz + '.1'), qz + '.2', 'GND1.G'); assert.ok(ledMa(zeRev, false) > 1, 'Zener à l\'endroit : simple diode'); assert.notEqual(progress(zeM, zeRev), 3);
+
+// 24. Schottky : en série sur le fil positif, la LED garde plus de courant sous 3 V qu'avec une diode ordinaire
+const shM = get('schottky'); let sh = shM.start(); step(shM, sh, 0);
+const allCat = [...JSON.parse(readFileSync('public/catalog/parts.json', 'utf8')).parts, ...JSON.parse(readFileSync('public/catalog/extra.json', 'utf8')).parts] as CatPart[];
+const shCat = allCat.find(p => p.id === '1N5819')!;
+sh = makePart(sh, shCat, [600, 400]); step(shM, sh, 1); const qs = sh.parts.find(p => p.props.sym === 'sch')!.label; // broches : 1 = A, 2 = K
+sh = unwire(sh, 'VCC1', 'R1');
+sh = connect(connect(sh, 'VCC1.+', qs + '.1'), qs + '.2', 'R1.1'); step(shM, sh, 2);
+const low = (c: Circuit): Circuit => ({ ...c, parts: c.parts.map(p => p.label === 'VCC1' ? { ...p, props: { ...p.props, voltage: '3V' } } : p.label === 'R1' ? { ...p, props: { ...p.props, resistance: '100' } } : p) });
+sh = low(sh); step(shM, sh, 3);
+// une diode ordinaire à la place ne donne pas assez de courant : l'étape finale refuse
+const siBase = unwire(unwire(sh, 'VCC1', qs), qs, 'R1'); const siD = makePart({ ...siBase, parts: siBase.parts.filter(p => p.label !== qs) }, allCat.find(p => p.id === '1N4148')!, [600, 400]);
+const qd2 = siD.parts.find(p => p.props.sym === 'dio')!.label; const si = connect(connect(siD, 'VCC1.+', qd2 + '.1'), qd2 + '.2', 'R1.1');
+assert.ok(ledMa(si, false) < 6 && ledMa(si, false) > 3, 'diode ordinaire : LED allumée mais plus faible'); assert.notEqual(progress(shM, si), 3);
+
+// 25. TVS : résistance série + TVS en inverse ; à 24 V la LED reste dans sa plage, sans TVS elle serait en surintensité
+const tvM = get('tvs'); let tv = tvM.start(); step(tvM, tv, 0);
+const tvCat = allCat.find(p => p.id === 'TVS-UNI')!;
+tv = makePart(tv, tvCat, [600, 400]); step(tvM, tv, 1); const qv = tv.parts.find(p => p.props.sym === 'tvs')!.label; // broches : 1 = A, 2 = K
+tv = unwire(tv, 'VCC1', 'R1');
+tv = connect(connect(addPart(tv, 'resistor', 'R9', { resistance: '100' }), 'VCC1.+', 'R9.1'), 'R9.2', 'R1.1'); step(tvM, tv, 2);
+tv = connect(connect(tv, qv + '.2', 'R1.1'), qv + '.1', 'GND1.G'); step(tvM, tv, 3);
+const surge = (c: Circuit): Circuit => ({ ...c, parts: c.parts.map(p => p.label === 'VCC1' ? { ...p, props: { ...p.props, voltage: '24V' } } : p) });
+tv = surge(tv); step(tvM, tv, 4);
+// sans la TVS, la surtension grille la LED : l'étape finale refuse
+const noTvs = surge({ ...tv, parts: tv.parts.filter(p => p.label !== qv), wires: tv.wires.filter(w => ![w.from?.part, w.to?.part].includes(tv.parts.find(p => p.label === qv)!.id)) }); assert.ok(ledMa(noTvs, false) > 25); assert.notEqual(progress(tvM, noTvs), 4);
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');
