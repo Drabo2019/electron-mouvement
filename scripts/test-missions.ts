@@ -361,6 +361,15 @@ const t0 = Date.now(), maQ = ledMa(feed('9V~32.768k'), false);
 assert.ok(maQ > 5 && maQ < 20 && ledMa(feed('9V~16k'), false) < 3, `quartz ${maQ} mA`);
 console.log('quartz', maQ.toFixed(1), 'mA,', Date.now() - t0, 'ms pour deux simulations');
 
+// 35. Interrupteur : la LED suit la position, puis chaque position allume sa LED
+const swM = get('toggle'); let sw = swM.start(); step(swM, sw, 0);
+sw = makePart(sw, allCat.find(p => p.id === 'SW-TOGGLE')!, [600, 400]); step(swM, sw, 1);
+sw = connect(connect(unwire(sw, 'VCC1', 'R1'), 'VCC1.+', 'SW1.2'), 'SW1.1', 'R1.1'); step(swM, sw, 2);
+const thrown = (c: Circuit): Circuit => ({ ...c, parts: c.parts.map(p => p.label === 'SW1' ? { ...p, props: { ...p.props, pos: '2' } } : p) });
+assert.ok(ledMa(sw, false) > 3 && ledMa(thrown(sw), false) < 0.1); step(swM, thrown(sw), 3);
+sw = addPart(addPart(sw, 'resistor', 'R2', { resistance: '1k' }), 'led', 'LED2');
+sw = connect(connect(connect(sw, 'SW1.3', 'R2.1'), 'R2.2', 'LED2.A'), 'LED2.K', 'GND1.G'); step(swM, sw, 4); step(swM, thrown(sw), 4);
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');

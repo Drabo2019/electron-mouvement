@@ -12,6 +12,7 @@ import { buildNetlist } from '../sim/netlist';
 import { stepper } from '../sim/solver';
 import { TITLES } from '../ui/missionContext';
 import { buzzing } from '../sim/discrete';
+import { isSpdt } from './catalog';
 
 export interface MStep { text: string; help?: string; done: (c: Circuit) => boolean }
 export interface Mission {
@@ -155,6 +156,15 @@ const stepDown = (c: Circuit) => /^\s*2\s*:\s*1\s*$/.test(c.parts.find(p => p.pr
 const sourceHz = (c: Circuit) => alternating(c) ? parseValue((of(c, 'battery')[0]?.props.voltage ?? '').split(/~|ac/i)[1], 50) : 0;
 const tuned = (c: Circuit) => c.parts.some(p => p.props.sym === 'xtal' && near(sourceHz(c), parseValue(p.props.value)) && Math.abs(sourceHz(c) / parseValue(p.props.value) - 1) < 0.01);
 const crystalIn = (c: Circuit) => inline(c, 'xtal', plus(c), lab(c, 'R1', '1')) && !linked(c, plus(c), lab(c, 'R1', '1'));
+// interrupteur à inverseur : COM (broche 2) à la pile +, un contact (broche 1 ou 3) à R1
+const toggleIn = (c: Circuit) => { const s = c.parts.filter(isSpdt); return linked(c, [s, ['2']], plus(c)) && linked(c, [s, ['1', '3']], lab(c, 'R1', '1')) && !linked(c, plus(c), lab(c, 'R1', '1')); };
+// courant (mA) de chaque LED, l'interrupteur sur la position donnée
+const ledsAt = (c: Circuit, pos: '1' | '2') => {
+  try { const x = { ...c, parts: c.parts.map(p => isSpdt(p) ? { ...p, props: { ...p.props, pos } } : p) }; const r = simulate(x); return of(c, 'led').map(l => (r.sol.iElem[l.label] ?? 0) * 1000); } catch { return []; }
+};
+const nowLeds = (c: Circuit) => ledsAt(c, c.parts.find(isSpdt)?.props.pos === '2' ? '2' : '1');
+// va-et-vient : une seule LED allumée par position, et pas la même
+const twoWay = (c: Circuit) => { const [a, b] = [ledsAt(c, '1'), ledsAt(c, '2')]; return [a, b].every(x => x.filter(lit).length === 1 && x.filter(i => i > 0.1).length === 1) && a.findIndex(lit) !== b.findIndex(lit); };
 // montage de départ du quartz : la LED, plus une diode tête-bêche qui laisse repasser l'alternance inverse
 const quartzStart = (): Circuit => {
   let c = from('Mission : le quartz', 'La LED est allumée sous 9 V. La diode D1, montée à l\'envers sur elle, servira au courant alternatif.')();
@@ -681,6 +691,17 @@ export const MISSIONS: Mission[] = [
       { text: 'Réglez maintenant « 9V~32.768k », la fréquence du quartz : la LED s\'allume.', help: 'À la résonance, l\'impédance du quartz devient faible et le courant passe. La simulation lui donne une résonance bien plus large qu\'en vrai, où l\'écart toléré est d\'environ 0,002 %.', done: c => crystalIn(c) && tuned(c) && lit(ledMa(c, false)) },
     ],
     quiz: { q: 'Pourquoi met-on un quartz à côté d\'un microcontrôleur ?', options: ['pour lui donner un rythme d\'horloge très précis', 'pour stocker de l\'énergie', 'pour protéger contre les surtensions'], answer: 0, why: 'Placé dans un oscillateur avec deux petits condensateurs (12 à 33 pF), le quartz fixe la fréquence à quelques dizaines de millionièmes près. 32 768 = 2¹⁵ : en divisant quinze fois par deux, une montre obtient exactement une impulsion par seconde.' },
+  },
+  {
+    id: 'toggle', title: TITLES.toggle, goal: 'Découvrez l\'interrupteur : contrairement au bouton, il garde sa position. Celui-ci est un inverseur : son commun (COM) va soit au contact 1, soit au contact 2.', view: 'schematic',
+    start: from('Mission : l\'interrupteur', 'La LED est allumée en permanence. Un interrupteur va la commander, puis choisir entre deux LED.'),
+    steps: [
+      { text: 'Ajoutez un interrupteur à levier depuis le catalogue (cherchez « SW-TOGGLE »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue. Il a trois broches : COM, 1 et 2. L\'interrupteur à glissière « SW-SLIDE » convient aussi.', done: c => c.parts.some(isSpdt) },
+      { text: 'Supprimez le fil entre pile + et R1, puis reliez pile + → COM et contact 1 → R1. La LED reste allumée.', help: 'Touchez le fil puis « Supprimer ». Dans la position de départ, COM est relié au contact 1.', done: c => toggleIn(c) && [...ledsAt(c, '1'), ...ledsAt(c, '2')].some(lit) },
+      { text: 'Lancez la simulation et touchez l\'interrupteur : la LED s\'éteint et reste éteinte.', help: 'Bouton « ▶ Simuler », puis touchez l\'interrupteur. Sans simulation, touchez-le et choisissez « COM → 2 ».', done: c => twoWay(c) || (toggleIn(c) && nowLeds(c).every(i => i < 0.1)) },
+      { text: 'Ajoutez une résistance de 1 kΩ et une seconde LED sur le contact 2 : chaque position allume sa LED.', help: 'Reliez contact 2 → résistance → anode (A) de la LED, et sa cathode (K) à la masse.', done: twoWay },
+    ],
+    quiz: { q: 'Quelle est la différence entre un interrupteur et un bouton poussoir ?', options: ['l\'interrupteur garde sa position quand on le lâche', 'le bouton laisse passer plus de courant', 'aucune : ce sont les mêmes pièces'], answer: 0, why: 'Le bouton poussoir revient au repos dès qu\'on le lâche ; l\'interrupteur reste où on l\'a mis. Un inverseur (SPDT) envoie en plus le courant d\'un côté ou de l\'autre : avec deux d\'entre eux, on fait le va-et-vient d\'un couloir.' },
   },
   {
     id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',

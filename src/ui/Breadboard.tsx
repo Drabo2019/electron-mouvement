@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { flip, isSpdt } from '../core/catalog';
 import type { Circuit, Part, Wire } from '../core/circuit';
 import { COLS, SIZES, SUB, GAP_Y, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeVoltage, holeXY, partPins, onBreadboard, pinAtHole, strip, syncBoard, type Size } from '../core/breadboard';
 import { LIB, fmt, icOf, npnOf, parseValue } from '../core/library';
@@ -89,7 +90,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit }: { t: Dict; 
     if (!pend) return setPend(h); if (pend === h) return setPend(null);
     const w: Wire = { id: circuit.nextId, view: 'breadboard', points: [holeXY(pend), holeXY(h)] }; commit({ ...circuit, nextId: circuit.nextId + 1, wires: [...circuit.wires, w] }); setPend(null);
   };
-  const down = (e: React.PointerEvent, p: Part) => { e.stopPropagation(); if (on && p.type === 'button') return press(p.id); setSel({ k: 'part', id: p.id }); const [px, py] = toLocal(e); const at = p.views.breadboard!.at; undo.current = [...undo.current.slice(-49), circuit]; drag.current = { id: p.id, dx: px - at[0], dy: py - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId); };
+  const down = (e: React.PointerEvent, p: Part) => { e.stopPropagation(); if (on && p.type === 'button') return press(p.id); if (on && isSpdt(p)) return setCircuit({ ...circuit, parts: circuit.parts.map(x => x.id === p.id ? flip(x) : x) }); setSel({ k: 'part', id: p.id }); const [px, py] = toLocal(e); const at = p.views.breadboard!.at; undo.current = [...undo.current.slice(-49), circuit]; drag.current = { id: p.id, dx: px - at[0], dy: py - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId); };
   const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [px, py] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, at: [Math.round((px - d.dx) / 100) * 100, p.type === 'dip8' || p.type === 'button' ? GAP_Y : nearRow(py - d.dy)] as [number, number] } } } : p) }); };
   const holes = useMemo(() => { const l: string[] = []; for (const [r] of ROWS) for (let c = 0; c < SIZES[size]; c++) l.push(`${c}:${r}`); return l; }, [size]);
   const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined; const sd = selPart && LIB[selPart.type];

@@ -5,6 +5,7 @@ import { COILS, ICS, LIB, NPNS, canonPin, coilOf, fmt, icOf, pinPos, potPos, spo
 import CodePanel from './CodePanel';
 import CatalogPicker from './CatalogPicker';
 import { catSym, SYM3_TAGS } from './catSym';
+import { flip, isSpdt } from '../core/catalog';
 import { makePart, pinName, register, type CatPart } from '../core/catalog';
 import { NextStep, Palette, Project, useKeys, useZoom } from './bench';
 import { useBeep, usePress, useSim } from './useSim';
@@ -53,7 +54,9 @@ function Symbol({ p, glow, iec, held, angle, rot }: { p: Part; glow: number; iec
       {glow > 0.2 && <circle cx={0} cy={-440} r={80} fill="#ffd54a" opacity={0.35} stroke="none" />}
       {Object.entries(boardPins(b)).map(([k, [x, y]]) => <g key={k}><path d={`M${x} ${y}H${x < 0 ? -240 : 240}`} /><Tx rot={rot} x={x < 0 ? -222 : 222} y={y + 16} fontSize={46} textAnchor={x < 0 ? 'start' : 'end'} fill="var(--text)" stroke="none">{k.replace(/^GND2$/, 'GND')}</Tx></g>)}
       <text transform="rotate(-90)" y={18} textAnchor="middle" fontSize={60} fontWeight={700} fill="var(--accent)" stroke="none">{b.name}</text></g>; }
-    default: { const d = LIB[p.type]; if (d?.kind === 'P' && d.sym && catSym(d.sym)) return <g {...s}>{catSym(d.sym)}{SYM3_TAGS[d.sym] && SYM3_TAGS[d.sym].map((k, i) => <Tx rot={rot} key={k} x={[-110, 140, 140][i]} y={[-30, -110, 150][i]} fontSize={48} fill="var(--muted)" stroke="none">{k}</Tx>)}</g>;
+    default: { const d = LIB[p.type]; if (d?.sym === 'spdt') return <g {...s}><path d={`M-200 0H-90M90-100H200M90 100H200M-70 0L70 ${p.props.pos === '2' ? 90 : -90}`} />{[[-70, 0], [70, -100], [70, 100]].map(([x, y]) => <circle key={y} cx={x} cy={y} r={18} />)}
+      <Tx rot={rot} x={-120} y={-30} textAnchor="middle" fontSize={40} fill="var(--muted)" stroke="none">COM</Tx>{['1', '2'].map((k, i) => <Tx rot={rot} key={k} x={150} y={i ? 150 : -120} textAnchor="middle" fontSize={48} fill="var(--muted)" stroke="none">{k}</Tx>)}</g>;
+      if (d?.kind === 'P' && d.sym && catSym(d.sym)) return <g {...s}>{catSym(d.sym)}{SYM3_TAGS[d.sym] && SYM3_TAGS[d.sym].map((k, i) => <Tx rot={rot} key={k} x={[-110, 140, 140][i]} y={[-30, -110, 150][i]} fontSize={48} fill="var(--muted)" stroke="none">{k}</Tx>)}</g>;
       if (d?.kind !== 'P') return <rect x={-150} y={-80} width={300} height={160} rx={20} {...s} />;
       const n = Object.keys(d.pins).length, h = Math.ceil(n / 2);
       return <g {...s}><rect x={-150} y={-170} width={300} height={100 * (h - 1) + 240} fill="var(--surface)" />
@@ -150,6 +153,7 @@ export default function Editor({ t, circuit, setCircuit, iec, openProject, run }
   };
   const down = (e: React.PointerEvent, p: Part) => {
     e.stopPropagation(); if (on && p.type === 'button') return press(p.id); // en simulation, on appuie au lieu de déplacer
+    if (on && isSpdt(p)) return patchPart(p.id, flip);
     setSel({ k: 'part', id: p.id }); const [x, y] = toLocal(e); const at = p.views.schematic!.at;
     undo.current = [...undo.current.slice(-49), circuit]; frozen.current = vb; drag.current = { id: p.id, dx: x - at[0], dy: y - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId);
   };
@@ -211,6 +215,7 @@ export default function Editor({ t, circuit, setCircuit, iec, openProject, run }
         : selPart.type === 'dip8' ? <select value={selPart.props.model} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, model: e.target.value } }))}>{[...new Set([sd.def, ...Object.keys(ICS), selPart.props.model ?? sd.def])].map(m => <option key={m}>{m}</option>)}</select>
         : <input value={selPart.props[sd.prop] ?? ''} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, [sd.prop]: e.target.value } }))} />}</div>}
       {selPart.type === 'button' && <select aria-label="NO / NC" value={selPart.props.contact ?? 'NO'} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, contact: e.target.value } }))}><option>NO</option><option>NC</option></select>}
+      {isSpdt(selPart) && <select aria-label="1 / 2" value={selPart.props.pos ?? '1'} onChange={() => patchPart(selPart.id, flip)}><option value="1">COM → 1</option><option value="2">COM → 2</option></select>}
       <button onClick={rotate}>⟳ {t.ed_rotate}</button>
       <button onClick={del}>🗑 {t.ed_delete}</button></div>{sd.kind === 'P' && <p>{t.cat_part_note} {selPart.props.title}</p>}{selPart.type === 'potentiometer' && !on && knob(selPart)}</div>}
     {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}

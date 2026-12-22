@@ -3,6 +3,7 @@ import type { Circuit } from '../core/circuit';
 import { LIB, canonPin, coilOf, npnOf, parseValue, potPos } from '../core/library';
 import { opampOf } from './opamp';
 import { discOf, slotsOf } from './discrete';
+import { isSpdt } from '../core/catalog';
 
 export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; r?: number /* résistance du fil d'un enroulement */; mutual?: { label: string; m: number } /* enroulement couplé (transformateur) */; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */; f?: number /* fréquence d'une source alternative */ } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
@@ -57,6 +58,10 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
           for (const pin of [u.p, u.n]) if (!used(pin)) warnings.push(`${p.label}.${nm(pin)} (entrée) n'est pas reliée : elle flotte.`);
           opamps.push({ label: op.units.length > 1 ? `${p.label}.${u.tag || op.units.indexOf(u) + 1}` : p.label, partId: p.id, p: at(u.p), n: at(u.n), out: at(u.o), vp: at(op.vp), vn: at(op.vn), hi: op.hi, lo: op.lo, oc: op.oc });
         });
+        continue;
+      }
+      if (isSpdt(p)) { // seul le contact choisi est fermé : COM (broche 2) vers la broche 1 ou 3
+        elements.push({ kind: 'R', label: p.label, partId: p.id, a: pinNode.get(`${p.id}.2`)!, b: pinNode.get(`${p.id}.${p.props.pos === '2' ? 3 : 1}`)!, value: 0.05 });
         continue;
       }
       const ds = discOf(p);

@@ -31,16 +31,21 @@ export function layout(n: number): Record<string, [number, number]> {
   for (let i = 0; i < n; i++) out[String(i + 1)] = i < h ? [-200, -100 + 100 * i] : [200, -100 + 100 * (r - 1 - (i - h))];
   return out;
 }
+// Interrupteurs à un contact inverseur (broches « 1 », « COM », « 2 ») : commun à gauche, les deux contacts à droite. props.pos = '2' : basculé.
+const SPDT = /^SW-(TOGGLE|SLIDE)$/;
+export const isSpdt = (p: Part) => SPDT.test(p.props.pn ?? '');
+export const flip = (p: Part): Part => ({ ...p, props: { ...p.props, pos: p.props.pos === '2' ? '1' : '2' } });
 // Broches numérotées 1..N dans la pièce ; leurs noms (props.pins, séparés par « | ») restent dans le fichier .dez.
 export function register(pn: string, names: string[], title = '', sym = ''): string {
   const type = typeOf(pn);
   const opamp = sym === 'opamp' && names.length === 5;
+  if (SPDT.test(pn) && names.length === 3) sym = 'spdt';
   const two = sym && names.length === 2, three = SYM3.includes(sym) && names.length === 3;
-  const pins: Record<string, [number, number]> = two ? { '1': [-200, 0], '2': [200, 0] } : opamp ? OPAMP_PINS : three ? THREE(names) : layout(names.length);
-  LIB[type] = { type, kind: 'P', prefix: PREFIX[sym] ?? 'U', pins, prop: two || three || sym === 'xfmr' ? 'value' : '', def: '', name: title ? `${pn} — ${title}` : pn, ...(two || three || opamp || sym === 'xfmr' ? { sym } : {}) };
+  const pins: Record<string, [number, number]> = two ? { '1': [-200, 0], '2': [200, 0] } : opamp ? OPAMP_PINS : three ? THREE(names) : sym === 'spdt' ? { '1': [200, -100], '2': [-200, 0], '3': [200, 100] } : layout(names.length);
+  LIB[type] = { type, kind: 'P', prefix: PREFIX[sym] ?? 'U', pins, prop: two || three || sym === 'xfmr' ? 'value' : '', def: '', name: title ? `${pn} — ${title}` : pn, ...(two || three || opamp || sym === 'xfmr' || sym === 'spdt' ? { sym } : {}) };
   return type;
 }
-const PREFIX: Record<string, string> = { ind: 'L', bead: 'FB', cap: 'C', capp: 'C', res: 'R', ntc: 'RT', ptc: 'RT', mov: 'RV', ldr: 'R', fuse: 'F', xtal: 'Y', dio: 'D', sch: 'D', zen: 'D', tvs: 'D', led: 'D', npn: 'Q', pnp: 'Q', nmos: 'Q', pmos: 'Q', njf: 'Q', pjf: 'Q', igbt: 'Q', scr: 'Q', triac: 'Q', diac: 'D', pd: 'D' };
+const PREFIX: Record<string, string> = { spdt: 'SW', ind: 'L', bead: 'FB', cap: 'C', capp: 'C', res: 'R', ntc: 'RT', ptc: 'RT', mov: 'RV', ldr: 'R', fuse: 'F', xtal: 'Y', dio: 'D', sch: 'D', zen: 'D', tvs: 'D', led: 'D', npn: 'Q', pnp: 'Q', nmos: 'Q', pmos: 'Q', njf: 'Q', pjf: 'Q', igbt: 'Q', scr: 'Q', triac: 'Q', diac: 'D', pd: 'D' };
 export function makePart(c: Circuit, p: CatPart, at: [number, number]): Circuit {
   const type = register(p.id, p.n, p.t, p.sym); const pre = LIB[type].prefix; let count = 1; while (c.parts.some(x => x.label === pre + count)) count++;
   const part: Part = { id: c.nextId, type, label: pre + count, props: { pn: p.id, pins: p.n.join('|'), title: p.t, ...(p.sym ? { sym: p.sym } : {}), ...(LIB[type].prop && p.v ? { value: p.v } : {}) }, views: { schematic: { at, rot: 0 } } };
