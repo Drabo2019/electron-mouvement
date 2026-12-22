@@ -133,7 +133,7 @@ export default {
   code_note: 'Uigaji wa karakana: sehemu tu ya Arduino C++ inaeleweka (kati ya maktaba, Servo pekee kwa sasa). Jaribu kwenye bodi halisi kabla ya kuhitimisha.',
   catalog: 'Orodha ya chipu na moduli', catalog_search: 'Tafuta chipu (mf. 74HC595, SSD1306)…', catalog_pins: 'pini', catalog_none: 'Hakuna kipuri kilichopatikana.',
   catalog_off: 'Orodha haipatikani bila mtandao hadi ipakiwe mara moja.',
-  catalog_note: 'Mpangilio wa pini tu: unaweza kuziunganisha na kuzihamisha, lakini hazigwi.',
+  catalog_note: 'Vipuri vyote vinaweza kuunganishwa na kuhamishwa. Baadhi vinaigwa; kwa vingine mpangilio wa pini tu ndio unaotumika (uigaji unakujulisha).',
   cat_part_note: 'Kipuri cha orodha: mpangilio wa pini tu, hakiigwi.',
   tab_boards: 'Bodi', bd_mcu: 'Chipu', bd_clock: 'Saa', bd_flash: 'Kumbukumbu ya programu', bd_ram: 'RAM', bd_gpio: 'Pini za I/O', bd_adc: 'Ingizo za analogi', bd_wireless: 'Pasiwaya', bd_logic: 'Mantiki', bd_price: 'Bei ya kawaida',
   bd_level_beginner: 'Mwanzo', bd_level_intermediate: 'Kati', bd_level_advanced: 'Juu',
