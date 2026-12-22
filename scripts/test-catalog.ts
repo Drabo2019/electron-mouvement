@@ -52,8 +52,8 @@ assert.equal(pinName(c.parts[0], '1'), hc.n[0]);
 const text = serialize(c); delete LIB[type];
 const back = parseDez(text); assert.ok(LIB[type], 'restauré sans réseau'); assert.equal(Object.keys(LIB[type].pins).length, 16); assert.equal(back.parts.length, 2);
 
-// pièce non simulée : prévenue dans la simulation, jamais posée sur la plaque, ignorée par les exports sans les casser
-assert.equal(onBreadboard(back.parts[0]), false);
+// pièce non simulée : prévenue dans la simulation, posable sur la plaque, ignorée par les exports sans les casser
+assert.equal(onBreadboard(back.parts[0]), true);
 const warn = buildNetlist(back).warnings.join('\n'); assert.match(warn, /74HC595.*non simulée/);
 assert.doesNotThrow(() => exportKicadSch(back)); assert.doesNotThrow(() => exportWokwi(addPart(back, 'uno', 'B1')));
 

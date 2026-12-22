@@ -25,3 +25,33 @@ console.log(compare(extra)); assert.ok(compare(extra).length > 0, 'fil en trop d
 const v = { ...c, parts: c.parts.map(x => x.label === 'R1' ? { ...x, views: { ...x.views, breadboard: { at: x.views.breadboard!.at, rot: 90 } } } : x) };
 assert.ok(compare(v).length > 0, 'R1 verticale : écart signalé');
 console.log('tests plaque d\'essai OK');
+
+// pièces du catalogue : chacune se pose entière sur la plaque géante, et se câble comme le reste
+{
+  const { makePart } = await import('../src/core/catalog');
+  const { bbNets, partPins } = await import('../src/core/breadboard');
+  const { readFileSync } = await import('node:fs');
+  const all = ['parts', 'extra'].flatMap(f => JSON.parse(readFileSync(new URL(`../public/catalog/${f}.json`, import.meta.url), 'utf8')).parts);
+  for (const cp of all) {
+    const c = makePart({ ...sample, parts: [], wires: [], nextId: 1, bench: { size: 'xl' } } as typeof sample, cp, [0, 0]);
+    const r = autoPlace(c); assert.deepEqual(r.warnings, [], cp.id);
+    const pins = partPins(r.circuit.parts[0]); assert.ok(pins.length === cp.n.length && pins.every(q => q.hole), cp.id);
+    assert.equal(new Set(bbNets(r.circuit).values()).size, cp.n.length, cp.id + ' : broches sur des bandes distinctes');
+  }
+  console.log('catalogue sur plaque OK', all.length);
+}
+
+// une inductance du catalogue câblée sur la plaque est simulée comme sur le schéma (fil en continu)
+{
+  const { makePart } = await import('../src/core/catalog');
+  const ind = { id: 'INDUCTOR', t: 'Inductor', c: '', n: ['1', '2'], sym: 'ind', v: '10µH' };
+  let k = makePart(sample, ind, [0, 0]); const id = k.parts.at(-1)!.id;
+  const r1 = k.parts.find(x => x.label === 'R1')!;
+  // en série dans le montage : le fil arrivant sur R1.1 passe par la bobine
+  const i = k.wires.findIndex(w => w.from?.part === r1.id && w.from.pin === '1' || w.to?.part === r1.id && w.to.pin === '1');
+  const w0 = k.wires[i], end = w0.from?.part === r1.id ? 'from' : 'to';
+  k = { ...k, wires: [...k.wires.map((w, j) => j === i ? { ...w, [end]: { part: id, pin: '1' } } : w), { id: 500, view: 'schematic' as const, points: w0.points, from: { part: id, pin: '2' }, to: { part: r1.id, pin: '1' } }], nextId: 501 };
+  const bb = autoWire(autoPlace(k).circuit).circuit; assert.deepEqual(compare(bb), []);
+  const i1 = simulate(deriveFromBoard(bb)).sol.iElem['R1']; assert.ok(Math.abs(i1 - iB) < 1e-3, 'courant ' + i1);
+  console.log('catalogue simulé sur plaque OK', i1);
+}

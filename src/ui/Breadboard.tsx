@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
-import { flip, isSpdt } from '../core/catalog';
+import { flip, isSpdt, makePart, type CatPart } from '../core/catalog';
+import CatalogPicker from './CatalogPicker';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { COLS, SIZES, SUB, GAP_Y, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeVoltage, holeXY, partPins, onBreadboard, pinAtHole, strip, syncBoard, type Size } from '../core/breadboard';
+import { COLS, SIZES, SUB, GAP_Y, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeVoltage, holeXY, partPins, onBreadboard, pinAtHole, strip, syncBoard, midX, straddles, type Size } from '../core/breadboard';
 import { LIB, fmt, icOf, npnOf, parseValue } from '../core/library';
 import { buildNetlist } from '../sim/netlist';
 import { capture, column, diodeTest, resistance, withBench, type Gen } from '../sim/capture';
@@ -61,7 +62,8 @@ const BoardBody = ({ cols, cu }: { cols: number; cu: boolean }) => { const L = (
   {!cu && Array.from({ length: Math.floor((cols - 1) / 5) }, (_, i) => i * 5 + 4).map(c => <g key={c} stroke="#bfbaa8" strokeWidth={5} opacity={0.9}><path d={`M${c * 100 + 50} -40V140M${c * 100 + 50} 1460V1640`} /></g>)}
 </g>; };
 
-export default function Breadboard({ t, lang, circuit, setCircuit }: { t: Dict; lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void }) {
+export default function Breadboard({ t, lang, circuit, setCircuit, openProject, run }: { t: Dict; lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void; openProject?: (id: string) => void; run?: (kind: 'example' | 'mission', id: string) => void }) {
+  const [pq, setPq] = useState('');
   const x = xt(lang); const L = (a: string, b: string) => pick(lang, a, b); syncBoard(circuit);
   const [sel, setSel] = useState<{ k: 'part' | 'wire'; id: number } | null>(null); const [pend, setPend] = useState<string | null>(null);
   const [probing, setProbing] = useState<'red' | 'black' | 'ch1' | 'ch2' | 'gen' | 'nf' | null>(null);
@@ -82,6 +84,10 @@ export default function Breadboard({ t, lang, circuit, setCircuit }: { t: Dict; 
     const part: Part = { id: circuit.nextId, type, label: d.prefix + count, props: d.prop ? { [d.prop]: d.def } : {}, views: { schematic: { at: [(n % 4) * 500, 1000 + Math.floor(n / 4) * 400], rot: 0 } } };
     const r = autoPlace({ ...circuit, nextId: circuit.nextId + 1, parts: [...circuit.parts, part] }); commit(r.circuit); setSel({ k: 'part', id: part.id }); if (r.warnings.length) setMsgs(r.warnings);
   };
+  const addCat = (cp: CatPart) => {
+    const c = makePart(circuit, cp, [(circuit.parts.length % 4) * 500, 1000 + Math.floor(circuit.parts.length / 4) * 400]);
+    const r = autoPlace(c); commit(r.circuit); setSel({ k: 'part', id: c.parts.at(-1)!.id }); if (r.warnings.length) setMsgs(r.warnings);
+  };
   const patch = (id: number, f: (p: Part) => Part) => commit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? f(p) : p) });
   const del = () => { if (!sel) return; commit(sel.k === 'part' ? { ...circuit, parts: circuit.parts.filter(p => p.id !== sel.id), wires: circuit.wires.filter(w => w.from?.part !== sel.id && w.to?.part !== sel.id) } : { ...circuit, wires: circuit.wires.filter(w => w.id !== sel.id) }); setSel(null); };
   const clickHole = (h: string) => {
@@ -91,7 +97,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit }: { t: Dict; 
     const w: Wire = { id: circuit.nextId, view: 'breadboard', points: [holeXY(pend), holeXY(h)] }; commit({ ...circuit, nextId: circuit.nextId + 1, wires: [...circuit.wires, w] }); setPend(null);
   };
   const down = (e: React.PointerEvent, p: Part) => { e.stopPropagation(); if (on && p.type === 'button') return press(p.id); if (on && isSpdt(p)) return setCircuit({ ...circuit, parts: circuit.parts.map(x => x.id === p.id ? flip(x) : x) }); setSel({ k: 'part', id: p.id }); const [px, py] = toLocal(e); const at = p.views.breadboard!.at; undo.current = [...undo.current.slice(-49), circuit]; drag.current = { id: p.id, dx: px - at[0], dy: py - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId); };
-  const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [px, py] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, at: [Math.round((px - d.dx) / 100) * 100, p.type === 'dip8' || p.type === 'button' ? GAP_Y : nearRow(py - d.dy)] as [number, number] } } } : p) }); };
+  const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [px, py] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, at: [Math.round((px - d.dx) / 100) * 100, straddles(p) ? GAP_Y : nearRow(py - d.dy)] as [number, number] } } } : p) }); };
   const holes = useMemo(() => { const l: string[] = []; for (const [r] of ROWS) for (let c = 0; c < SIZES[size]; c++) l.push(`${c}:${r}`); return l; }, [size]);
   const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined; const sd = selPart && LIB[selPart.type];
   const selWire = sel?.k === 'wire' ? circuit.wires.find(w => w.id === sel.id) : undefined;
@@ -99,7 +105,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit }: { t: Dict; 
   const bw = Math.max((COLS - 1) * 100 + 560, B.ir ? 7100 : B.sa ? 5900 : B.gen ? 4300 : anyInst ? 3460 : 0); const zm = useZoom(anyInst ? `-260 -1260 ${bw} 3110` : `-260 -230 ${bw} 2080`, svg);
   const back = () => { const c = undo.current.pop(); if (c) setCircuit(c); setMsgs(null); };
   const canRotate = !!selPart && selPart.type !== 'ground' && selPart.type !== 'button' && selPart.type !== 'relay' && sd?.kind !== 'T';
-  const rotate = () => { if (selPart && canRotate) patch(selPart.id, p => ({ ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, rot: p.views.breadboard!.rot ? 0 : sd!.kind === 'X' || sd!.kind === 'Q' ? 180 : 90 } } })); };
+  const rotate = () => { if (selPart && canRotate) patch(selPart.id, p => ({ ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, rot: p.views.breadboard!.rot ? 0 : sd!.kind === 'X' || sd!.kind === 'Q' || (sd!.kind === 'P' && Object.keys(sd!.pins).length >= 3) ? 180 : 90 } } })); };
   const place = () => { const r = autoPlace(circuit); commit(r.circuit); if (r.warnings.length) setMsgs(r.warnings); };
   const wire = () => { const r = autoWire(circuit); commit(r.circuit); setMsgs(r.warnings.length ? r.warnings : [t.bb_wired]); };
   useKeys({ del, undo: back, rotate });
@@ -192,7 +198,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit }: { t: Dict; 
       <button aria-pressed={panel} onClick={() => setPanel(!panel)}>🔬 {L('Analyse', 'Analysis')}</button><button aria-pressed={!!B.map} title={L('Carte du champ proche sur la plaque', 'Near-field map over the board')} onClick={() => setB({ map: !B.map })}>🧲 {L('Carte CEM', 'EMC map')}</button>
       {pend && <span className="warn">{t.bb_hint}</span>}{probing && <span className="warn">{x.probe_hint}</span>}
     </div>
-    <aside className="left"><Palette t={t} add={add} /></aside>
+    <aside className="left"><Palette t={t} add={add} q={pq} setQ={setPq} /><CatalogPicker t={t} add={addCat} q={pq} setQ={setPq} openProject={openProject} run={run} /></aside>
     <div className="work">
     <svg ref={svg} className="canvas bbcanvas" viewBox={zm.viewBox} onPointerMove={e => { move(e); if (!drag.current) zm.pan(e); }} onPointerUp={() => { drag.current = null; zm.end(); }} onPointerDown={e => { setSel(null); setPend(null); setProbing(null); zm.start(e); }} onContextMenu={e => e.preventDefault()} role="img" aria-label={t.view_breadboard}>
       <defs><linearGradient id="desk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--desk-a)" /><stop offset="1" stopColor="var(--desk-b)" /></linearGradient>
@@ -209,15 +215,16 @@ export default function Breadboard({ t, lang, circuit, setCircuit }: { t: Dict; 
       {B.ir && B.irov !== false && heat && heat.url && <image href={heat.url} x={heat.area.x0} y={heat.area.y0} width={heat.area.x1 - heat.area.x0} height={heat.area.y1 - heat.area.y0} preserveAspectRatio="none" opacity={0.72} pointerEvents="none" style={{ imageRendering: heat.smooth ? 'auto' : 'pixelated' }} />}
       {map && <g pointerEvents="none">{map.cells.filter(q => q.db > map.max - 40).map(q => { const k = Math.min(1, (q.db - (map.max - 40)) / 40); return <rect key={`${q.x}:${q.y}`} x={q.x - 50} y={q.y - 50} width={100} height={100} fill={`hsl(${240 - 240 * k} 90% 50%)`} opacity={0.18 + 0.5 * k} />; })}</g>}
       {(B.sa || B.map) && B.nf && <g pointerEvents="none"><circle cx={B.nf[0]} cy={B.nf[1]} r={70} fill="none" stroke="#4fd8ff" strokeWidth={10} /><path d={`M${B.nf[0] - 100} ${B.nf[1]}H${B.nf[0] + 100}M${B.nf[0]} ${B.nf[1] - 100}V${B.nf[1] + 100}`} stroke="#4fd8ff" strokeWidth={6} /></g>}
-      {circuit.parts.map(p => { const v = p.views.breadboard; if (!v || !LIB[p.type]) return null; const s = sel?.k === 'part' && sel.id === p.id; const cur = Math.abs(res?.sol.iElem[p.label] ?? 0); const d = LIB[p.type]; const multi = d.kind === 'X'; const sw = p.type === 'button';
+      {circuit.parts.map(p => { const v = p.views.breadboard; if (!v || !LIB[p.type]) return null; const s = sel?.k === 'part' && sel.id === p.id; const cur = Math.abs(res?.sol.iElem[p.label] ?? 0); const d = LIB[p.type]; const n = Object.keys(d.pins).length, cat = d.kind === 'P'; const multi = d.kind === 'X' || (cat && n >= 4); const sw = p.type === 'button';
+        const cx = midX(p), wide = cat && n >= 4 ? Math.ceil(n / 2) * 100 + 60 : 0, upright = !!v.rot && d.kind !== 'Q' && !(cat && n >= 3);
         const lab = { fill: '#23262d', stroke: '#eeebe0', strokeWidth: 9, paintOrder: 'stroke' as const, fontWeight: 700, pointerEvents: 'none' as const };
         return <g key={p.id}>
-          <g transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0}${multi ? ' 50 0' : ''})`} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>
+          <g transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0}${multi ? ` ${cx} 0` : ''})`} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>
             <g style={{ filter: 'drop-shadow(8px 12px 6px rgba(0,0,0,.35))' }}><PartArt p={p} glow={sw ? +pressed.has(p.id) : Math.min(1, cur / 0.015)} /></g>
-            <rect x={sw ? -60 : multi ? -180 : -230} y={-110} width={sw ? 320 : 460} height={220} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} /></g>
+            <rect x={wide ? cx - wide / 2 : sw ? -60 : multi ? -180 : -230} y={-110} width={wide || (sw ? 320 : 460)} height={220} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} /></g>
           {sw ? <text x={v.at[0] + 100} y={v.at[1] + 130} textAnchor="middle" fontSize={40} {...lab}>{p.label}</text>
-          : multi ? <text x={v.at[0] + 50} y={v.at[1] + 14} textAnchor="middle" fontSize={40} fill="#fff" fontWeight={700} pointerEvents="none">{p.label}{p.type === 'dip8' ? ' ' + (p.props.model ?? '') : ''}</text>
-          : <text x={v.at[0]} y={v.at[1] - (v.rot && d.kind !== 'Q' ? 0 : 118)} dx={v.rot && d.kind !== 'Q' ? 110 : 0} textAnchor={v.rot && d.kind !== 'Q' ? 'start' : 'middle'} fontSize={44} {...lab}>{p.label}{d.prop && p.type !== 'led' ? ' ' + (p.props[d.prop] ?? '') : ''}</text>}
+          : multi ? <text x={v.at[0] + cx} y={v.at[1] + 14} textAnchor="middle" fontSize={40} fill="#fff" fontWeight={700} pointerEvents="none">{p.label}{p.type === 'dip8' ? ' ' + (p.props.model ?? '') : cat ? ' ' + (p.props.pn ?? '').slice(0, Math.max(6, n)) : ''}</text>
+          : <text x={v.at[0]} y={v.at[1] - (upright ? 0 : 118)} dx={upright ? 110 : 0} textAnchor={upright ? 'start' : 'middle'} fontSize={44} {...lab}>{p.label}{cat ? ' ' + (p.props.value ?? p.props.pn ?? '') : d.prop && p.type !== 'led' ? ' ' + (p.props[d.prop] ?? '') : ''}</text>}
           {partPins(p).map((q, i) => <g key={i} pointerEvents="none"><circle cx={q.x} cy={q.y} r={q.hole ? 15 : 28} fill={q.hole ? '#aab0ba' : 'var(--err)'} stroke={q.hole ? '#5d6470' : 'var(--bg)'} strokeWidth={q.hole ? 5 : 6} />
             {res && p.type !== 'ground' && res.pinV[`${p.id}.${q.pin}`] !== undefined && <text x={q.x} y={q.y + 84} textAnchor="middle" fontSize={38} fill="#8a5a00" stroke="#eeebe0" strokeWidth={8} paintOrder="stroke" fontWeight={700}>{fmt(res.pinV[`${p.id}.${q.pin}`], 'V')}</text>}</g>)}
         </g>; })}

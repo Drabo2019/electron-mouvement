@@ -18,8 +18,15 @@ export function holeAt(x: number, y: number): string | null {
 export const strip = (h: string) => { const [c, r] = h.split(':'); return isRail(r) ? (SUB === 'cu' && r[1] === '-' ? 'rail:GND' : 'rail:' + r) : SUB === 'cu' ? 'pad:' + h : `${c}:${'abcde'.includes(r) ? 't' : 'b'}`; };
 const stripHoles = (s: string): string[] => s.startsWith('pad:') ? [s.slice(4)] : s === 'rail:GND' ? Array.from({ length: COLS }, (_, c) => [`${c}:T-`, `${c}:B-`]).flat() : s.startsWith('rail:') ? Array.from({ length: COLS }, (_, c) => `${c}:${s.slice(5)}`) : (() => { const [c, h] = s.split(':'); return ('t' === h ? 'abcde' : 'fghij').split('').map(r => `${c}:${r}`); })();
 
-export const onBreadboard = (p: Part) => !!LIB[p.type] && LIB[p.type].kind !== 'M' && LIB[p.type].kind !== 'P'; // les cartes restent à côté de la plaque
+export const onBreadboard = (p: Part) => !!LIB[p.type] && LIB[p.type].kind !== 'M'; // les cartes restent à côté de la plaque
 export const GAP_Y = 800; // milieu de la rainure : un circuit DIP s'y pose à cheval (rangées e et f)
+const pinCount = (p: Part) => Object.keys(LIB[p.type]?.pins ?? {}).length;
+// pièce du catalogue à 4 broches ou plus : posée comme un boîtier DIP ; à 3 broches : en ligne, comme un transistor
+const catDip = (p: Part) => LIB[p.type]?.kind === 'P' && pinCount(p) >= 4;
+export const isMulti = (p: Part) => ['X', 'S', 'Q', 'K', 'T'].includes(LIB[p.type]?.kind) || (LIB[p.type]?.kind === 'P' && pinCount(p) >= 3);
+export const straddles = (p: Part) => p.type === 'dip8' || p.type === 'button' || catDip(p);
+// milieu horizontal d'un boîtier, par rapport à « at » : centre du demi-tour
+export const midX = (p: Part) => catDip(p) ? (Math.ceil(pinCount(p) / 2) - 3) * 50 : LIB[p.type]?.kind === 'X' ? 50 : 0;
 // Pièces à plusieurs broches : 4 colonnes à partir de « at » (-100 à +200). DIP : 1 à 4 en bas, 5 à 8 en haut ; rot 180 : demi-tour.
 function multiPins(p: Part): [string, number, number][] {
   // poussoir à cheval sur la rainure : les deux broches d'une même colonne sont reliées dans le boîtier
@@ -27,6 +34,11 @@ function multiPins(p: Part): [string, number, number][] {
   // relais : ses pattes ne sont pas au pas de la plaque, on le raccorde par 5 fils sur des colonnes voisines
   if (p.type === 'relay') return Object.keys(LIB.relay.pins).map((pin, i) => [pin, (i - 2) * 100, 0]);
   const flip = ((((p.views.breadboard?.rot ?? 0) % 360) + 360) % 360) >= 180;
+  if (LIB[p.type].kind === 'P') {
+    const names = Object.keys(LIB[p.type].pins), n = names.length, h = Math.ceil(n / 2);
+    if (n === 3) return names.map((pin, i) => [pin, (flip ? 1 - i : i - 1) * 100, 0]);
+    return names.map((pin, i) => { const x = (i < h ? i : n - 1 - i) * 100 - 100, y = i < h ? 100 : -100; return flip ? [pin, (h - 3) * 100 - x, -y] : [pin, x, y]; });
+  }
   // transistor : 3 colonnes voisines, dans l'ordre des pattes du modèle
   if (p.type === 'npn') return [...npnOf(p).order].map((pin, i) => [pin, (flip ? 1 - i : i - 1) * 100, 0]);
   return Object.keys(LIB[p.type].pins).map((pin, i) => { let x = (i < 4 ? i : 7 - i) * 100 - 100, y = p.type === 'dip8' ? (i < 4 ? 100 : -100) : 0; if (flip) [x, y] = [100 - x, 0 - y]; return [pin, x, y]; });
@@ -34,7 +46,7 @@ function multiPins(p: Part): [string, number, number][] {
 // Jambes d'une pièce sur la plaque : 1re broche à gauche, 2e à droite (rot 90 : verticales).
 export function partPins(p: Part): { pin: string; x: number; y: number; hole: string | null }[] {
   const v = p.views.breadboard, d = LIB[p.type]; if (!v || !onBreadboard(p)) return [];
-  if (d.kind === 'X' || d.kind === 'S' || d.kind === 'Q' || d.kind === 'K' || d.kind === 'T') return multiPins(p).map(([pin, x, y]) => { const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
+  if (isMulti(p)) return multiPins(p).map(([pin, x, y]) => { const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
   const names = Object.keys(d.pins); const r = (((v.rot ?? 0) % 360) + 360) % 360;
   return names.map((pin, i) => { let [x, y] = names.length === 1 ? [0, 0] : i === 0 ? [-200, 0] : [200, 0]; for (let k = 0; k < r / 90; k++) [x, y] = [-y, x]; const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
 }
@@ -107,13 +119,13 @@ export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } 
     if (!onBreadboard(p) || p.views.breadboard) return p;
     const set = occupied({ ...c, parts }), taken = strips();
     const clear = (q: Part) => partPins(q).every(x => x.hole && !set.has(x.hole) && !taken.has(strip(x.hole)));
-    if (['X', 'S', 'Q', 'K', 'T'].includes(LIB[p.type].kind)) {
-      for (const r of p.type === 'dip8' || p.type === 'button' ? [GAP_Y] : [rowY('a'), rowY('j')]) for (let col = 1; col <= COLS - 3; col++) { const q = at(p, col * 100, r); if (clear(q)) return q; }
+    if (isMulti(p)) {
+      for (const r of straddles(p) ? [GAP_Y] : [rowY('a'), rowY('j')]) for (let col = 1; col <= COLS - 2; col++) { const q = at(p, col * 100, r); if (clear(q)) return q; }
       warnings.push(`${p.label} : plus de place sur la plaque.`); return p;
     }
     if (p.type === 'ground') { for (let col = COLS - 2; col >= 0; col--) if (!set.has(`${col}:T-`)) return { ...p, views: { ...p.views, breadboard: { at: [col * 100, 100] as [number, number], rot: 0 } } }; return p; }
     // d'abord un emplacement dont les bandes sont libres ; sinon des trous libres, sans toucher aux bandes d'un circuit ou d'un connecteur
-    const multi = new Set(parts.flatMap(q => ['X', 'S', 'Q', 'K', 'T'].includes(LIB[q.type]?.kind) ? partPins(q).flatMap(x => x.hole ? [strip(x.hole)] : []) : []));
+    const multi = new Set(parts.flatMap(q => isMulti(q) ? partPins(q).flatMap(x => x.hole ? [strip(x.hole)] : []) : []));
     const free = slots.map(([col, r]) => at(p, col * 100, rowY(r)));
     // emplacements espacés d'abord ; sinon n'importe quelle colonne dont les bandes sont libres (plaques étroites) ; en dernier recours des trous libres
     const dense = ['a', 'f'].flatMap(r => Array.from({ length: Math.max(0, COLS - 3) }, (_, i) => at(p, (i + 1) * 100, rowY(r))));
@@ -122,7 +134,7 @@ export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } 
     return q;
   };
   // circuits puis connecteurs d'abord : ce sont eux qui ont le moins d'emplacements possibles
-  const rank = (p: Part) => p.type === 'dip8' ? 0 : LIB[p.type]?.kind === 'X' || LIB[p.type]?.kind === 'T' || p.type === 'button' || p.type === 'npn' || p.type === 'relay' ? 1 : 2;
+  const rank = (p: Part) => p.type === 'dip8' || catDip(p) ? 0 : isMulti(p) ? 1 : 2;
   for (const i of parts.map((_, i) => i).sort((a, b) => rank(parts[a]) - rank(parts[b]))) parts[i] = place(parts[i]);
   return { circuit: { ...c, parts }, warnings };
 }

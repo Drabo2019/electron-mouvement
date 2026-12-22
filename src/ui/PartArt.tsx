@@ -1,7 +1,7 @@
 // Dessin des composants réels (plaque d'essai et tiroir de pièces), vus de dessus : volumes ombrés, pattes métalliques, marquages réels
 // (code couleur des résistances, repère de l'ergot des LED, encoche des circuits intégrés).
 import type { Part } from '../core/circuit';
-import { parseValue } from '../core/library';
+import { LIB, parseValue } from '../core/library';
 
 const BAND = ['#111111', '#7c3f00', '#d62839', '#f57c00', '#fbc02d', '#2e7d32', '#1565c0', '#7b1fa2', '#757575', '#f5f5f5'];
 const GOLD = '#c9a227', SILVER = '#b8bcc4';
@@ -20,9 +20,26 @@ export function bands(value: string | undefined): string[] {
 const Leg = ({ d }: { d: string }) => <g fill="none" strokeLinecap="round"><path d={d} stroke="#5d6470" strokeWidth={15} /><path d={d} stroke="#d5d9e0" strokeWidth={9} /><path d={d} stroke="#fff" strokeWidth={3} opacity={0.7} transform="translate(0 -2)" /></g>;
 const Shade = ({ x, y, w, h, r = 0 }: { x: number; y: number; w: number; h: number; r?: number }) => <><rect x={x} y={y} width={w} height={h * 0.45} rx={r} fill="#fff" opacity={0.28} /><rect x={x} y={y + h * 0.62} width={w} height={h * 0.38} rx={r} fill="#000" opacity={0.18} /></>;
 
+// Pièces du catalogue : forme d'après le symbole pour les discrets, boîtier TO à 3 pattes, sinon boîtier DIP (broche 1 repérée).
+// Mêmes positions de broches que sur la plaque (core/breadboard.ts).
+const BODY: Record<string, string> = { res: '#dcc08a', ldr: '#d9a15a', ntc: '#3f4a3f', ptc: '#e0a53a', mov: '#2457a8', cap: '#e0a53a', capp: '#1d3a6e', ind: '#2f6b4f', bead: '#3a3d45', fuse: '#dfe5ea', xtal: '#c9ced6', dio: '#1c1f26', sch: '#1c1f26', zen: '#b5482f', tvs: '#1c1f26', diac: '#3a6ea5', pd: '#2a3550', led: '#ff5a4a' };
+const Name = ({ x = 0, y = 14, size = 36, children }: { x?: number; y?: number; size?: number; children: string }) => <text x={x} y={y} textAnchor="middle" fontSize={size} fontWeight={700} fill="#fff" stroke="rgba(0,0,0,.7)" strokeWidth={6} paintOrder="stroke">{children}</text>;
+function CatArt({ p }: { p: Part }) {
+  const s = { stroke: 'rgba(0,0,0,.55)', strokeWidth: 6, strokeLinecap: 'round' } as const;
+  const d = LIB[p.type], n = Object.keys(d.pins).length, sym = d.sym ?? '', pn = (p.props.pn ?? '').slice(0, 10);
+  if (n <= 2) return <g><Leg d={n === 1 ? 'M0 0V0' : 'M-200 0H200'} /><rect x={-100} y={-48} width={200} height={96} rx={sym === 'xtal' ? 46 : 22} fill={BODY[sym] ?? '#303640'} {...s} />
+    {['dio', 'sch', 'zen', 'tvs', 'pd'].includes(sym) && <rect x={56} y={-48} width={22} height={96} fill="#cfd3da" />}<Shade x={-100} y={-48} w={200} h={96} r={22} /></g>;
+  if (n === 3) return <g>{[-100, 0, 100].map(x => <rect key={x} x={x - 8} y={-10} width={16} height={104} rx={4} fill="#cfd3da" stroke="none" />)}
+    <rect x={-140} y={-76} width={280} height={130} rx={18} fill={sym === 'spdt' ? '#8b929e' : '#1f232b'} {...s} /><Shade x={-140} y={-76} w={280} h={130} r={18} />{sym === 'spdt' && <circle cx={40} cy={-22} r={30} fill="#20242c" {...s} />}<Name y={20} size={32}>{pn}</Name></g>;
+  const h = Math.ceil(n / 2), w = h * 100 - 20;
+  return <g>{Array.from({ length: n }, (_, i) => <rect key={i} x={(i < h ? i : n - 1 - i) * 100 - 120} y={i < h ? 58 : -118} width={40} height={60} rx={6} fill="#cfd3da" {...s} />)}
+    <rect x={-140} y={-76} width={w} height={152} rx={10} fill="#20242c" {...s} /><Shade x={-140} y={-76} w={w} h={152} r={10} /><path d="M-140-26A26 26 0 0 1-140 26" fill="#0c0e12" stroke="rgba(255,255,255,.25)" strokeWidth={4} /><circle cx={-98} cy={42} r={11} fill="#8b93a1" stroke="none" /></g>;
+}
+
 export default function PartArt({ p, glow }: { p: Part; glow: number }) {
   const s = { stroke: 'rgba(0,0,0,.55)', strokeWidth: 6, strokeLinecap: 'round' } as const;
   const legs = <Leg d="M-200 0H200" />;
+  if (LIB[p.type]?.kind === 'P') return <CatArt p={p} />;
   switch (p.type) {
     case 'resistor': { const [a, b, c, d] = bands(p.props.resistance); return <g>{legs}
       <path d="M-128-26C-150-26-150 26-128 26H128C150 26 150-26 128-26Z" fill="#dcc08a" {...s} /><rect x={-110} y={-40} width={220} height={80} rx={34} fill="#e6cc96" {...s} />
