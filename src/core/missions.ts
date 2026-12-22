@@ -2,7 +2,7 @@
 // (réseaux, simulation, plaque, carte), quelle que soit la façon dont l'apprenant s'y est pris. Textes en français.
 import { compare, onBreadboard } from './breadboard';
 import type { Circuit, Part, View, Wire } from './circuit';
-import { LIB, parseValue, pinPos } from './library';
+import { LIB, parseValue, pinPos, potPos } from './library';
 import { sampleOpamp } from './sampleOpamp';
 import { session, type McuFrame } from './mcu';
 import { drc, hasFoot, ratsnest, schNet } from './pcb';
@@ -145,6 +145,10 @@ const volts = (c: Circuit) => parseValue(of(c, 'battery')[0]?.props.voltage);
 const movAcross = (c: Circuit, a: [Part[], string[]], b: [Part[], string[]]) => c.parts.filter(p => p.props.sym === 'mov').some(p =>
   (['1', '2'] as const).some(n => linked(c, [[p], [n]], a) && linked(c, [[p], [n === '1' ? '2' : '1']], b)));
 const movVolts = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'mov')?.props.value);
+// potentiomètre monté en résistance variable (broche 1 et curseur 2) entre R1 et l'anode de la LED, à la place du fil
+const potSeries = (c: Circuit) => !linked(c, lab(c, 'R1', '2'), pin(c, 'led', 'A')) && of(c, 'potentiometer').some(p =>
+  (['1', '2'] as const).some(n => linked(c, [[p], [n]], lab(c, 'R1', '2')) && linked(c, [[p], [n === '1' ? '2' : '1']], pin(c, 'led', 'A'))));
+const potAt = (c: Circuit) => { const p = of(c, 'potentiometer')[0]; return p ? potPos(p) : NaN; };
 
 // ---------- Missions de programmation : on fait tourner le programme et on regarde ce qu'il fait. ----------
 // Images toutes les 50 ms ; null si le programme ne se compile pas ou s'arrête sur une erreur.
@@ -553,6 +557,17 @@ export const MISSIONS: Mission[] = [
       { text: 'Réglez la pile à 24 V (la surtension) : la LED doit rester dans sa plage de courant.', help: 'Sans varistance, la LED recevrait environ 38 mA et grillerait. Avec elle, le point protégé reste à environ 12 V.', done: c => volts(c) >= 20 && lit(ledMa(c, false)) },
     ],
     quiz: { q: 'Une varistance a absorbé plusieurs fortes surtensions. Que lui arrive-t-il ?', options: ['elle s\'use et doit finir par être remplacée', 'elle devient de plus en plus efficace', 'rien, elle est éternelle'], answer: 0, why: 'Une varistance (à oxyde métallique) est faite de grains d\'oxyde de zinc : chaque pointe absorbée l\'abîme un peu. On la place après un fusible, qui saute si elle finit en court-circuit. On la trouve à l\'entrée secteur des alimentations et dans les multiprises parafoudre.' },
+  },
+  {
+    id: 'pot', title: TITLES.pot, goal: 'Découvrez le potentiomètre : une résistance que l\'on règle en tournant un bouton. Il dose ici la luminosité de la LED.', view: 'schematic',
+    start: from('Mission : le potentiomètre', 'La LED est allumée avec une luminosité fixe. Un potentiomètre va permettre de la régler à la main, sans programme.'),
+    steps: [
+      { text: 'Ajoutez un potentiomètre.', help: 'Le bouton « ＋ pièces » en haut ouvre le tiroir. Il a trois broches : les deux extrémités (1 et 3) et le curseur (2), qui se déplace sur la piste.', done: has('potentiometer') },
+      { text: 'Placez-le en série entre R1 et la LED, avec la broche 1 et le curseur (2) : supprimez le fil entre R1 et l\'anode (A) de la LED.', help: 'Touchez le fil puis « Supprimer ». Pour relier deux broches, touchez la première puis la seconde. La broche 3 reste libre.', done: potSeries },
+      { text: 'Tournez le bouton jusqu\'à 0 % : la LED brille à pleine puissance.', help: 'Touchez le potentiomètre : sa réglette apparaît (elle est aussi affichée pendant la simulation). À 0 %, il n\'y a presque aucune résistance entre la broche 1 et le curseur.', done: c => potSeries(c) && (potAt(c) >= 90 || (potAt(c) <= 10 && lit(ledMa(c, false)))) },
+      { text: 'Tournez-le jusqu\'à 100 % : la LED est à peine allumée.', help: 'À 100 %, toute la piste de 10 kΩ est dans le circuit : il passe moins de 1 mA.', done: c => potSeries(c) && potAt(c) >= 90 && ledMa(c, false) < 1 },
+    ],
+    quiz: { q: 'Pourquoi garder R1 en série avec le potentiomètre ?', options: ['à 0 % le potentiomètre vaut presque 0 Ω : R1 protège alors la LED', 'pour que la LED brille davantage', 'sans elle le potentiomètre ne tournerait pas'], answer: 0, why: 'Branché sur deux broches (une extrémité et le curseur), un potentiomètre est une résistance variable, appelée rhéostat. Branché sur les trois, c\'est un diviseur de tension : c\'est ainsi qu\'un Arduino lit sa position.' },
   },
   {
     id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',

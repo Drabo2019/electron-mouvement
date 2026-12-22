@@ -302,6 +302,13 @@ const setMov = (c: Circuit, v: string): Circuit => ({ ...c, parts: c.parts.map(p
 assert.ok(ledMa(surge(mv), false) > 25, 'varistance 275 V : la surtension passe');
 mv = setMov(mv, '12V'); step(mvM, mv, 4); mv = surge(mv); step(mvM, mv, 5);
 
+// 33. Potentiomètre en rhéostat : en série avec la LED, vive à 0 %, à peine allumée à 100 %
+const poM = get('pot'); let po = poM.start(); step(poM, po, 0);
+po = addPart(po, 'potentiometer', 'P1', { resistance: '10k' }); step(poM, po, 1);
+po = unwire(po, 'R1', 'LED1'); po = connect(connect(po, 'R1.2', 'P1.1'), 'P1.2', 'LED1.A'); step(poM, po, 2);
+const setPot = (c: Circuit, pos: string): Circuit => ({ ...c, parts: c.parts.map(p => p.label === 'P1' ? { ...p, props: { ...p.props, pos } } : p) });
+po = setPot(po, '0'); step(poM, po, 3); po = setPot(po, '100'); step(poM, po, 4);
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');
