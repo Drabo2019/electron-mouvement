@@ -4,7 +4,7 @@ import { LIB, canonPin, coilOf, npnOf, parseValue, potPos } from '../core/librar
 import { opampOf } from './opamp';
 import { discOf, slotsOf } from './discrete';
 
-export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; r?: number /* résistance du fil d'un enroulement */; mutual?: { label: string; m: number } /* enroulement couplé (transformateur) */; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */ } // hidden : élément interne d'un circuit intégré
+export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; r?: number /* résistance du fil d'un enroulement */; mutual?: { label: string; m: number } /* enroulement couplé (transformateur) */; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */; f?: number /* fréquence d'une source alternative */ } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
 export interface Timer { label: string; gnd: number; trig: number; out: number; reset: number | null; ctrl: number; thr: number; dis: number; vcc: number; tn: number }
 export interface Switch { partId: number; a: number; b: number; nc?: boolean } // bouton poussoir, ouvert au repos (nc : fermé au repos)
@@ -71,6 +71,9 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
         } else if (ds.t === 'X') { // primaire 1-2, secondaire 3-4 : deux inductances couplées à 99,9 %
           const L1 = 10, L2 = L1 * ds.ratio ** 2, m = 0.999 * Math.sqrt(L1 * L2), s = `${p.label}.s`;
           elements.push({ kind: 'L', label: p.label, partId: p.id, a: at('1'), b: at('2'), value: L1, r: 10, mutual: { label: s, m } }, { kind: 'L', label: s, partId: p.id, a: at('3'), b: at('4'), value: L2, r: 10, mutual: { label: p.label, m } });
+        } else if (ds.t === 'Y') { // branche série R-L-C, résonante à f0 ; surtension volontairement faible (un vrai quartz mettrait des secondes à démarrer)
+          const X = 10000, w = 2 * Math.PI * ds.f0, mid = ++n;
+          elements.push({ kind: 'C', label: p.label, partId: p.id, a: at('1'), b: mid, value: 1 / (w * X) }, { kind: 'L', label: `${p.label}.m`, partId: p.id, a: mid, b: at('2'), value: X / w, r: 50 });
         } else if (ds.t === 'D') {
           const a = at('1'), b = at('2'), model = { is: ds.is, n: ds.n }; if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
           if (!ds.bi) elements.push({ kind: 'D', label: p.label, partId: p.id, a, b, value: 0, model });
@@ -124,9 +127,9 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
     else {
       const v = p.type === 'buzzer' ? 10000 : parseValue(p.props[d.prop], parseValue(d.def));
       if (!(v > 0)) { warnings.push(`${p.label} : valeur invalide.`); continue; }
-      // « 9V~ » : source alternative 50 Hz, la valeur est la tension de crête
-      const ac = d.kind === 'V' && /~|ac/i.test(p.props[d.prop] ?? '');
-      elements.push({ kind: d.kind as 'R' | 'C' | 'V', label: p.label, partId: p.id, a, b, value: v, ...(ac ? { wave: (t: number) => v * Math.sin(2 * Math.PI * AC_HZ * t) } : {}) });
+      // « 9V~ » : source alternative 50 Hz, « 9V~32.768k » à cette fréquence ; la valeur est la tension de crête
+      const ac = d.kind === 'V' && /~|ac/i.test(p.props[d.prop] ?? ''), f = parseValue((p.props[d.prop] ?? '').split(/~|ac/i)[1], AC_HZ) || AC_HZ;
+      elements.push({ kind: d.kind as 'R' | 'C' | 'V', label: p.label, partId: p.id, a, b, value: v, ...(ac ? { f, wave: (t: number) => v * Math.sin(2 * Math.PI * f * t) } : {}) });
     }
   }
   // Cartes : alimentations et sorties = source en série avec une résistance ; entrée avec tirage = 45 kΩ vers l'alimentation.
@@ -165,7 +168,7 @@ export function toSpice(c: Circuit, nl = buildNetlist(c)): string {
   for (const t of nl.timers) L.push(`* ${t.label} (NE555) non exporté : ajoutez son modèle SPICE.`);
   for (const e of nl.elements.filter(e => !e.hidden)) {
     if (e.kind === 'D') { const m = `M${e.label.replace(/\W/g, '')}`; models.add(`.model ${m} D(IS=${e.model!.is.toExponential(3)} N=${e.model!.n})`); L.push(`D${e.label} ${e.a} ${e.b} ${m}`); }
-    else if (e.kind === 'V') L.push(`V${e.label} ${e.a} ${e.b} ${e.wave ? `SIN(0 ${e.value} ${AC_HZ})` : `DC ${e.value}`}`);
+    else if (e.kind === 'V') L.push(`V${e.label} ${e.a} ${e.b} ${e.wave ? `SIN(0 ${e.value} ${e.f})` : `DC ${e.value}`}`);
     else L.push(`${e.kind}${e.label} ${e.a} ${e.b} ${e.value}`);
     if (e.mutual && e.label < e.mutual.label) L.push(`K${e.label} L${e.label} L${e.mutual.label} 0.999`);
   }

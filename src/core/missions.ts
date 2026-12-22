@@ -1,7 +1,7 @@
 // Missions guidées : un montage à réaliser pas à pas. Chaque étape se vérifie sur le circuit lui-même
 // (réseaux, simulation, plaque, carte), quelle que soit la façon dont l'apprenant s'y est pris. Textes en français.
 import { compare, onBreadboard } from './breadboard';
-import type { Circuit, Part, View, Wire } from './circuit';
+import { addPart, connect, type Circuit, type Part, type View, type Wire } from './circuit';
 import { LIB, parseValue, pinPos, potPos } from './library';
 import { sampleOpamp } from './sampleOpamp';
 import { session, type McuFrame } from './mcu';
@@ -151,6 +151,18 @@ const winding = (c: Circuit, [x, y]: [string, string], a: [Part[], string[]], b:
 const wound = (c: Circuit) => winding(c, ['1', '2'], plus(c), gnd(c)) && winding(c, ['3', '4'], lab(c, 'R1', '1'), gnd(c)) && !linked(c, plus(c), lab(c, 'R1', '1'));
 const alternating = (c: Circuit) => /~|ac/i.test(of(c, 'battery')[0]?.props.voltage ?? '');
 const stepDown = (c: Circuit) => /^\s*2\s*:\s*1\s*$/.test(c.parts.find(p => p.props.sym === 'xfmr')?.props.value ?? '');
+// quartz du catalogue alimenté à sa fréquence de résonance (à 1 % près)
+const sourceHz = (c: Circuit) => alternating(c) ? parseValue((of(c, 'battery')[0]?.props.voltage ?? '').split(/~|ac/i)[1], 50) : 0;
+const tuned = (c: Circuit) => c.parts.some(p => p.props.sym === 'xtal' && near(sourceHz(c), parseValue(p.props.value)) && Math.abs(sourceHz(c) / parseValue(p.props.value) - 1) < 0.01);
+const crystalIn = (c: Circuit) => inline(c, 'xtal', plus(c), lab(c, 'R1', '1')) && !linked(c, plus(c), lab(c, 'R1', '1'));
+// montage de départ du quartz : la LED, plus une diode tête-bêche qui laisse repasser l'alternance inverse
+const quartzStart = (): Circuit => {
+  let c = from('Mission : le quartz', 'La LED est allumée sous 9 V. La diode D1, montée à l\'envers sur elle, servira au courant alternatif.')();
+  c = addPart(c, 'diode', 'D1');
+  const [x, y] = c.parts.find(p => p.label === 'LED1')!.views.schematic!.at; // retournée, juste au-dessus de la LED
+  c.parts.find(p => p.label === 'D1')!.views.schematic = { at: [x, y - 300], rot: 180 };
+  return connect(connect(c, 'D1.A', 'LED1.K'), 'D1.K', 'LED1.A');
+};
 const movVolts = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'mov')?.props.value);
 // potentiomètre monté en résistance variable (broche 1 et curseur 2) entre R1 et l'anode de la LED, à la place du fil
 const potSeries = (c: Circuit) => !linked(c, lab(c, 'R1', '2'), pin(c, 'led', 'A')) && of(c, 'potentiometer').some(p =>
@@ -658,6 +670,17 @@ export const MISSIONS: Mission[] = [
       { text: 'Réglez le rapport du transformateur sur « 2:1 » : la tension est divisée par deux et la LED brille moins.', help: 'Double-touchez le transformateur. Deux fois moins de spires au secondaire donnent deux fois moins de tension, mais deux fois plus de courant disponible. C\'est un abaisseur, comme dans un chargeur.', done: c => wound(c) && alternating(c) && stepDown(c) && lit(ledMa(c, false)) },
     ],
     quiz: { q: 'Que se passe-t-il si on branche le primaire d\'un transformateur sur une tension continue ?', options: ['rien au secondaire, et le primaire chauffe', 'le secondaire donne la même tension continue', 'la tension est multipliée par le rapport'], answer: 0, why: 'Seule une variation du champ magnétique induit une tension. En continu, le primaire n\'est qu\'un fil de faible résistance : le courant devient fort et peut le griller. En alternatif, le transformateur change la tension et isole la sortie du secteur, comme dans les chargeurs.' },
+  },
+  {
+    id: 'quartz', title: TITLES.quartz, goal: 'Découvrez le quartz : une lame qui vibre à une fréquence très précise. Il bloque le continu et ne laisse bien passer que sa propre fréquence.', view: 'schematic',
+    start: quartzStart,
+    steps: [
+      { text: 'Ajoutez un quartz de montre depuis le catalogue (cherchez « XTAL », le 32,768 kHz).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; il a deux broches, sans polarité. Sa valeur est sa fréquence de résonance.', done: c => c.parts.some(p => p.props.sym === 'xtal') },
+      { text: 'Placez-le entre la pile + et R1 : supprimez le fil entre pile + et R1, puis passez par le quartz. La LED s\'éteint.', help: 'Touchez le fil puis « Supprimer ». En continu le quartz se comporte comme un tout petit condensateur : rien ne passe.', done: c => crystalIn(c) && (alternating(c) || ledMa(c, false) < 0.1) },
+      { text: 'Réglez la pile sur « 9V~1k » (alternatif, 1 kHz) : la LED reste éteinte.', help: 'Double-touchez la pile. Loin de sa fréquence, le quartz oppose une très grande impédance.', done: c => crystalIn(c) && alternating(c) && (tuned(c) || ledMa(c, false) < 0.1) },
+      { text: 'Réglez maintenant « 9V~32.768k », la fréquence du quartz : la LED s\'allume.', help: 'À la résonance, l\'impédance du quartz devient faible et le courant passe. La simulation lui donne une résonance bien plus large qu\'en vrai, où l\'écart toléré est d\'environ 0,002 %.', done: c => crystalIn(c) && tuned(c) && lit(ledMa(c, false)) },
+    ],
+    quiz: { q: 'Pourquoi met-on un quartz à côté d\'un microcontrôleur ?', options: ['pour lui donner un rythme d\'horloge très précis', 'pour stocker de l\'énergie', 'pour protéger contre les surtensions'], answer: 0, why: 'Placé dans un oscillateur avec deux petits condensateurs (12 à 33 pF), le quartz fixe la fréquence à quelques dizaines de millionièmes près. 32 768 = 2¹⁵ : en divisant quinze fois par deux, une montre obtient exactement une impulsion par seconde.' },
   },
   {
     id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',

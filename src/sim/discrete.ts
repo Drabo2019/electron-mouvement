@@ -8,6 +8,7 @@ export type Disc =
   | { t: 'R' | 'C' | 'L'; value: number }
   | { t: 'D'; is: number; n: number; vz?: number; bi?: boolean }
   | { t: 'X'; ratio: number } // transformateur : spires du secondaire / spires du primaire
+  | { t: 'Y'; f0: number } // quartz : fréquence de résonance (Hz)
   | { t: 'Q'; pol: 1 | -1 }
   | { t: 'F'; pol: 1 | -1; vth: number; k: number; igbt?: boolean }
   | { t: 'THY'; bi: boolean; vbo: number; gate: boolean };
@@ -36,6 +37,7 @@ export function discOf(p: Part): Disc | null {
     case 'bead': case 'fuse': return { t: 'R', value: FIXED[sym] };
     case 'cap': case 'capp': return { t: 'C', value: num(val, 1e-7) };
     case 'xfmr': { const m = /^\s*(\d*\.?\d+)\s*:\s*(\d*\.?\d+)/.exec(val ?? ''); return { t: 'X', ratio: m && +m[1] > 0 && +m[2] > 0 ? +m[2] / +m[1] : 1 }; }
+    case 'xtal': return { t: 'Y', f0: num(val, 16e6) };
     case 'ind': return { t: 'L', value: num(val, 1e-5) };
     case 'dio': case 'led': case 'pd': return { t: 'D', ...SILICON };
     case 'sch': return { t: 'D', ...SCHOTTKY };

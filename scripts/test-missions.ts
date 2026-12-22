@@ -351,6 +351,16 @@ const ma1 = ledMa(xf, false);
 xf = { ...xf, parts: xf.parts.map(p => p.label === qX ? { ...p, props: { ...p.props, value: '2:1' } } : p) }; step(xfM, xf, 4);
 assert.ok(ma1 > 12 && ma1 < 16 && ledMa(xf, false) > 3 && ledMa(xf, false) < 7, `transformateur ${ma1} puis ${ledMa(xf, false)} mA`);
 
+// 34. Quartz : bloque le continu et le 1 kHz, laisse passer sa fréquence
+const qzM = get('quartz'); let xt = qzM.start(); step(qzM, xt, 0);
+xt = makePart(xt, allCat.find(p => p.id === 'XTAL-32K')!, [600, 400]); step(qzM, xt, 1); const qY = xt.parts.find(p => p.props.sym === 'xtal')!.label;
+xt = connect(connect(unwire(xt, 'VCC1', 'R1'), 'VCC1.+', qY + '.1'), qY + '.2', 'R1.1'); step(qzM, xt, 2);
+const feed = (voltage: string): Circuit => ({ ...xt, parts: xt.parts.map(p => p.label === 'VCC1' ? { ...p, props: { ...p.props, voltage } } : p) });
+step(qzM, feed('9V~1k'), 3); step(qzM, feed('9V~32.768k'), 4);
+const t0 = Date.now(), maQ = ledMa(feed('9V~32.768k'), false);
+assert.ok(maQ > 5 && maQ < 20 && ledMa(feed('9V~16k'), false) < 3, `quartz ${maQ} mA`);
+console.log('quartz', maQ.toFixed(1), 'mA,', Date.now() - t0, 'ms pour deux simulations');
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');
