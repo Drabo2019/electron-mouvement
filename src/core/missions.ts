@@ -136,6 +136,8 @@ const afterRelease = (() => { const known = new WeakMap<Circuit, [number, number
 const ldrOhms = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'ldr')?.props.value);
 // idem pour la thermistance CTN
 const ntcOhms = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'ntc')?.props.value);
+// idem pour la thermistance CTP
+const ptcOhms = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'ptc')?.props.value);
 // calibre (ampères) du fusible du catalogue
 const fuseAmps = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'fuse')?.props.value);
 const volts = (c: Circuit) => parseValue(of(c, 'battery')[0]?.props.voltage);
@@ -525,6 +527,16 @@ export const MISSIONS: Mission[] = [
       { text: 'Simulez un grand froid : réglez-la à 100 kΩ (environ -20 °C). La LED s\'éteint.', help: 'Plus une CTN est froide, plus sa résistance est grande : dans un congélateur, environ dix fois sa valeur à 25 °C.', done: c => inline(c, 'ntc', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && ntcOhms(c) >= 1e5 && ledMa(c, false) < 0.1 },
     ],
     quiz: { q: 'Quand une thermistance CTN chauffe, sa résistance…', options: ['diminue', 'augmente', 'ne change pas'], answer: 0, why: 'CTN signifie coefficient de température négatif : la chaleur libère des charges dans le matériau, qui conduit mieux, donc sa résistance baisse. On s\'en sert pour mesurer une température (thermostats, surveillance de batteries) et pour limiter le courant d\'appel. Une CTP fait l\'inverse.' },
+  },
+  {
+    id: 'ptc', title: TITLES.ptc, goal: 'Découvrez la thermistance CTP (PTC) : sa résistance augmente quand la température monte. Elle protège ici la LED, qui s\'éteint en cas de surchauffe.', view: 'schematic',
+    start: from('Mission : la thermistance CTP', 'La LED est allumée en permanence. Une thermistance CTP du catalogue va l\'éteindre en cas de surchauffe.'),
+    steps: [
+      { text: 'Ajoutez une thermistance CTP depuis le catalogue (cherchez « PTC »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; prenez « Thermistor PTC » (deux broches, sans polarité). Sa valeur (100 Ω par défaut) est sa résistance à température ambiante. « PTC-RESETTABLE » est un fusible réarmable, pas cette pièce.', done: c => c.parts.some(p => p.props.sym === 'ptc') },
+      { text: 'Placez-la en série entre R1 et la LED : supprimez le fil entre R1 et l\'anode (A) de la LED, puis passez par la thermistance. À 100 Ω (température ambiante), la LED reste allumée.', help: 'Touchez le fil puis « Supprimer ». 100 Ω ne changent presque pas le courant : environ 12 mA au lieu de 15 mA.', done: c => inline(c, 'ptc', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && !linked(c, lab(c, 'R1', '2'), pin(c, 'led', 'A')) },
+      { text: 'Simulez une surchauffe : réglez la CTP à 10 kΩ. La LED s\'éteint.', help: 'Double-touchez la thermistance pour changer sa valeur. Au-dessus de sa température de basculement (souvent vers 100 °C), la résistance d\'une CTP s\'envole.', done: c => inline(c, 'ptc', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && ptcOhms(c) >= 1e4 && ledMa(c, false) < 1 },
+    ],
+    quiz: { q: 'Quand une thermistance CTP chauffe, sa résistance…', options: ['augmente', 'diminue', 'ne change pas'], answer: 0, why: 'CTP signifie coefficient de température positif : la résistance monte avec la chaleur, brusquement au-delà d\'une certaine température. C\'est une protection qui se régule seule (moteurs, batteries, chargeurs) ou un élément chauffant qui se limite lui-même. Une CTN fait l\'inverse.' },
   },
   {
     id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',

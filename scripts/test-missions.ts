@@ -286,6 +286,12 @@ nt = unwire(nt, 'R1', 'LED1'); nt = connect(connect(nt, 'R1.2', qNtc + '.1'), qN
 const setNtc = (c: Circuit, v: string): Circuit => ({ ...c, parts: c.parts.map(p => p.label === qNtc ? { ...p, props: { ...p.props, value: v } } : p) });
 nt = setNtc(nt, '1k'); step(ntM, nt, 3); nt = setNtc(nt, '100k'); step(ntM, nt, 4);
 
+// 31. Thermistance CTP : en série avec la LED, allumée à 100 Ω, éteinte à 10 kΩ (surchauffe)
+const ptM = get('ptc'); let pt = ptM.start(); step(ptM, pt, 0);
+pt = makePart(pt, allCat.find(p => p.id === 'PTC')!, [600, 400]); step(ptM, pt, 1); const qPtc = pt.parts.find(p => p.props.sym === 'ptc')!.label;
+pt = unwire(pt, 'R1', 'LED1'); pt = connect(connect(pt, 'R1.2', qPtc + '.1'), qPtc + '.2', 'LED1.A'); step(ptM, pt, 2); assert.ok(ledMa(pt, false) > 3, 'CTP à 100 Ω : LED allumée');
+pt = { ...pt, parts: pt.parts.map(p => p.label === qPtc ? { ...p, props: { ...p.props, value: '10k' } } : p) }; step(ptM, pt, 3);
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');
