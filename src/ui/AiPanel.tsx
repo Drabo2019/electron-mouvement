@@ -1,23 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Circuit } from '../core/circuit';
 import type { Dict, Lang } from '../i18n';
-import { applyAnswer, ask, cfg, chatPrompt, isOffline, listModels, loadSettings, saveSettings, review, NO_KEY, SERVICES, type AiSettings, type Cfg, type Provider } from '../ai/assistant';
+import { applyAnswer, ask, cfg, chatPrompt, isOffline, listModels, loadSettings, saveSettings, summary, review, NO_KEY, SERVICES, type AiSettings, type Cfg, type Provider } from '../ai/assistant';
 import { connectOpenRouter } from '../ai/openrouter';
 import { tr } from '../core/errLang';
 import { aiText } from './aiText';
+import GuidePanel, { type GuideOpen } from './GuidePanel';
+import { guideText } from './guideText';
 
 const CHATS = [['ChatGPT', 'https://chatgpt.com'], ['Claude', 'https://claude.ai/new'], ['DeepSeek', 'https://chat.deepseek.com'], ['Kimi', 'https://www.kimi.com'], ['GLM (Z.ai)', 'https://chat.z.ai'], ['Gemini', 'https://gemini.google.com'], ['Le Chat', 'https://chat.mistral.ai']];
 const KEYED = (Object.keys(SERVICES) as Provider[]).filter(p => p !== 'offline' && !NO_KEY.includes(p));
 
 // context : salon depuis lequel l'aide est demandée, ajouté à la question.
-export default function AiPanel({ t, lang, circuit, setCircuit, context }: { t: Dict; lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void; context?: string }) {
-  const x = aiText(lang);
+export default function AiPanel({ t, lang, circuit, setCircuit, context, open }: { open: GuideOpen; t: Dict; lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void; context?: string }) {
+  const x = aiText(lang), g = guideText(lang);
   const [s, setS] = useState<AiSettings>(loadSettings);
   const [prompt, setPrompt] = useState(''); const [log, setLog] = useState<string[]>([]); const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState(''); const [copy, setCopy] = useState(''); const [models, setModels] = useState<string[]>([]);
   const ctl = useRef<AbortController>(undefined);
   const [before, setBefore] = useState<Circuit | null>(null); // l'IA peut remplacer un programme : on peut revenir
   const p = s.provider, c = cfg(s), svc = SERVICES[p];
+  const [online, setOnline] = useState(p !== 'offline'); // replié tant qu'aucune IA n'a été choisie
   const save = (n: AiSettings) => { setS(n); saveSettings(n); };
   const upd = (v: Partial<Cfg>) => save({ ...s, by: { ...s.by, [p]: { ...c, ...v } } });
   const say = (...m: string[]) => setLog(l => [...l, ...m]);
@@ -48,6 +51,10 @@ export default function AiPanel({ t, lang, circuit, setCircuit, context }: { t: 
   const or = s.by.openrouter ?? {}, activate = p === 'offline' || p === 'chat' || p === 'openrouter' && !c.key;
   const turnOn = () => { save({ ...s, provider: 'openrouter', by: { ...s.by, openrouter: { ...or, ok: true } } }); if (!or.key) connectOpenRouter(); };
   return <>
+    <GuidePanel lang={lang} open={open} />
+    <details className="card" open={online} onToggle={e => setOnline(e.currentTarget.open)}>
+    <summary><strong>{g.online}</strong></summary>
+    <p className="warn">{g.age}</p>
     {activate && <div className="card">
       <p style={{ marginTop: 0 }}>{x.h_activate}</p>
       <label className="consent"><input type="checkbox" checked={!!or.ok} onChange={e => save({ ...s, by: { ...s.by, openrouter: { ...or, ok: e.target.checked } } })} /> {x.consent.replace('{s}', SERVICES.openrouter.name)}</label>
@@ -87,6 +94,8 @@ export default function AiPanel({ t, lang, circuit, setCircuit, context }: { t: 
         <textarea aria-label={x.paste} placeholder={x.paste} value={answer} onChange={e => setAnswer(e.target.value)} />
         <div className="row"><button disabled={!answer.trim()} onClick={apply}>{x.apply}</button></div>
       </>}
+      <details><summary>{g.sent}</summary><pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '.75rem' }}>{summary(circuit)}</pre></details>
       {log.map((m, i) => m && <p key={i} className="chat">{m}</p>)}
-    </div></>;
+    </div>
+    </details></>;
 }

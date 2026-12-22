@@ -191,6 +191,7 @@ export const SW: [RegExp, string | ((...m: string[]) => string)][] = [
   R('(\\S+) : (\\S+) V sur une broche (\\S+) V, la carte serait abîmée\\.', '$1: V $2 kwenye pini ya V $3, bodi ingeharibika.'),
   R('LED sans résistance en série : risque de destruction\\. Ajoutez R = \\(Vs − Vf\\) / I, ex\\. (\\S+) Ω pour 9 V\\.', 'LED bila kipingamizi cha mfululizo: hatari ya kuharibika. Ongeza R = (Vs − Vf) / I, mf. Ω $1 kwa V 9.'),
   R('(\\S+) n\'est relié à rien\\.', '$1 haijaunganishwa na kitu chochote.'),
+  R('(\\S+) : des broches sont câblées mais le programme n\'est pas écrit, la simulation ne fera rien\\.', '$1: pini zimeunganishwa lakini programu haijaandikwa, uigaji hautafanya chochote.'),
   R('Aucune source d\'alimentation\\.', 'Hakuna chanzo cha nguvu.'),
   R('(\\S+) : non placée sur la plaque\\.', '$1: haijawekwa kwenye ubao wa majaribio.'),
   R('(\\S+) : hors de la plaque\\.', '$1: iko nje ya ubao wa majaribio.'),

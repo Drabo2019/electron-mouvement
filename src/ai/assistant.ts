@@ -92,6 +92,12 @@ export function review(c: Circuit): string[] {
   if (leds.length && !hasR) out.push('LED sans résistance en série : risque de destruction. Ajoutez R = (Vs − Vf) / I, ex. ' + ledResistor(9) + ' Ω pour 9 V.');
   const linked = new Set(c.wires.flatMap(w => [w.from?.part, w.to?.part]));
   c.parts.filter(p => !linked.has(p.id) && !p.type.startsWith('pcb') && p.type !== 'breadboard').forEach(p => out.push(`${p.label} n'est relié à rien.`));
+  // broche de signal câblée mais programme d'exemple intact : la simulation ne ferait rien
+  for (const p of boardParts(c)) {
+    const b = BOARDS[p.type], led = [b.led, 'D' + b.led, 'GP' + b.led].map(String);
+    const wired = c.wires.flatMap(w => [w.from, w.to]).some(e => e?.part === p.id && /^(D|GP|P[ABC])\d/.test(e.pin) && !led.includes(e.pin));
+    if (wired && !b.noSim && codeOf(p) === (isPython(p) ? b.py : b.code)) out.push(`${p.label} : des broches sont câblées mais le programme n'est pas écrit, la simulation ne fera rien.`);
+  }
   if (c.parts.length && !c.parts.some(p => ['battery', 'power', 'supply', 'esp32', 'uno', 'pico', 'stm32', 'pic'].includes(p.type))) out.push("Aucune source d'alimentation.");
   return out;
 }
@@ -99,7 +105,7 @@ export function review(c: Circuit): string[] {
 // ---------- Boucle agent ----------
 const SYSTEM = [
   "Tu es l'assistant de Électron Mouvement, atelier d'électronique pour apprenants (souvent hors-ligne, matériel de récupération). Réponds dans la langue de l'utilisateur, simplement, en texte brut sans Markdown.",
-  "Pour créer ou modifier un circuit ou un programme, utilise les outils. Après une modification, termine par `review`.",
+  "Pour créer ou modifier un circuit ou un programme, utilise les outils. Dès qu'une carte est câblée, écris son programme avec `write_code`, sinon rien ne fonctionne à la simulation. N'appelle pas un montage d'un nom qu'il ne mérite pas : dis ce qui est simplifié. Après une modification, termine par `review`.",
   "Câblage : résistance en série avec chaque LED, résistance de tirage sur les boutons (ou INPUT_PULLUP) et les bases de transistor, diode de roue libre sur les charges inductives, condensateur de découplage près des circuits intégrés et 100 µF près d'un servomoteur. Ne tire jamais le courant d'un moteur ou d'un relais d'une broche de carte. Explique en une phrase l'intérêt CEM de ce que tu ajoutes.",
   "Le simulateur ne comprend qu'une partie des langages. C++ Arduino : variables, tableaux, fonctions, if/for/while/do, #define simple, pinMode, digitalWrite, digitalRead, analogRead, analogWrite, tone, noTone, delay, millis, map, constrain, random, Serial.print/println, bibliothèque Servo ; pas de switch, struct, classes, pointeurs, autres bibliothèques ni interruptions. MicroPython (ESP32 et Pico) : variables, listes, tuples, f-strings, if/while/for, fonctions, global, modules machine (Pin, PWM, ADC), time, random ; pas de classes, dictionnaires, compréhensions, tranches ni interruptions.",
   "STM32 Blue Pill : C++ Arduino (STM32duino), broches PA0, PB1… ; la LED PC13 s'allume à LOW ; pas de MicroPython ici. PIC16F877A : C pour XC8 avec language cpp, non simulé ni vérifié, dis-le.",

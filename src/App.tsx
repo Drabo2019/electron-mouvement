@@ -129,6 +129,13 @@ export default function App() {
     const m = (await import('./core/missions')).MISSIONS.find(x => x.id === id); if (!m) return; const { localStart } = await import('./core/missionsL');
     setReport([]); setError(''); load(localStart(m.start(), m.id, lang), m.id); setView(m.view);
   };
+  // boutons du Guide : ouvrir un montage, une mission, un projet ou un salon
+  const openGuide = (kind: 'example' | 'mission' | 'project' | 'breadboard' | 'learn', id = '') => {
+    if (kind === 'learn') return setTab('learn');
+    if (kind === 'project') { setProjFocus(id); return setTab('projects'); }
+    setTab('view');
+    if (kind === 'breadboard') setView('breadboard'); else if (kind === 'mission') startMission(id); else example(id);
+  };
   const state = mission ? { id: mission, lang, setView, quit: () => setMission(''), start: startMission, win: (id: string) => setWon(w => w.includes(id) ? w : [...w, id]) } : null;
   const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['iot', IOT_LABEL], ['learn', LEARN_LABEL[lang]], ['projects', PROJECTS_LABEL[lang]], ['boards', t.tab_boards], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['docs', DOCS_LABEL[lang]], ['about', t.tab_about]];
 
@@ -188,7 +195,7 @@ export default function App() {
       </>}
       <Suspense fallback={<p>…</p>}>
         {tab === 'hw' && <HardwarePanel t={t} circuit={circuit} />}
-        {tab === 'ai' && <AiPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} />}
+        {tab === 'ai' && <AiPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} open={openGuide} />}
         {tab === 'community' && <CommunityPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} />}
       </Suspense>
       {tab === 'iot' && <Suspense fallback={<p>…</p>}><IotStudio lang={lang} circuit={circuit} setCircuit={setRaw} go={setTab} onSimulate={c => { setReport([]); setError(''); load(c); setView('schematic'); setTab('view'); }} /></Suspense>}
@@ -199,7 +206,7 @@ export default function App() {
     {tab !== 'ai' && tab !== 'home' && helper !== 'open' && <button className="p aifab" onClick={() => setHelper('open')}>✨ {aiText(lang).ask_ai}</button>}
     {tab !== 'ai' && helper !== 'no' && <aside className="aidrawer" hidden={helper !== 'open'} aria-label={t.tab_ai}>
       <div className="row" style={{ justifyContent: 'space-between' }}><strong>✨ {t.tab_ai}</strong><button onClick={() => setHelper('hidden')}>✕ {aiText(lang).close}</button></div>
-      <Suspense fallback={<p>…</p>}><AiPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} context={salonName} /></Suspense>
+      <Suspense fallback={<p>…</p>}><AiPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} context={salonName} open={openGuide} /></Suspense>
     </aside>}
   </>);
 }

@@ -191,6 +191,7 @@ export const AR: [RegExp, string | ((...m: string[]) => string)][] = [
   R('(\\S+) : (\\S+) V sur une broche (\\S+) V, la carte serait abîmée\\.', '$1: $2 V على طرف $3 V، وستتضرر اللوحة.'),
   R('LED sans résistance en série : risque de destruction\\. Ajoutez R = \\(Vs − Vf\\) / I, ex\\. (\\S+) Ω pour 9 V\\.', 'LED دون مقاومة على التسلسل: خطر التلف. أضف R = (Vs − Vf) / I، مثلًا $1 Ω لـ 9 V.'),
   R('(\\S+) n\'est relié à rien\\.', '$1 غير موصول بأي شيء.'),
+  R('(\\S+) : des broches sont câblées mais le programme n\'est pas écrit, la simulation ne fera rien\\.', '$1: توجد أرجل موصولة لكن البرنامج غير مكتوب، ولن تفعل المحاكاة شيئًا.'),
   R('Aucune source d\'alimentation\\.', 'لا يوجد مصدر طاقة.'),
   R('(\\S+) : non placée sur la plaque\\.', '$1: غير موضوعة على اللوح.'),
   R('(\\S+) : hors de la plaque\\.', '$1: خارج اللوح.'),

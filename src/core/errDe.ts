@@ -191,6 +191,7 @@ export const DE: [RegExp, string | ((...m: string[]) => string)][] = [
   R('(\\S+) : (\\S+) V sur une broche (\\S+) V, la carte serait abîmée\\.', '$1: $2 V an einem $3-V-Pin, die Platine würde beschädigt.'),
   R('LED sans résistance en série : risque de destruction\\. Ajoutez R = \\(Vs − Vf\\) / I, ex\\. (\\S+) Ω pour 9 V\\.', 'LED ohne Vorwiderstand: Gefahr der Zerstörung. Fügen Sie R = (Vs − Vf) / I hinzu, z. B. $1 Ω bei 9 V.'),
   R('(\\S+) n\'est relié à rien\\.', '$1 ist mit nichts verbunden.'),
+  R('(\\S+) : des broches sont câblées mais le programme n\'est pas écrit, la simulation ne fera rien\\.', '$1: Pins sind verdrahtet, aber das Programm fehlt; die Simulation bewirkt nichts.'),
   R('Aucune source d\'alimentation\\.', 'Keine Spannungsquelle.'),
   R('(\\S+) : non placée sur la plaque\\.', '$1: nicht auf dem Steckbrett platziert.'),
   R('(\\S+) : hors de la plaque\\.', '$1: außerhalb des Steckbretts.'),

@@ -10,6 +10,15 @@ assert.throws(() => parseDez('{"format":"x"}'));
 // revue : LED sans résistance
 let bad = addPart({ ...sample, parts: [], wires: [], nextId: 1 }, 'led', 'LED1');
 assert.ok(review(bad).some(m => m.includes('résistance')));
+{ // carte câblée sans programme : signalée ; programme écrit : plus d'alerte
+  const empty = { format: 'electronmouvement', version: 1, title: 't', parts: [], wires: [], nextId: 1 } as typeof bad;
+  let c = runTool(empty, 'add_part', { type: 'uno', label: 'UNO1' }).circuit;
+  c = runTool(c, 'add_part', { type: 'resistor', label: 'R1' }).circuit;
+  c = runTool(c, 'connect', { a: 'UNO1.D9', b: 'R1.1' }).circuit;
+  const noCode = (x: typeof bad) => review(x).some(m => m.includes('programme'));
+  assert.ok(noCode(c));
+  assert.ok(!noCode(runTool(c, 'write_code', { board: 'UNO1', language: 'cpp', code: 'void setup(){pinMode(9,OUTPUT);} void loop(){tone(9,440);}' }).circuit));
+}
 assert.equal(ledResistor(9, 2, 10), 700);
 assert.deepEqual(review(sample).filter(m => m.includes('résistance')), []);
 // outils IA
