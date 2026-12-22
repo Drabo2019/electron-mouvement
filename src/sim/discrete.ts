@@ -6,6 +6,7 @@ import { roleSlots } from '../core/catalog';
 
 export type Disc =
   | { t: 'R' | 'C' | 'L'; value: number }
+  | { t: 'B'; z: number } // perle de ferrite : impédance à 100 MHz (ohms)
   | { t: 'D'; is: number; n: number; vz?: number; bi?: boolean; photo?: number /* courant photoélectrique (A) */ }
   | { t: 'X'; ratio: number } // transformateur : spires du secondaire / spires du primaire
   | { t: 'Y'; f0: number } // quartz : fréquence de résonance (Hz)
@@ -14,7 +15,7 @@ export type Disc =
   | { t: 'THY'; bi: boolean; vbo: number; gate: boolean };
 
 // Pièces dont la valeur est une résistance fixe (ohms) quelle que soit la valeur proposée
-const FIXED: Record<string, number> = { bead: 0.5, fuse: 0.1 };
+const FIXED: Record<string, number> = { fuse: 0.1 };
 const SCHOTTKY = { is: 1e-6, n: 1.05 }, SILICON = { is: 2.5e-9, n: 1.75 };
 const num = (s: string | undefined, d: number) => { const v = parseValue(s, NaN); return v > 0 ? v : d; };
 
@@ -40,7 +41,8 @@ export function discOf(p: Part): Disc | null {
   const names = (p.props.pins ?? '').split('|'); const val = p.props.value;
   switch (sym) {
     case 'res': case 'ldr': case 'ntc': case 'ptc': return { t: 'R', value: num(val, 1000) };
-    case 'bead': case 'fuse': return { t: 'R', value: FIXED[sym] };
+    case 'bead': return { t: 'B', z: num(/^[^@]*/.exec(val ?? '')![0], 600) }; // « 600R@100MHz »
+    case 'fuse': return { t: 'R', value: FIXED[sym] };
     case 'cap': case 'capp': return { t: 'C', value: num(val, 1e-7) };
     case 'xfmr': { const m = /^\s*(\d*\.?\d+)\s*:\s*(\d*\.?\d+)/.exec(val ?? ''); return { t: 'X', ratio: m && +m[1] > 0 && +m[2] > 0 ? +m[2] / +m[1] : 1 }; }
     case 'xtal': return { t: 'Y', f0: num(val, 16e6) };

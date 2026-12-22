@@ -85,7 +85,7 @@ assert.deepEqual(d.parts.map(p => p.label), ['U1', 'L1', 'Q1', 'Q2']); assert.eq
 assert.deepEqual(LIB[d.parts[1].type].pins, { '1': [-200, 0], '2': [200, 0] }); assert.deepEqual(LIB[d.parts[2].type].pins['2'], [100, -200]);
 const saved = serialize(d); delete LIB[d.parts[1].type]; delete LIB[d.parts[2].type]; const again = parseDez(saved);
 assert.equal(LIB[again.parts[1].type].sym, 'ind'); assert.equal(LIB[again.parts[1].type].prop, 'value'); assert.equal(LIB[again.parts[2].type].sym, 'nmos');
-assert.doesNotThrow(() => exportKicadSch(again)); assert.match(buildNetlist(again).warnings.join('\n'), /non simulée/);
+assert.doesNotThrow(() => exportKicadSch(again)); assert.doesNotMatch(buildNetlist(again).warnings.join('\n'), /non simulée/); // LM2596, bobine et MOSFET sont désormais simulés
 
 // --- pièce introuvable : liens fiables (HTTPS, requête encodée), fiche de demande propre, lien GitHub prérempli
 const links = lookupLinks('TPA3255 & co/é'); assert.ok(links.length >= 5 && links.every(l => l.url.startsWith('https://') && !/\s|[&]co/.test(l.url.split('?')[1] ?? '')));

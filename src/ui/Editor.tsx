@@ -8,6 +8,8 @@ import { catSym, SYM3_TAGS } from './catSym';
 import { flip, isSpdt } from '../core/catalog';
 import { discOf, optoOf } from '../sim/discrete';
 import { opampOf } from '../sim/opamp';
+import { regOf } from '../sim/regulator';
+import { gateOf } from '../sim/gates';
 import { makePart, pinName, register, type CatPart } from '../core/catalog';
 import { NextStep, Palette, Project, useKeys, useZoom } from './bench';
 import { useBeep, usePress, useSim } from './useSim';
@@ -96,7 +98,7 @@ function Sheet({ box, circuit }: { box: string; circuit: Circuit }) {
     <text x={tx + 1224} y={ty + 172} fontSize={28} fill={ink}>FEUILLE</text><text x={tx + 1224} y={ty + 232} fontSize={40} fill="var(--text)">1/1</text></g>;
 }
 // pièce du catalogue prise en compte par la simulation (mêmes critères que sim/netlist.ts)
-const simulated = (p: Part) => !!(isSpdt(p) || optoOf(p) || discOf(p) || opampOf(p));
+const simulated = (p: Part) => !!(isSpdt(p) || optoOf(p) || discOf(p) || opampOf(p) || regOf(p) || gateOf(p));
 export default function Editor({ t, circuit, setCircuit, iec, openProject, run }: { t: Dict; circuit: Circuit; setCircuit: (c: Circuit) => void; iec: boolean; openProject?: (id: string) => void; run?: (kind: 'example' | 'mission', id: string) => void }) {
   const [pq, setPq] = useState(''); const [sel, setSel] = useState<Sel>(null); const [pending, setPending] = useState<{ part: number; pin: string } | null>(null);
   const [on, setOn] = useState(false); const undo = useRef<Circuit[]>([]); const svg = useRef<SVGSVGElement>(null);
@@ -171,7 +173,7 @@ export default function Editor({ t, circuit, setCircuit, iec, openProject, run }
   const pins = useMemo(() => circuit.parts.flatMap(p => Object.keys(LIB[p.type]?.pins ?? {}).map(k => `${p.id}.${k}`)), [circuit.parts]);
   const exportKicad = async () => { const { exportKicadSch } = await import('../export/kicad'); const r = exportKicadSch(circuit); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text], { type: 'text/plain' })); a.download = (circuit.title || 'circuit') + '.kicad_sch'; a.click(); URL.revokeObjectURL(a.href); };
   const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toSpice(circuit)], { type: 'text/plain' })); a.download = (circuit.title || 'circuit') + '.cir'; a.click(); URL.revokeObjectURL(a.href); };
-  const runTr = () => { try { const nl = buildNetlist(circuit); const n = nl.pinNode.get(probe || pins[0]); if (n === undefined) throw new Error('sonde'); const r = solveTransient(nl, parseFloat(ms) / 1000); setPlot({ t: r.t, v: r.v.map(x => x[n]) }); setErr(''); } catch (e) { setErr((e as Error).message); } };
+  const runTr = () => { try { const nl = buildNetlist(circuit); const n = nl.pinNode.get(probe || pins[0]); if (n === undefined) throw new Error('sonde'); const s = parseFloat(ms) / 1000, f = Math.max(0, ...nl.elements.map(x => x.wave ? x.f ?? 0 : 0)); const r = solveTransient(nl, s, Math.min(20000, Math.max(400, Math.round(s * f * 20)))); /* source rapide : 20 points par période */ setPlot({ t: r.t, v: r.v.map(x => x[n]) }); setErr(''); } catch (e) { setErr((e as Error).message); } };
   const r = res?.r ?? null;
 
   return <div className={coding ? 'bench coding' : 'bench'}>
@@ -230,7 +232,7 @@ export default function Editor({ t, circuit, setCircuit, iec, openProject, run }
       {beeping.map(p => <p key={p.id} style={{ margin: '0 0 6px' }}>🔊 {p.label}</p>)}
       {r && <>{r.warnings.map((w, i) => <p key={i} className="warn">⚠ {tr(w)}</p>)}
         <p style={{ margin: 0 }}>{Object.entries(r.sol.iElem).filter(([k, i]) => !k.includes('.') || Math.abs(i) > 1e-6).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></>}
-      {circuit.parts.some(p => p.type === 'capacitor') && <div className="row" style={{ marginTop: 8 }}>
+      {circuit.parts.some(p => p.type === 'capacitor' || p.props.sym === 'bead' || p.props.voltage?.includes('~')) && <div className="row" style={{ marginTop: 8 }}>
         <select aria-label={t.tr_probe} value={probe} onChange={e => setProbe(e.target.value)} style={{ width: 'auto' }}>{pins.map(k => { const [id, pin] = k.split('.'); return <option key={k} value={k}>{circuit.parts.find(p => p.id === +id)?.label}.{pin}</option>; })}</select>
         <input aria-label={t.tr_time} style={{ width: 90 }} value={ms} onChange={e => setMs(e.target.value)} /> ms <button onClick={runTr}>{t.tr_run}</button>{err && <span className="err">{err}</span>}</div>}
       {plot && <svg viewBox="0 0 400 140" style={{ width: '100%', maxHeight: 220 }} role="img" aria-label={t.tr_probe}>{(() => { const mx = Math.max(...plot.v, 1e-9), mn = Math.min(...plot.v, 0); const X = (i: number) => 30 + i / (plot.v.length - 1) * 360, Y = (v: number) => 120 - (v - mn) / (mx - mn || 1) * 100;

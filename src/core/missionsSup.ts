@@ -1,0 +1,58 @@
+// Mission « Le supercondensateur » : cartes traduites (en, de, ar, pt, sw, es) et circuit de départ. Même structure que missionsCap.ts.
+import type { MissionL } from './missionsL';
+
+type Start = [string, string?, string?];
+
+export const SUP_L: Record<string, Record<string, MissionL>> = {
+  en: { supercap: { goal: 'Discover the supercapacitor: a reserve thousands of times larger than an ordinary capacitor. It keeps the LED lit after the power is cut.', steps: [
+    ['Add a 5.5 V supercapacitor from the catalogue (search “CAP-SUPER-5V5”).', 'The “＋ parts” drawer opens the catalogue; its pins are + and −. Its 0.47 F equal 470,000 µF. The “CAP-SUPER-2V7” cell will not do: it cannot take 5 V.'],
+    ['Add a push button, delete the wire between the battery and R1, then connect battery + → button → R1.', 'Tap the wire, then “Delete”. Button pressed, the power is on; released, it is a power cut: for now the LED goes out.'],
+    ['Connect the supercapacitor between the input of R1 and ground, + on the R1 side. The LED stays on after release.', 'Turn the simulation on, press then release: the supercapacitor powers the LED on its own. It fades very slowly, over several minutes. Fitted the wrong way, it would be destroyed.'],
+    ['Protect the charging: put a 47 Ω resistor between the button and R1, keeping the + of the supercapacitor on the R1 side.', 'Empty, a supercapacitor behaves almost like a short circuit. The resistor limits the charging current to about 100 mA. In return charging takes time: the LED only lights after about ten seconds.'],
+    ],
+    quiz: { q: 'Why is the charging current of an empty supercapacitor limited?', options: ['empty, it behaves almost like a short circuit', 'it becomes reverse polarised', 'it only charges in pulses'], why: 'The voltage of an empty capacitor is zero: only the resistance of the circuit then limits the current, and with 0.47 F the surge lasts a long time. Supercapacitors are mostly used for backup (clock, memory); each cell takes only about 2.7 V, and two are put in series for 5.5 V.' } } },
+  de: { supercap: { goal: 'Lernen Sie den Superkondensator kennen: ein Speicher, tausendfach größer als ein gewöhnlicher Kondensator. Er hält die LED nach dem Stromausfall am Leuchten.', steps: [
+    ['Fügen Sie einen 5,5-V-Superkondensator aus dem Katalog hinzu (suchen Sie „CAP-SUPER-5V5“).', 'Die Schublade „＋ Bauteile“ öffnet den Katalog; seine Pins sind + und −. Seine 0,47 F sind 470 000 µF. Die Zelle „CAP-SUPER-2V7“ eignet sich nicht: Sie verträgt keine 5 V.'],
+    ['Fügen Sie einen Taster hinzu, löschen Sie den Draht zwischen Batterie und R1 und verbinden Sie Batterie + → Taster → R1.', 'Tippen Sie den Draht an, dann „Löschen“. Taster gedrückt: Strom ist da; losgelassen: Stromausfall. Vorerst geht die LED aus.'],
+    ['Schließen Sie den Superkondensator zwischen den Eingang von R1 und Masse an, + auf der Seite von R1. Die LED leuchtet nach dem Loslassen weiter.', 'Simulation einschalten, drücken und loslassen: Der Superkondensator versorgt die LED allein. Sie wird sehr langsam schwächer, über mehrere Minuten. Verpolt würde er zerstört.'],
+    ['Schützen Sie das Laden: Setzen Sie einen 47-Ω-Widerstand zwischen Taster und R1; das + des Superkondensators bleibt auf der Seite von R1.', 'Leer verhält sich ein Superkondensator fast wie ein Kurzschluss. Der Widerstand begrenzt den Ladestrom auf etwa 100 mA. Dafür dauert das Laden: Die LED leuchtet erst nach etwa zehn Sekunden.'],
+    ],
+    quiz: { q: 'Warum begrenzt man den Ladestrom eines leeren Superkondensators?', options: ['leer verhält er sich fast wie ein Kurzschluss', 'er polt sich um', 'er lädt nur in Impulsen'], why: 'Die Spannung eines leeren Kondensators ist null: Dann begrenzt nur der Widerstand des Kreises den Strom, und bei 0,47 F dauert der Stromstoß lange. Superkondensatoren dienen vor allem als Puffer (Uhr, Speicher); jede Zelle verträgt nur etwa 2,7 V, für 5,5 V schaltet man zwei in Reihe.' } } },
+  ar: { supercap: { goal: 'اكتشف المكثف الفائق: مخزن أكبر بآلاف المرات من المكثف العادي. يُبقي الـ LED مضاءة بعد انقطاع التغذية.', steps: [
+    ['أضف مكثفًا فائقًا 5.5 V من الكتالوج (ابحث عن «CAP-SUPER-5V5»).', 'يفتح الدرج «＋ قطع» الكتالوج؛ طرفاه + و −. سعته 0.47 F تساوي 470000 µF. الخلية «CAP-SUPER-2V7» لا تصلح: لا تتحمل 5 V.'],
+    ['أضف زرًا، واحذف السلك بين البطارية و R1، ثم صِل البطارية + ← الزر ← R1.', 'المس السلك ثم «حذف». الزر مضغوط: التيار موجود؛ محرَّر: انقطاع التيار. في الوقت الحالي تنطفئ الـ LED.'],
+    ['صِل المكثف الفائق بين مدخل R1 والأرضي، و + من جهة R1. تبقى الـ LED مضاءة بعد تحرير الزر.', 'شغّل المحاكاة، اضغط ثم حرّر: يغذي المكثف الفائق الـ LED وحده. يخفت ضوؤها ببطء شديد خلال عدة دقائق. لو رُكّب معكوسًا لتلف.'],
+    ['احمِ الشحن: ضع مقاومة 47 Ω بين الزر و R1، مع بقاء + المكثف الفائق من جهة R1.', 'المكثف الفائق الفارغ يتصرف تقريبًا كدارة قصيرة. تحد المقاومة تيار الشحن إلى نحو 100 mA. في المقابل يستغرق الشحن وقتًا: لا تضيء الـ LED إلا بعد نحو عشر ثوانٍ.'],
+    ],
+    quiz: { q: 'لماذا نحد تيار شحن مكثف فائق فارغ؟', options: ['لأنه وهو فارغ يتصرف تقريبًا كدارة قصيرة', 'لأنه ينقلب قطباه', 'لأنه لا يُشحن إلا بنبضات'], why: 'جهد المكثف الفارغ صفر: فلا يحد التيار حينها إلا مقاومة الدارة، ومع 0.47 F يدوم اندفاع التيار طويلًا. يُستعمل المكثف الفائق أساسًا للاحتياط (ساعة، ذاكرة)؛ وكل خلية لا تتحمل إلا نحو 2.7 V، فتوضع خليتان على التوالي لـ 5.5 V.' } } },
+  pt: { supercap: { goal: 'Descubra o supercondensador: uma reserva milhares de vezes maior do que a de um condensador comum. Mantém o LED aceso depois do corte de alimentação.', steps: [
+    ['Adicione um supercondensador de 5,5 V do catálogo (procure “CAP-SUPER-5V5”).', 'A gaveta “＋ peças” abre o catálogo; os pinos são + e −. Os seus 0,47 F são 470 000 µF. A célula “CAP-SUPER-2V7” não serve: não aguenta 5 V.'],
+    ['Adicione um botão de pressão, elimine o fio entre a pilha e R1 e ligue pilha + → botão → R1.', 'Toque no fio e depois em “Eliminar”. Botão premido, há corrente; solto, é o corte: por agora o LED apaga-se.'],
+    ['Ligue o supercondensador entre a entrada de R1 e a massa, o + do lado de R1. O LED fica aceso depois de soltar.', 'Ative a simulação, prima e solte: o supercondensador alimenta sozinho o LED. Enfraquece muito lentamente, ao longo de vários minutos. Ligado ao contrário, ficaria destruído.'],
+    ['Proteja a carga: coloque uma resistência de 47 Ω entre o botão e R1, ficando o + do supercondensador do lado de R1.', 'Vazio, um supercondensador comporta-se quase como um curto-circuito. A resistência limita a corrente de carga a cerca de 100 mA. Em contrapartida a carga demora: o LED só acende ao fim de uns dez segundos.'],
+    ],
+    quiz: { q: 'Porque se limita a corrente de carga de um supercondensador vazio?', options: ['vazio, comporta-se quase como um curto-circuito', 'a polaridade inverte-se', 'só carrega por impulsos'], why: 'A tensão de um condensador vazio é nula: só a resistência do circuito limita então a corrente, e com 0,47 F o pico dura muito. O supercondensador serve sobretudo de reserva (relógio, memória); cada célula só aguenta cerca de 2,7 V, e põem-se duas em série para 5,5 V.' } } },
+  sw: { supercap: { goal: 'Ijue kapasita kubwa (supercapacitor): hifadhi kubwa mara maelfu kuliko kapasita ya kawaida. Inaiweka LED ikiwaka baada ya umeme kukatika.', steps: [
+    ['Ongeza supercapacitor ya 5.5 V kutoka katalogi (tafuta “CAP-SUPER-5V5”).', 'Droo ya “＋ vipuri” hufungua katalogi; pini zake ni + na −. 0.47 F zake ni 470,000 µF. Seli ya “CAP-SUPER-2V7” haifai: haistahimili 5 V.'],
+    ['Ongeza kitufe, futa waya kati ya betri na R1, kisha unganisha betri + → kitufe → R1.', 'Gusa waya kisha “Futa”. Kitufe kikibonyezwa umeme upo; kikiachwa ni kukatika kwa umeme: kwa sasa LED inazima.'],
+    ['Unganisha supercapacitor kati ya ingizo la R1 na ardhi, + upande wa R1. LED inabaki ikiwaka baada ya kuachia.', 'Washa uigaji, bonyeza kisha achia: supercapacitor inaipa LED umeme peke yake. Inafifia polepole sana, kwa dakika kadhaa. Ikiunganishwa kinyume, itaharibika.'],
+    ['Linda kuchaji: weka kipingamizi cha 47 Ω kati ya kitufe na R1, + ya supercapacitor ikibaki upande wa R1.', 'Ikiwa tupu, supercapacitor hutenda karibu kama saketi fupi. Kipingamizi kinazuia mkondo wa kuchaji hadi takriban 100 mA. Kwa upande mwingine kuchaji kunachukua muda: LED inawaka baada ya sekunde kumi hivi.'],
+    ],
+    quiz: { q: 'Kwa nini tunazuia mkondo wa kuchaji supercapacitor tupu?', options: ['ikiwa tupu hutenda karibu kama saketi fupi', 'ncha zake hujigeuza', 'huchaji kwa mipigo tu'], why: 'Volteji ya kapasita tupu ni sifuri: hapo ni upinzani wa saketi pekee unaozuia mkondo, na kwa 0.47 F mkondo mkubwa hudumu muda mrefu. Supercapacitor hutumika zaidi kama akiba (saa, kumbukumbu); kila seli hustahimili takriban 2.7 V tu, na mbili huwekwa mfululizo kwa 5.5 V.' } } },
+  es: { supercap: { goal: 'Descubra el supercondensador: una reserva miles de veces mayor que la de un condensador corriente. Mantiene el LED encendido tras el corte de alimentación.', steps: [
+    ['Añada un supercondensador de 5,5 V del catálogo (busque “CAP-SUPER-5V5”).', 'El cajón “＋ piezas” abre el catálogo; sus pines son + y −. Sus 0,47 F son 470 000 µF. La celda “CAP-SUPER-2V7” no sirve: no aguanta 5 V.'],
+    ['Añada un pulsador, borre el cable entre la pila y R1 y conecte pila + → pulsador → R1.', 'Toque el cable y luego “Eliminar”. Pulsador apretado, hay corriente; suelto, es el corte: de momento el LED se apaga.'],
+    ['Conecte el supercondensador entre la entrada de R1 y masa, el + del lado de R1. El LED sigue encendido al soltar.', 'Active la simulación, pulse y suelte: el supercondensador alimenta solo el LED. Se debilita muy despacio, durante varios minutos. Montado al revés, se destruiría.'],
+    ['Proteja la carga: ponga una resistencia de 47 Ω entre el pulsador y R1, quedando el + del supercondensador del lado de R1.', 'Vacío, un supercondensador se comporta casi como un cortocircuito. La resistencia limita la corriente de carga a unos 100 mA. A cambio la carga tarda: el LED solo se enciende al cabo de unos diez segundos.'],
+    ],
+    quiz: { q: '¿Por qué se limita la corriente de carga de un supercondensador vacío?', options: ['vacío, se comporta casi como un cortocircuito', 'se invierte su polaridad', 'solo se carga por impulsos'], why: 'La tensión de un condensador vacío es nula: entonces solo la resistencia del circuito limita la corriente, y con 0,47 F el pico dura mucho. El supercondensador sirve sobre todo de respaldo (reloj, memoria); cada celda solo aguanta unos 2,7 V, y se ponen dos en serie para 5,5 V.' } } },
+};
+
+export const SUP_START: Record<string, Record<string, Start>> = {
+  en: { supercap: ['Mission: the supercapacitor', 'The LED (on 5 V) stands for a clock to keep alive. A button will simulate the power cut, then a supercapacitor will take over.'] },
+  de: { supercap: ['Mission: der Superkondensator', 'Die LED (an 5 V) steht für eine Uhr, die weiterlaufen muss. Ein Taster simuliert den Stromausfall, dann übernimmt ein Superkondensator.'] },
+  ar: { supercap: ['مهمة: المكثف الفائق', 'الـ LED (على 5 V) تمثل ساعة يجب إبقاؤها حية. سيحاكي زر انقطاع التيار، ثم يتولى مكثف فائق التغذية.'] },
+  pt: { supercap: ['Missão: o supercondensador', 'O LED (a 5 V) representa um relógio a manter vivo. Um botão vai simular o corte de corrente, depois um supercondensador assume.'] },
+  sw: { supercap: ['Misheni: supercapacitor', 'LED (kwenye 5 V) inawakilisha saa inayopaswa kubaki hai. Kitufe kitaiga kukatika kwa umeme, kisha supercapacitor itachukua jukumu.'] },
+  es: { supercap: ['Misión: el supercondensador', 'El LED (a 5 V) representa un reloj que hay que mantener vivo. Un pulsador simulará el corte de corriente y luego un supercondensador tomará el relevo.'] },
+};

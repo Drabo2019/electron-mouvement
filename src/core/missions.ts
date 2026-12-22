@@ -134,6 +134,61 @@ const afterRelease = (() => { const known = new WeakMap<Circuit, [number, number
     if (led) { for (let i = 0; i < 3000; i++) next(down); for (let t = 1; t <= 3000; t++) { const r = next(); if (t === 200) v[0] = (r.sol.iElem[led.label] ?? 0) * 1000; if (t === 3000) v[1] = (r.sol.iElem[led.label] ?? 0) * 1000; } }
   } catch { v = [0, 0]; }
   known.set(c, v); return v; }; })();
+// supercondensateur supportant la pile de 5 V (la cellule 2,7 V ne convient pas), + côté R1, l'autre broche à la masse
+const supercap = (c: Circuit) => c.parts.filter(p => /^CAP-SUPER(-5V5)?$/.test(p.props.pn ?? ''));
+const supercapOn = (c: Circuit) => capBetween({ ...c, parts: c.parts.filter(p => p.props.sym !== 'capp' || supercap(c).includes(p)) }, lab(c, 'R1', '1'), gnd(c)) && supercap(c).length > 0;
+// courant de la LED (mA) 20 s après avoir relâché le bouton, tenu 2 min avant. Pas de 50 ms : les constantes de temps sont en dizaines de secondes. Mémorisé.
+const backup = (() => { const known = new WeakMap<Circuit, number>(); return (c: Circuit): number => {
+  let v = known.get(c); if (v !== undefined) return v; v = 0;
+  try {
+    const led = of(c, 'led')[0], next = stepper(buildNetlist(c), 0.05), down = new Set(of(c, 'button').map(p => p.id));
+    if (led) { for (let i = 0; i < 2400; i++) next(down); for (let i = 0; i < 400; i++) v = (next().sol.iElem[led.label] ?? 0) * 1000; }
+  } catch { v = 0; }
+  known.set(c, v); return v; }; })();
+// ondulation (V crête à crête) aux bornes de R1, sur la dernière période du parasite, après 40 µs. 0 parasite rapide : Infinity. Mémorisé : 16 000 pas.
+const ripple = (() => { const known = new WeakMap<Circuit, number>(); return (c: Circuit): number => {
+  let v = known.get(c); if (v !== undefined) return v; v = Infinity;
+  try {
+    const nl = buildNetlist(c), f = Math.max(0, ...nl.elements.map(e => e.wave ? e.f ?? 0 : 0)), r = c.parts.find(p => p.label === 'R1'), node = r && nl.pinNode.get(`${r.id}.1`);
+    if (f >= 1e6 && f <= 2e7 && node) {
+      const next = stepper(nl, 1 / (40 * f)), n = Math.round(4e-5 * 40 * f); let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < n; i++) { const u = next().sol.v[node]; if (i >= n - 40) { lo = Math.min(lo, u); hi = Math.max(hi, u); } }
+      v = hi - lo;
+    }
+  } catch { v = Infinity; }
+  known.set(c, v); return v; }; })();
+const beadIn = (c: Circuit) => inline(c, 'bead', lab(c, 'VCC2', '+'), lab(c, 'R1', '1')) && !linked(c, lab(c, 'VCC2', '+'), lab(c, 'R1', '1'));
+// broche (par son nom : IN, GND, OUT) du régulateur L7805
+const reg = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.pn === 'L7805'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+const regVout = (c: Circuit) => { const [[u], [o]] = reg(c, 'OUT'); try { return u ? simulate(c).pinV[`${u.id}.${o}`] ?? NaN : NaN; } catch { return NaN; } };
+const regulating = (c: Circuit) => linked(c, plus(c), reg(c, 'IN')) && linked(c, reg(c, 'OUT'), lab(c, 'R1', '1')) && linked(c, reg(c, 'GND'), gnd(c)) && !linked(c, plus(c), lab(c, 'R1', '1')) && Math.abs(regVout(c) - 5) < 0.1;
+// broche (par son nom : VIN, OUT, GND, FB) du LM2596
+const buck = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.pn === 'LM2596'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+const buckFed = (c: Circuit) => linked(c, plus(c), buck(c, 'VIN')) && linked(c, buck(c, 'GND'), gnd(c)) && !linked(c, plus(c), lab(c, 'R1', '1'));
+// bobine entre OUT et la charge, diode Schottky de la masse (A) vers OUT (K)
+const buckStage = (c: Circuit) => buckFed(c) && inline(c, 'ind', buck(c, 'OUT'), lab(c, 'R1', '1')) && !linked(c, buck(c, 'OUT'), lab(c, 'R1', '1'))
+  && c.parts.some(p => p.props.sym === 'sch' && linked(c, [[p], ['1']], gnd(c)) && linked(c, [[p], ['2']], buck(c, 'OUT')));
+const loadVolts = (c: Circuit) => { const r = c.parts.find(p => p.label === 'R1'); try { return r ? simulate(c).pinV[`${r.id}.1`] ?? NaN : NaN; } catch { return NaN; } };
+const buckSet = (c: Circuit) => buckStage(c) && !linked(c, buck(c, 'FB'), lab(c, 'R1', '1')) && Math.abs(loadVolts(c) - 5) < 0.2;
+// broches (par leur nom : 1A, 1Y, VCC…) du 74HC00
+const nandIc = (c: Circuit, ...names: string[]): [Part[], string[]] => { const p = c.parts.filter(q => q.props.pn === '74HC00'); return [p, p.flatMap(q => names.map(n => String(q.props.pins.split('|').indexOf(n) + 1)))]; };
+const chipPowered = (c: Circuit) => linked(c, plus(c), nandIc(c, 'VCC')) && linked(c, gnd(c), nandIc(c, 'GND')) && between(c, 'capacitor', nandIc(c, 'VCC'), gnd(c));
+// deux interrupteurs inverseurs, communs sur 1A et 1B ; la broche « name » doit valoir f(1A, 1B) dans les quatre positions
+const truth = (c: Circuit, name: string, f: (a: boolean, b: boolean) => boolean) => {
+  const sw = c.parts.filter(isSpdt), u = c.parts.find(p => p.props.pn === '74HC00');
+  if (sw.length !== 2 || !u || !['1A', '1B'].every(n => linked(c, [sw, ['2']], nandIc(c, n))) || linked(c, nandIc(c, '1A'), nandIc(c, '1B'))) return false;
+  const pin = (n: string) => `${u.id}.${u.props.pins.split('|').indexOf(n) + 1}`, seen = new Set<string>();
+  try {
+    for (const k of [0, 1, 2, 3]) {
+      const pinV = simulate({ ...c, parts: c.parts.map(p => isSpdt(p) ? { ...p, props: { ...p.props, pos: (p.id === sw[0].id ? k & 1 : k & 2) ? '2' : '1' } } : p) }).pinV;
+      const a = pinV[pin('1A')] > 2.5, b = pinV[pin('1B')] > 2.5;
+      if (pinV[pin(name)] > 2.5 !== f(a, b)) return false;
+      seen.add(`${a}${b}`);
+    }
+  } catch { return false; }
+  return seen.size === 4;
+};
+const nandWired = (c: Circuit) => chipPowered(c) && truth(c, '1Y', (a, b) => !(a && b)) && (linked(c, nandIc(c, '1Y'), lab(c, 'R1', '1')) || linked(c, nandIc(c, '2Y'), lab(c, 'R1', '1')));
 // valeur (ohms) de la photorésistance du catalogue
 const ldrOhms = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'ldr')?.props.value);
 // idem pour la thermistance CTN
@@ -277,6 +332,23 @@ void loop() {
 }
 `;
 const addParts = 'Le bouton « ＋ pièces », en haut, ouvre le tiroir ; « </> Code » revient au programme.';
+
+// CAN/CNA : le programme écrit sur D9 D8 le nombre 0 à 3 lu sur A0 ; une échelle R-2R (20 k, 20 k, 10 k, 20 k) en refait une tension.
+const CAN_POS = [0, 37, 63, 100]; // positions du potentiomètre au milieu de chaque quart, dans un sens comme dans l'autre
+const codes = (c: Circuit, volts: (f: McuFrame) => number) => CAN_POS.map(pos => { const f = observe(turned(c, pos), 300); return f ? volts(f[f.length - 1]) : NaN; });
+const counts = (v: number[], step: number) => [v, [...v].reverse()].some(x => x.every((y, n) => Math.abs(y - n * step) < 0.25));
+const a0Wired = (c: Circuit) => potWired(c) && linked(c, pin(c, 'potentiometer', '2'), uno(c, 'A0'));
+const converts = once(c => {
+  const u = of(c, 'uno')[0]; if (!u || !a0Wired(c)) return false;
+  const bit = (f: McuFrame, name: string) => (f.r.pinV[`${u.id}.${name}`] ?? 0) > 2.5 ? 1 : 0;
+  return counts(codes(c, f => bit(f, 'D8') + 2 * bit(f, 'D9')), 1);
+});
+type End = [Part[], string[]];
+// les résistances de cette valeur, dans les deux sens : [pièce, une broche, l'autre]
+const rEnds = (c: Circuit, ohms: number) => of(c, 'resistor').filter(p => parseValue(p.props.resistance, 1000) === ohms).flatMap(p => [[p, '1', '2'], [p, '2', '1']] as const);
+// première moitié de l'échelle : 20 k de D8 au point A, 20 k de A à la masse
+const halves = (c: Circuit) => rEnds(c, 20000).flatMap(([a, x, y]) => linked(c, [[a], [x]], uno(c, 'D8')) && rEnds(c, 20000).some(([b, u, v]) => b !== a && linked(c, [[b], [u]], [[a], [y]]) && linked(c, [[b], [v]], zero(c))) ? [[[a], [y]] as End] : []);
+const laddered = once(c => halves(c).some(node => rEnds(c, 10000).some(([r, m, n]) => linked(c, [[r], [m]], node) && rEnds(c, 20000).some(([s, d, e]) => linked(c, [[s], [d]], uno(c, 'D9')) && linked(c, [[s], [e]], [[r], [n]])) && converts(c) && counts(codes(c, f => f.r.pinV[`${r.id}.${n}`] ?? NaN), 1.25))));
 
 export const MISSIONS: Mission[] = [
   {
@@ -590,6 +662,81 @@ export const MISSIONS: Mission[] = [
       { text: 'Réglez-le à 1000 µF : la LED reste allumée quelques instants après le relâchement du bouton.', help: 'Avec 100 µF, la LED s\'éteint en moins d\'un dixième de seconde ; avec 1000 µF, la décharge dure plusieurs secondes. Il faut qu\'elle brille encore 0,2 s après le relâchement et soit éteinte au bout de 3 s.', done: c => capBetween(c, lab(c, 'R1', '1'), gnd(c)) && afterRelease(c)[0] >= 3 && afterRelease(c)[1] < 0.1 },
     ],
     quiz: { q: 'Pourquoi la LED reste-t-elle allumée un moment après le relâchement du bouton ?', options: ['le condensateur chargé se décharge dans R1 et la LED', 'le bouton est resté collé', 'la pile se décharge lentement'], answer: 0, why: 'Le condensateur stocke de la charge électrique, comme un petit réservoir. Bouton enfoncé il se remplit ; bouton relâché il se vide dans R1 et la LED, avec une constante de temps de l\'ordre de R × C (ici 470 Ω × 1000 µF, environ 0,5 s). Plus la capacité est grande, plus l\'extinction est lente.' },
+  },
+  {
+    id: 'supercap', title: TITLES.supercap, goal: 'Découvrez le supercondensateur : une réserve des milliers de fois plus grande qu\'un condensateur ordinaire. Il garde la LED allumée après la coupure de l\'alimentation.', view: 'schematic',
+    start: () => build('Mission : le supercondensateur', 'La LED (sous 5 V) représente une horloge à garder en vie. Un bouton va simuler la coupure de courant, puis un supercondensateur prendra le relais.',
+      [['battery', 'VCC1', '5V', 0, 400], ['resistor', 'R1', '330', 400, 200], ['led', 'LED1', 'Red', 1000, 200], ['ground', 'GND1', '', 1200, 700]],
+      [['VCC1.+', 'R1.1'], ['R1.2', 'LED1.A'], ['LED1.K', 'GND1.G'], ['VCC1.-', 'GND1.G']]),
+    steps: [
+      { text: 'Ajoutez un supercondensateur 5,5 V depuis le catalogue (cherchez « CAP-SUPER-5V5 »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont + et −. Sa capacité, 0,47 F, vaut 470 000 µF. La cellule « CAP-SUPER-2V7 » ne convient pas : elle ne supporte pas 5 V.', done: c => supercap(c).length > 0 },
+      { text: 'Ajoutez un bouton poussoir, supprimez le fil entre la pile et R1, puis reliez pile + → bouton → R1.', help: 'Touchez le fil puis « Supprimer ». Bouton enfoncé, le courant est là ; relâché, c\'est la coupure : pour l\'instant la LED s\'éteint.', done: c => linked(c, plus(c), pin(c, 'button', '1', '2')) && !linked(c, plus(c), lab(c, 'R1', '1')) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+      { text: 'Branchez le supercondensateur entre l\'entrée de R1 et la masse, le + côté R1. La LED reste allumée après le relâchement.', help: 'Activez la simulation, appuyez puis relâchez : le supercondensateur alimente seul la LED. Elle faiblit très lentement, sur plusieurs minutes. Mal polarisé, il serait détruit.', done: c => supercapOn(c) && backup(c) >= 3 },
+      { text: 'Protégez la charge : placez une résistance de 47 Ω entre le bouton et R1, le + du supercondensateur restant côté R1.', help: 'Vide, un supercondensateur se comporte presque comme un court-circuit. La résistance limite le courant de charge à environ 100 mA. En contrepartie la charge prend du temps : la LED ne s\'allume qu\'après une dizaine de secondes.', done: c => supercapOn(c) && resBetween(c, 47, pin(c, 'button', '1', '2'), lab(c, 'R1', '1')) && !linked(c, pin(c, 'button', '1', '2'), lab(c, 'R1', '1')) && backup(c) >= 3 },
+    ],
+    quiz: { q: 'Pourquoi limite-t-on le courant de charge d\'un supercondensateur vide ?', options: ['vide, il se comporte presque comme un court-circuit', 'il se polarise à l\'envers', 'il ne se charge que par impulsions'], answer: 0, why: 'La tension d\'un condensateur vide est nulle : seule la résistance du circuit limite alors le courant, et avec 0,47 F l\'appel dure longtemps. Le supercondensateur sert surtout de secours (horloge, mémoire) ; chaque cellule ne supporte qu\'environ 2,7 V, et on en met deux en série pour 5,5 V.' },
+  },
+  {
+    id: 'ferrite', title: TITLES.ferrite, goal: 'Découvrez la perle de ferrite : presque un fil en continu, un frein pour les parasites rapides. Avec un condensateur, elle nettoie une alimentation.', view: 'schematic',
+    start: () => build('Mission : la perle de ferrite', 'R1 représente un circuit sensible alimenté en 5 V (VCC1). VCC2 ajoute un parasite de 1 V à 10 MHz, comme en produit une alimentation à découpage.',
+      [['battery', 'VCC1', '5V', 200, 900], ['battery', 'VCC2', '1V~10M', 200, 300], ['resistor', 'R1', '47', 1100, 600, 90], ['ground', 'GND1', '', 1100, 1300]],
+      [['VCC1.+', 'VCC2.-'], ['VCC2.+', 'R1.1', [1100, 100]], ['R1.2', 'GND1.G'], ['VCC1.-', 'GND1.G', [200, 1200], [1100, 1200]]]),
+    steps: [
+      { text: 'Ajoutez une perle de ferrite depuis le catalogue (cherchez « FERRITE-BEAD »).', help: 'Avant de la placer, lancez la simulation et tracez la tension de R1.1 sur 0,002 ms : le parasite fait osciller les 5 V de 4 à 6 V. La perle « 600R@100MHz » oppose 600 Ω à 100 MHz et moins de 1 Ω en continu.', done: c => c.parts.some(p => p.props.sym === 'bead') },
+      { text: 'Placez-la en série entre VCC2 et R1 : supprimez le fil entre VCC2 (+) et R1, puis passez par la perle.', help: 'Retracez R1.1 : l\'ondulation est à peu près divisée par deux. La perle seule freine le parasite, sans le supprimer. Le courant continu passe presque sans perte.', done: c => beadIn(c) && ripple(c) < 1.2 },
+      { text: 'Ajoutez un condensateur de 100 nF entre la sortie de la perle (côté R1) et la masse.', help: 'Le condensateur offre au parasite un chemin très court vers la masse, la perle l\'empêche d\'arriver. Tracez sur 0,04 ms : la tension monte, oscille au démarrage puis reste lisse. Sur une vraie carte, ce condensateur se soude au plus près du circuit protégé.', done: c => beadIn(c) && between(c, 'capacitor', lab(c, 'R1', '1'), gnd(c)) && ripple(c) < 0.05 },
+    ],
+    quiz: { q: 'Une ferrite enlève-t-elle un ronflement de 50 Hz sur une alimentation ?', options: ['non : à 50 Hz elle se comporte presque comme un fil', 'oui : elle bloque tout courant alternatif', 'oui, à condition de la monter en parallèle'], answer: 0, why: 'L\'impédance d\'une ferrite ne devient grande qu\'à partir de quelques mégahertz, où elle transforme le parasite en chaleur. Contre les basses fréquences il faut de gros condensateurs ou un régulateur. Deux pièges en CEM : un courant continu trop fort sature la perle et lui fait perdre son effet, et sans condensateur derrière elle le filtre reste faible.' },
+  },
+  {
+    id: 'regul', title: TITLES.regul, goal: 'Découvrez le régulateur linéaire : il fournit une tension fixe de 5 V, même quand la tension d\'entrée change.', view: 'schematic',
+    start: from('Mission : le régulateur', 'La LED représente un circuit qui doit recevoir 5 V. La pile fournit 9 V : un régulateur L7805 va s\'intercaler.'),
+    steps: [
+      { text: 'Ajoutez un régulateur 5 V depuis le catalogue (cherchez « L7805 »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont IN (entrée), GND (masse) et OUT (sortie).', done: c => c.parts.some(p => p.props.pn === 'L7805') },
+      { text: 'Intercalez-le : supprimez le fil entre pile + et R1, reliez pile + → IN, OUT → R1 et GND → la masse. La sortie donne 5 V.', help: 'Touchez le fil puis « Supprimer ». Lancez la simulation : la tension est de 9 V en entrée et de 5 V en sortie.', done: regulating },
+      { text: 'Ajoutez 330 nF entre IN et la masse, et 100 nF entre OUT et la masse.', help: 'La fiche technique les demande : ils évitent que le régulateur oscille et absorbent les appels de courant. En CEM, soudez-les au plus près de ses broches, avec un retour de masse court.', done: c => between(c, 'capacitor', reg(c, 'IN'), gnd(c)) && between(c, 'capacitor', reg(c, 'OUT'), gnd(c)) },
+      { text: 'Passez la pile à 12 V : la sortie reste à 5 V et la LED ne change pas.', help: 'Double-touchez la pile. Les 7 V en trop sont transformés en chaleur par le régulateur. À l\'inverse, sous 7 V environ il ne peut plus tenir ses 5 V : il lui faut 2 V de marge.', done: c => regulating(c) && parseValue(of(c, 'battery')[0]?.props.voltage) >= 11 },
+    ],
+    quiz: { q: 'Un 7805 alimenté en 12 V fournit 0,5 A. Quelle puissance dissipe-t-il en chaleur ?', options: ['3,5 W : il lui faut un radiateur', '0 W : il ne fait que réguler', '0,5 W : il reste froid'], answer: 0, why: 'Un régulateur linéaire brûle la différence : (12 V − 5 V) × 0,5 A = 3,5 W. Sans radiateur, un boîtier TO-220 dépasse alors 200 °C en théorie et se met en protection. Quand l\'écart ou le courant est grand, on préfère un régulateur à découpage, bien plus efficace mais plus bruyant.' },
+  },
+  {
+    id: 'decoup', title: TITLES.decoup, goal: 'Découvrez le régulateur à découpage : il abaisse 12 V à 5 V en hachant le courant, et gaspille très peu en chaleur.', view: 'schematic',
+    start: () => build('Mission : le régulateur à découpage', 'R1 représente un appareil qui doit recevoir 5 V et consomme 0,5 A. La pile fournit 12 V : un LM2596 va l\'abaisser.',
+      [['battery', 'VCC1', '12V', 0, 700], ['resistor', 'R1', '10', 2200, 700, 90], ['ground', 'GND1', '', 2200, 1400]],
+      [['VCC1.+', 'R1.1', [0, 100], [2200, 100]], ['R1.2', 'GND1.G'], ['VCC1.-', 'GND1.G', [0, 1300], [2200, 1300]]]),
+    steps: [
+      { text: 'Ajoutez un LM2596 depuis le catalogue (cherchez « LM2596 »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue. VIN est l\'entrée, OUT la sortie hachée, FB la mesure de la tension de sortie, /ON_OFF la mise en veille.', done: c => c.parts.some(p => p.props.pn === 'LM2596') },
+      { text: 'Alimentez-le : supprimez le fil entre pile + et R1, puis reliez pile + → VIN et GND → la masse.', help: 'Reliez aussi /ON_OFF à la masse : le circuit est alors toujours en marche.', done: buckFed },
+      { text: 'Ajoutez une inductance (« INDUCTOR ») entre OUT et R1, et une diode Schottky (« 1N5822 ») : anode (A) à la masse, cathode (K) sur OUT.', help: 'La fiche technique conseille 33 µH. La bobine emmagasine l\'énergie quand l\'interrupteur interne est fermé, puis la restitue à travers la diode quand il s\'ouvre.', done: buckStage },
+      { text: 'Réglez la sortie à 5 V : 3 kΩ entre la sortie (côté R1) et FB, 1 kΩ entre FB et la masse.', help: 'Le circuit ajuste sa sortie pour avoir 1,23 V sur FB : Vs = 1,23 × (1 + 3000 / 1000) ≈ 4,9 V. Sans ces résistances, ne branchez jamais un appareil fragile : la sortie n\'est pas réglée.', done: buckSet },
+      { text: 'Ajoutez les condensateurs : 100 µF entre VIN et la masse, 220 µF entre la sortie (côté R1) et la masse.', help: 'En CEM, la boucle condensateur d\'entrée, circuit, diode doit être la plus courte possible : le courant y est coupé 150 000 fois par seconde. Éloignez le fil de FB de la bobine.', done: c => buckSet(c) && between(c, 'capacitor', buck(c, 'VIN'), gnd(c)) && between(c, 'capacitor', lab(c, 'R1', '1'), gnd(c)) },
+    ],
+    quiz: { q: 'Pourquoi un régulateur à découpage chauffe-t-il beaucoup moins qu\'un 7805 pour passer de 12 V à 5 V ?', options: ['il coupe et rétablit le courant au lieu de brûler la différence', 'il a un plus gros boîtier', 'il diminue le courant demandé par l\'appareil'], answer: 0, why: 'Son interrupteur est soit ouvert, soit fermé : il dissipe peu, et la bobine lisse le résultat. Ici l\'appareil prend 0,5 A sous 5 V, mais la pile ne fournit qu\'environ 0,26 A sous 12 V, contre plus de 0,5 A avec un 7805. Le prix à payer : plus de composants et des parasites, à filtrer (ferrite, condensateurs, boucles courtes).' },
+  },
+  {
+    id: 'gates', title: TITLES.gates, goal: 'Découvrez les portes logiques : la sortie dépend d\'une règle simple appliquée aux entrées. Avec des NON-ET, on fabrique aussi un ET.', view: 'schematic',
+    start: () => build('Mission : les portes logiques', 'La LED et sa résistance attendent une commande. Deux interrupteurs vont donner les entrées (0 ou 1) d\'un circuit 74HC00, qui contient quatre portes NON-ET.',
+      [['battery', 'VCC1', '5V', 0, 700], ['resistor', 'R1', '330', 1900, 400], ['led', 'LED1', 'Red', 2400, 400], ['ground', 'GND1', '', 2600, 1300]],
+      [['R1.2', 'LED1.A'], ['LED1.K', 'GND1.G'], ['VCC1.-', 'GND1.G', [0, 1300]]]),
+    steps: [
+      { text: 'Ajoutez un circuit 74HC00 depuis le catalogue (cherchez « 74HC00 »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue. Chaque porte a deux entrées (1A, 1B) et une sortie (1Y).', done: c => c.parts.some(p => p.props.pn === '74HC00') },
+      { text: 'Alimentez-le : VCC à la pile +, GND à la masse, et 100 nF entre VCC et la masse.', help: 'En CEM, chaque circuit logique a son condensateur de découplage de 100 nF, soudé au plus près de VCC et GND : il fournit les pointes de courant à chaque changement d\'état.', done: chipPowered },
+      { text: 'Ajoutez deux interrupteurs (« SW-TOGGLE ») : COM sur 1A et 1B, un contact à la pile +, l\'autre à la masse. Reliez 1Y à R1.', help: 'Lancez la simulation et touchez les interrupteurs : la LED ne s\'éteint que si les deux entrées sont à 1. C\'est le NON-ET (NAND).', done: nandWired },
+      { text: 'Fabriquez un ET : reliez 1Y à 2A et 2B, puis R1 à 2Y au lieu de 1Y.', help: 'Une porte NON-ET dont les deux entrées sont reliées inverse le signal. NON-ET puis inversion donne ET : la LED ne s\'allume que si les deux interrupteurs sont à 1.', done: c => nandWired(c) && linked(c, nandIc(c, '1Y'), nandIc(c, '2A')) && linked(c, nandIc(c, '1Y'), nandIc(c, '2B')) && linked(c, nandIc(c, '2Y'), lab(c, 'R1', '1')) && !linked(c, nandIc(c, '1Y'), lab(c, 'R1', '1')) && truth(c, '2Y', (a, b) => a && b) },
+    ],
+    quiz: { q: 'Que faire des entrées des portes inutilisées d\'un circuit CMOS ?', options: ['les relier à la masse ou à VCC', 'les laisser en l\'air', 'les relier à une sortie inutilisée d\'une autre pile'], answer: 0, why: 'Une entrée CMOS en l\'air capte les parasites et bascule au hasard : le circuit consomme davantage et perturbe ses voisins. On la fixe à la masse ou à VCC. Le simulateur, lui, la lit comme un 0 : ne vous y fiez pas sur une vraie carte.' },
+  },
+  {
+    id: 'can', title: TITLES.can, goal: 'Découvrez la conversion : la carte transforme la tension d\'un potentiomètre en nombre (CAN), puis des résistances refont une tension à partir de ce nombre (CNA).', view: 'schematic',
+    start: () => coded(build('Mission : le CAN et le CNA', 'Une carte Uno seule. Son convertisseur analogique-numérique (CAN) lit A0 ; avec quatre résistances, vous fabriquerez un convertisseur numérique-analogique (CNA) de 2 bits.', [['uno', 'UNO1', '', 0, 500]], []), skeleton('D9 et D8 écrivent en binaire le nombre (0 à 3) lu sur A0.')),
+    steps: [
+      { text: 'Ajoutez un potentiomètre : extrémités (1 et 3) sur 5V et GND, curseur (2) sur A0.', help: 'Le curseur donne une tension qui varie en continu de 0 à 5 V : c\'est le signal analogique à convertir.', done: a0Wired },
+      { text: 'Ajoutez 100 nF entre A0 et GND.', help: 'En CEM, ce condensateur placé près de l\'entrée filtre les parasites avant la conversion. Avec un signal qui varie, il sert de filtre anti-repliement.', done: c => a0Wired(c) && between(c, 'capacitor', uno(c, 'A0'), zero(c)) },
+      { text: 'Programmez le CAN : découpez la mesure en 4 niveaux et écrivez ce nombre en binaire sur D9 (bit de poids fort) et D8.', help: 'pinMode(8, OUTPUT); pinMode(9, OUTPUT); puis int n = analogRead(A0) / 256; digitalWrite(8, n % 2); digitalWrite(9, n / 2);', done: converts },
+      { text: 'Commencez le CNA : 20 kΩ de D8 à un point A, et 20 kΩ de A à GND.', help: 'Double-touchez une résistance pour écrire sa valeur : 20k.', done: c => converts(c) && halves(c).length > 0 },
+      { text: 'Terminez-le : 10 kΩ entre A et un point S, et 20 kΩ de D9 à S. S est la sortie analogique.', help: 'C\'est un réseau R-2R : D9 pèse deux fois plus que D8. En tournant le potentiomètre, S monte par marches de 1,25 V (mesurez-la au multimètre).', done: laddered },
+    ],
+    quiz: { q: 'Avec un CAN de 10 bits et une référence de 5 V, le plus petit écart mesurable vaut environ…', options: ['5 mV', '0,5 V', '50 µV'], answer: 0, why: '10 bits donnent 1024 niveaux : 5 V / 1024 ≈ 4,9 mV (le quantum). La mesure n\'est jamais plus juste que la référence, et le signal doit être échantillonné à plus de deux fois sa fréquence la plus haute (Shannon).' },
   },
   {
     id: 'ldr', title: TITLES.ldr, goal: 'Découvrez la photorésistance (LDR) : sa résistance baisse quand la lumière augmente. Elle commande ici la LED, qui s\'allume en pleine lumière.', view: 'schematic',

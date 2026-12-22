@@ -2,6 +2,7 @@
 import { diodeModel, type Element, type Netlist, type OpAmp, type Relay, type Thy, type Timer } from './netlist';
 import { fetEval } from './discrete';
 import { GAIN } from './opamp';
+import { logic } from './gates';
 
 const VT = 0.02585, GMIN = 1e-12;
 let NOW = 0; // instant du pas en cours, pour les sources à forme d'onde
@@ -61,6 +62,8 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
     ops.forEach((o, i) => {
       const r = N + vs.length + i, mode = opMode.get(o) ?? 0; const set = (row: number, node: number, val: number) => { if (node) A[row][node - 1] += val; };
       if (o.out) A[o.out - 1][r] += 1;
+      // à découpage : courant d'entrée = courant de sortie × (Vs / Ve) / rendement, estimé sur l'itération précédente
+      if (o.src) A[o.src - 1][r] -= o.eff ? Math.max(0, Math.min(1, (v[o.out] - v[o.vn]) / Math.max(v[o.vp] - v[o.vn], 1e-3) / o.eff)) : 1;
       if (mode === 3) { A[r][r] = 1; return; }
       set(r, o.out, 1);
       if (mode === 0) { set(r, o.p, -GAIN); set(r, o.n, GAIN); }
@@ -91,7 +94,7 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
     for (const e of nl.elements) if (e.kind === 'D') { const { is, n } = e.model!; const nvt = n * VT; const raw = v[e.a] - v[e.b]; const old = vd.get(e)!; const lim = limit(raw, old, nvt, is); if (Math.abs(lim - raw) > 1e-9 || Math.abs(lim - old) > 1e-7) nonlin = true; vd.set(e, lim); }
     nl.bjts.forEach((q, i) => [q.pol * (v[q.b] - v[q.e]), q.pol * (v[q.b] - v[q.c])].forEach((raw, k) => { const old = vq[i][k]; const lim = limit(raw, old, VT, IS); if (Math.abs(lim - raw) > 1e-9 || Math.abs(lim - old) > 1e-7) nonlin = true; vq[i][k] = lim; }));
     nl.fets.forEach((f, i) => [f.pol * (v[f.g] - v[f.s]), f.pol * (v[f.d] - v[f.s])].forEach((raw, k) => { const old = vf[i][k], lim = old + Math.max(-1.5, Math.min(1.5, raw - old)); if (Math.abs(lim - raw) > 1e-9 || Math.abs(lim - old) > 1e-7) nonlin = true; vf[i][k] = lim; }));
-    const hasD = nl.bjts.length > 0 || nl.fets.length > 0 || nl.elements.some(e => e.kind === 'D');
+    const hasD = nl.bjts.length > 0 || nl.fets.length > 0 || nl.elements.some(e => e.kind === 'D') || nl.opamps.some(o => o.eff); // découpage : itérer jusqu'au courant d'entrée stable
     if (!hasD || (!nonlin && dmax < 1e-6)) {
       const iSrc: Record<string, number> = {}, iElem: Record<string, number> = {}; k = 0;
       for (const e of nl.elements) {
@@ -121,6 +124,7 @@ const pulled = (k: Relay, v: number[], on: boolean) => Math.abs(v[k.a1] - v[k.a2
 const opNext = (o: OpAmp, v: number[], cur: [boolean, boolean]): [boolean, boolean] => {
   const vd = v[o.p] - v[o.n]; if (o.oc) return vd < 0 ? [false, true] : [true, false];
   const t = GAIN * vd, hi = v[o.vp] - o.hi, lo = v[o.vn] + o.lo;
+  if (o.src !== undefined && hi <= lo) return [false, true]; // régulateur sans tension d'entrée : sortie à la masse
   if (cur[0]) return t >= hi ? [true, false] : [false, false];
   if (cur[1]) return t <= lo ? [false, true] : [false, false];
   return t > hi ? [true, false] : t < lo ? [false, true] : [false, false];
@@ -135,9 +139,9 @@ const thyNext = (t: Thy, v: number[], cur: [boolean, boolean]): [boolean, boolea
 };
 const states = (nl: Netlist, v: number[], q: boolean[]) => {
   const b = nl.timers.length + nl.relays.length, tb = b + 2 * nl.opamps.length;
-  return [...nl.timers.map((t, i) => latch(t, v, q[i])), ...nl.relays.map((k, i) => pulled(k, v, q[nl.timers.length + i])), ...nl.opamps.flatMap((o, i) => opNext(o, v, [q[b + 2 * i], q[b + 2 * i + 1]])), ...nl.thys.flatMap((t, i) => thyNext(t, v, [q[tb + 2 * i], q[tb + 2 * i + 1]]))];
+  return [...nl.timers.map((t, i) => latch(t, v, q[i])), ...nl.relays.map((k, i) => pulled(k, v, q[nl.timers.length + i])), ...nl.opamps.flatMap((o, i) => opNext(o, v, [q[b + 2 * i], q[b + 2 * i + 1]])), ...nl.thys.flatMap((t, i) => thyNext(t, v, [q[tb + 2 * i], q[tb + 2 * i + 1]])), ...nl.gates.map(g => { const vcc = v[g.vcc] - v[g.gnd]; return vcc > 2 && logic(g.op, g.in.map(i => v[i] - v[g.gnd] > vcc / 2)); })];
 };
-const rest = (nl: Netlist) => [...nl.timers, ...nl.relays].map(() => false).concat(nl.opamps.flatMap(() => [false, false]), nl.thys.flatMap(() => [false, false]));
+const rest = (nl: Netlist) => [...nl.timers, ...nl.relays].map(() => false).concat(nl.opamps.flatMap(() => [false, false]), nl.thys.flatMap(() => [false, false]), nl.gates.map(() => false));
 const opModes = (nl: Netlist, q: boolean[]) => { const b = nl.timers.length + nl.relays.length; return new Map(nl.opamps.map((o, i) => [o, q[b + 2 * i] ? (o.oc ? 3 : 1) : q[b + 2 * i + 1] ? 2 : 0] as [OpAmp, number])); };
 // Ajoute ce qui dépend de l'état : sorties des NE555, contacts des relais et boutons enfoncés (identifiants de pièces).
 const DIODE = diodeModel('diode', '');
@@ -149,7 +153,8 @@ const thyElements = (t: Thy, pos: boolean, neg: boolean): Element[] => {
 function withState(nl: Netlist, q: boolean[], pressed: ReadonlySet<number>): Netlist {
   const tb = nl.timers.length + nl.relays.length + 2 * nl.opamps.length;
   const R = (label: string, a: number, b: number, value: number): Element => ({ kind: 'R', label, partId: 0, a, b, value, hidden: true });
-  return { ...nl, elements: [...nl.elements, ...nl.switches.filter(s => pressed.has(s.partId) !== !!s.nc).map(s => R('s', s.a, s.b, 0.05)), ...nl.timers.flatMap((t, i) => q[i] ? [R('h', t.vcc, t.out, 100)] : [R('l', t.out, t.gnd, 10), R('d', t.dis, t.gnd, 10)]), ...nl.relays.map((k, i) => R('k', k.com, q[nl.timers.length + i] ? k.no : k.nc, 0.1)), ...nl.thys.flatMap((t, i) => thyElements(t, q[tb + 2 * i], q[tb + 2 * i + 1]))] };
+  const g0 = tb + 2 * nl.thys.length; // sortie d'une porte : 50 Ω vers VCC (haut) ou vers la masse (bas)
+  return { ...nl, elements: [...nl.elements, ...nl.gates.map((g, i) => R('g', g.out, q[g0 + i] ? g.vcc : g.gnd, 50)), ...nl.switches.filter(s => pressed.has(s.partId) !== !!s.nc).map(s => R('s', s.a, s.b, 0.05)), ...nl.timers.flatMap((t, i) => q[i] ? [R('h', t.vcc, t.out, 100)] : [R('l', t.out, t.gnd, 10), R('d', t.dis, t.gnd, 10)]), ...nl.relays.map((k, i) => R('k', k.com, q[nl.timers.length + i] ? k.no : k.nc, 0.1)), ...nl.thys.flatMap((t, i) => thyElements(t, q[tb + 2 * i], q[tb + 2 * i + 1]))] };
 }
 // Continu : les bascules sont itérées jusqu'à stabilité ; un oscillateur n'en a pas.
 export function solveDC(nl: Netlist, pressed = NONE): Solution & { unstable?: boolean } {

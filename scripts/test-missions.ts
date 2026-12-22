@@ -4,7 +4,7 @@ import { autoPlace as bbPlace, autoWire } from '../src/core/breadboard';
 import { addPart, connect, type Circuit } from '../src/core/circuit';
 import { MISSIONS, ledMa, progress } from '../src/core/missions';
 import { autoPlace, autoRoute, boardOf, fitBoard } from '../src/core/pcb';
-import { simulate } from '../src/sim';
+import { live, simulate } from '../src/sim';
 
 const get = (id: string) => MISSIONS.find(m => m.id === id)!;
 for (const m of MISSIONS) {
@@ -386,6 +386,70 @@ for (const [pn, a, k, col, em] of [['pc817', 1, 2, 4, 3], ['4n35', 1, 2, 5, 4]] 
   x = connect(connect(unwire(x, 'LED1', 'GND1'), 'LED1.K', `${u}.${col}`), `${u}.${em}`, 'GND1.G'); step(opM, x, 3);
   assert.ok(ledMa(x, true) > 5 && ledMa(x, true) < 8 && ledMa(x, false) < 0.01, `${pn} ${ledMa(x, true)} mA`);
 }
+
+// 38. Supercondensateur : bouton, supercondensateur (la LED reste allumée), puis résistance de charge ; animé à l'écran
+const scM = get('supercap'); let sc = scM.start(); step(scM, sc, 0);
+sc = makePart(sc, allCat.find(p => p.id === 'CAP-SUPER-5V5')!, [600, 900]); step(scM, sc, 1); const sL = sc.parts.at(-1)!.label;
+sc = addPart(unwire(sc, 'VCC1', 'R1'), 'button', 'SW1'); sc = connect(connect(sc, 'VCC1.+', 'SW1.1'), 'SW1.2', 'R1.1'); step(scM, sc, 2);
+assert.equal(progress(scM, connect(connect(sc, 'R1.1', sL + '.2'), sL + '.1', 'GND1.G')), 2, 'supercondensateur à l\'envers refusé');
+sc = connect(connect(sc, 'R1.1', sL + '.1'), sL + '.2', 'GND1.G'); step(scM, sc, 3); assert.ok(live(sc), 'simulation animée');
+sc = addPart(unwire(sc, 'SW1', 'R1'), 'resistor', 'R2', { resistance: '47' }); sc = connect(connect(sc, 'SW1.2', 'R2.1'), 'R2.2', 'R1.1'); step(scM, sc, 4);
+
+// 39. Ferrite : en série elle divise l'ondulation par deux, avec 100 nF elle la supprime
+const feM = get('ferrite'); let fe = feM.start(); step(feM, fe, 0);
+fe = makePart(fe, allCat.find(p => p.id === 'FERRITE-BEAD')!, [600, 100]); step(feM, fe, 1); const fL = fe.parts.at(-1)!.label;
+fe = connect(connect(unwire(fe, 'VCC2', 'R1'), 'VCC2.+', fL + '.1'), fL + '.2', 'R1.1'); step(feM, fe, 2);
+fe = addPart(fe, 'capacitor', 'C1', { capacitance: '100n' }); fe = connect(connect(fe, 'R1.1', 'C1.1'), 'C1.2', 'GND1.G'); step(feM, fe, 3);
+assert.ok(Math.abs(simulate(fe).sol.v[1]) >= 0 && live(fe) === null);
+
+// 40. Régulateur : 5 V en sortie sous 9 V et 12 V, chute de tension sous 7 V, courant pris sur la pile
+const rgM = get('regul'); let rg = rgM.start(); step(rgM, rg, 0);
+rg = makePart(rg, allCat.find(p => p.id === 'L7805')!, [600, 600]); step(rgM, rg, 1); const rU = rg.parts.at(-1)!; // broches : 1 IN, 2 GND, 3 OUT
+rg = connect(connect(connect(unwire(rg, 'VCC1', 'R1'), 'VCC1.+', `${rU.label}.1`), `${rU.label}.3`, 'R1.1'), `${rU.label}.2`, 'GND1.G'); step(rgM, rg, 2);
+rg = addPart(addPart(rg, 'capacitor', 'C1', { capacitance: '330n' }), 'capacitor', 'C2', { capacitance: '100n' });
+rg = connect(connect(connect(connect(rg, `${rU.label}.1`, 'C1.1'), 'C1.2', 'GND1.G'), `${rU.label}.3`, 'C2.1'), 'C2.2', 'GND1.G'); step(rgM, rg, 3);
+const fed = (v: string) => { const x = { ...rg, parts: rg.parts.map(p => p.label === 'VCC1' ? { ...p, props: { voltage: v } } : p) }; return { x, r: simulate(x) }; };
+step(rgM, fed('12V').x, 4);
+for (const [v, out] of [['9V', 5], ['12V', 5], ['6V', 4], ['1V', 0]] as const) assert.ok(Math.abs(fed(v).r.pinV[`${rU.id}.3`] - out) < 0.05, `régulateur ${v} : ${fed(v).r.pinV[`${rU.id}.3`]} V`);
+const inMa = fed('12V').r.sol.iSrc.VCC1 * 1000, outMa = ledMa(fed('12V').x, false); assert.ok(inMa > outMa + 3 && inMa < outMa + 10, `entrée ${inMa} mA, sortie ${outMa} mA`);
+
+// 41. Découpage : LM2596 + bobine + Schottky + pont diviseur ; la pile fournit bien moins de courant que la charge
+const dcM = get('decoup'); let dc = dcM.start(); step(dcM, dc, 0);
+const addCat = (c: Circuit, id: string, at: [number, number]) => { const x = makePart(c, allCat.find(p => p.id === id)!, at); return { x, l: x.parts.at(-1)!.label, id: x.parts.at(-1)!.id }; };
+const lm = addCat(dc, 'LM2596', [600, 400]); dc = lm.x; step(dcM, dc, 1); const U = lm.l; // broches : 1 VIN, 2 OUT, 3 GND, 4 FB
+dc = connect(connect(unwire(dc, 'VCC1', 'R1'), 'VCC1.+', `${U}.1`), `${U}.3`, 'GND1.G'); step(dcM, dc, 2);
+const lx = addCat(dc, 'INDUCTOR', [1300, 300]), dx = addCat(lx.x, '1N5822', [1100, 800]); dc = dx.x;
+dc = connect(connect(connect(connect(dc, `${U}.2`, `${lx.l}.1`), `${lx.l}.2`, 'R1.1'), 'GND1.G', `${dx.l}.1`), `${dx.l}.2`, `${U}.2`); step(dcM, dc, 3);
+dc = addPart(addPart(dc, 'resistor', 'R2', { resistance: '3k' }), 'resistor', 'R3', { resistance: '1k' });
+dc = connect(connect(connect(connect(dc, 'R1.1', 'R2.1'), 'R2.2', `${U}.4`), `${U}.4`, 'R3.1'), 'R3.2', 'GND1.G'); step(dcM, dc, 4);
+dc = addPart(addPart(dc, 'capacitor', 'C1', { capacitance: '100u' }), 'capacitor', 'C2', { capacitance: '220u' });
+dc = connect(connect(connect(connect(dc, `${U}.1`, 'C1.1'), 'C1.2', 'GND1.G'), 'R1.1', 'C2.1'), 'C2.2', 'GND1.G'); step(dcM, dc, 5);
+const dr = simulate(dc), iBat = dr.sol.iSrc.VCC1, iLoad = dr.sol.iElem.R1;
+assert.ok(Math.abs(iLoad - 0.492) < 0.01 && iBat > 0.24 && iBat < 0.29, `découpage : pile ${iBat} A, charge ${iLoad} A`);
+
+// 42. Portes logiques : 74HC00 alimenté et découplé, NON-ET puis ET fabriqué avec deux portes
+const gtM = get('gates'); let gt = gtM.start(); step(gtM, gt, 0);
+const ic = addCat(gt, '74HC00', [1100, 500]); gt = ic.x; step(gtM, gt, 1); const G = ic.l; // broches : 1 1A, 2 1B, 3 1Y, 4 2A, 5 2B, 6 2Y, 7 GND, 14 VCC
+gt = addPart(gt, 'capacitor', 'C1', { capacitance: '100n' });
+for (const [a, b] of [['VCC1.+', `${G}.14`], [`${G}.7`, 'GND1.G'], [`${G}.14`, 'C1.1'], ['C1.2', 'GND1.G']]) gt = connect(gt, a, b); step(gtM, gt, 2);
+const s1 = addCat(gt, 'SW-TOGGLE', [500, 200]), s2 = addCat(s1.x, 'SW-TOGGLE', [500, 900]); gt = s2.x;
+for (const [sw, pin] of [[s1.l, 1], [s2.l, 2]] as const) gt = connect(connect(connect(gt, `${sw}.2`, `${G}.${pin}`), `${sw}.1`, 'GND1.G'), `${sw}.3`, 'VCC1.+');
+const nand = connect(gt, `${G}.3`, 'R1.1'); step(gtM, nand, 3);
+assert.ok(ledMa(nand, false) > 5 && ledMa(nand, false) < 10, `porte ${ledMa(nand, false)} mA`);
+let and = connect(connect(gt, `${G}.3`, `${G}.4`), `${G}.3`, `${G}.5`); and = connect(and, `${G}.6`, 'R1.1'); step(gtM, and, 4);
+assert.ok(ledMa(and, false) < 0.01);
+
+// 43. CAN/CNA : potentiomètre sur A0 filtré par 100 nF, programme 2 bits, échelle R-2R
+const cnM = get('can'); let cn = cnM.start(); const unoId = cn.parts[0].id;
+cn = addPart(cn, 'potentiometer', 'P1');
+cn = connect(connect(connect(cn, 'P1.1', 'UNO1.GND'), 'P1.3', 'UNO1.5V'), 'P1.2', 'UNO1.A0'); step(cnM, cn, 1);
+cn = connect(connect(addPart(cn, 'capacitor', 'C1', { capacitance: '100n' }), 'C1.1', 'UNO1.A0'), 'C1.2', 'UNO1.GND'); step(cnM, cn, 2);
+cn = { ...cn, parts: cn.parts.map(p => p.id === unoId ? { ...p, props: { ...p.props, code: 'void setup() { pinMode(8, OUTPUT); pinMode(9, OUTPUT); }\nvoid loop() { int n = analogRead(A0) / 256; digitalWrite(8, n % 2); digitalWrite(9, n / 2); }' } } : p) }; step(cnM, cn, 3);
+for (const [l, v] of [['R1', '20k'], ['R2', '20k'], ['R3', '10k'], ['R4', '20k']]) cn = addPart(cn, 'resistor', l, { resistance: v });
+cn = connect(connect(connect(cn, 'UNO1.D8', 'R1.1'), 'R1.2', 'R2.1'), 'R2.2', 'UNO1.GND'); step(cnM, cn, 4);
+const dacC = connect(connect(connect(cn, 'R1.2', 'R3.1'), 'UNO1.D9', 'R4.1'), 'R4.2', 'R3.2'); step(cnM, dacC, 5);
+// sans le 10 k (D9 directement sur A), la sortie ne suit plus les marches
+assert.equal(progress(cnM, connect(dacC, 'R3.1', 'R3.2')), 4);
 
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';

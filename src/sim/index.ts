@@ -36,9 +36,9 @@ function peaks(nl: Netlist, pressed?: ReadonlySet<number>): Solution & { unstabl
   return { ...all[0], v: all[0].v.map((_, i) => Math.max(...all.map(s => s.v[i]))), iSrc: top(s => s.iSrc), iElem: top(s => s.iElem), iBase: top(s => s.iBase) };
 }
 export const LIVE_STEP = 0.001; // s
-// Simulation animée, s'il y a un NE555, ou un relais et un bouton (l'auto-maintien a besoin de mémoire) : chaque appel avance de « steps » pas.
+// Simulation animée, s'il y a un NE555, ou un bouton avec un relais (l'auto-maintien a besoin de mémoire) ou un condensateur d'au moins 100 µF : chaque appel avance de « steps » pas.
 export function live(c: Circuit): ((steps: number, pressed?: ReadonlySet<number>) => SimResult) | null {
-  const nl = buildNetlist(c); if (!nl.timers.length && !(nl.relays.length && nl.switches.length)) return null;
+  const nl = buildNetlist(c); if (!nl.timers.length && !(nl.switches.length && (nl.relays.length || nl.elements.some(e => e.kind === 'C' && e.value >= 1e-4)))) return null; // gros condensateur : charge et décharge visibles
   const next = stepper(nl, LIVE_STEP); let q = nl.timers.map(() => false);
   return (steps, pressed) => {
     let sol!: Solution, toggles = 0;

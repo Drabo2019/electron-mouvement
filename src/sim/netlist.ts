@@ -2,6 +2,8 @@ import { BOARDS, SUPPLY, isGnd, type Io } from '../core/boards';
 import type { Circuit } from '../core/circuit';
 import { LIB, canonPin, coilOf, npnOf, parseValue, potPos } from '../core/library';
 import { opampOf } from './opamp';
+import { regOf } from './regulator';
+import { gateOf, type Logic } from './gates';
 import { discOf, optoOf, slotsOf } from './discrete';
 import { isSpdt } from '../core/catalog';
 
@@ -16,8 +18,9 @@ export interface Fet { label: string; partId: number; g: number; d: number; s: n
 export interface Thy { label: string; partId: number; a: number; k: number; g: number | null; m1: number; m2: number; bi: boolean; vbo: number; r: number; ih: number }
 export interface Relay { label: string; partId: number; a1: number; a2: number; com: number; no: number; nc: number; volts: number }
 // Amplificateur opérationnel (ou comparateur) : une entrée par amplificateur d'un boîtier ; hi et lo = marges de sortie par rapport à V+ et V−.
-export interface OpAmp { label: string; partId: number; p: number; n: number; out: number; vp: number; vn: number; hi: number; lo: number; oc: boolean }
-export interface Netlist { nodes: number; opamps: OpAmp[]; elements: Element[]; relays: Relay[]; bjts: Bjt[]; fets: Fet[]; thys: Thy[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
+export interface OpAmp { label: string; partId: number; p: number; n: number; out: number; vp: number; vn: number; hi: number; lo: number; oc: boolean; src?: number /* régulateur : le courant de sortie vient de ce nœud */; eff?: number /* à découpage : rendement */ }
+export interface Gate { op: Logic; in: number[]; out: number; vcc: number; gnd: number }
+export interface Netlist { gates: Gate[]; nodes: number; opamps: OpAmp[]; elements: Element[]; relays: Relay[]; bjts: Bjt[]; fets: Fet[]; thys: Thy[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
 
 export const AC_HZ = 50;
 // LED infrarouge d'un optocoupleur (environ 1,2 V à 10 mA) et taux de transfert courant de sortie / courant d'entrée (100 %, milieu de gamme d'un PC817).
@@ -44,13 +47,32 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
   const ids = new Map<string, number>(); let n = 0; if (groot) ids.set(groot, 0);
   const node = (k: string) => { const r = find(k); if (!ids.has(r)) ids.set(r, ++n + (groot ? 0 : 0)); return ids.get(r)!; };
   if (!groot) { n = 0; }
-  const pinNode = new Map<string, number>(); const elements: Element[] = []; const switches: Switch[] = []; const bjts: Bjt[] = []; const fets: Fet[] = []; const thys: Thy[] = []; const relays: Relay[] = []; const opamps: OpAmp[] = [];
+  const pinNode = new Map<string, number>(); const elements: Element[] = []; const switches: Switch[] = []; const bjts: Bjt[] = []; const fets: Fet[] = []; const thys: Thy[] = []; const relays: Relay[] = []; const opamps: OpAmp[] = []; const gates: Gate[] = [];
   const ne555: { id: number; label: string; used: (pin: string) => boolean }[] = [];
   for (const p of c.parts) {
     const d = LIB[p.type]; if (!d) continue;
     for (const pin of Object.keys(d.pins)) pinNode.set(`${p.id}.${pin}`, node(`${p.id}.${pin}`));
     if (d.kind === 'G') continue;
     if (d.kind === 'P') {
+      const reg = regOf(p);
+      if (reg) { // un amplificateur suiveur d'une référence interne, dont le courant de sortie est pris sur l'entrée
+        const at = (pin: string) => pinNode.get(`${p.id}.${pin}`)!; const ref = ++n, inp = at(reg.in), gnd = at(reg.gnd), out = at(reg.out), sense = reg.fb ? at(reg.fb) : out;
+        for (const [pin, name] of [[reg.in, 'IN'], [reg.gnd, 'GND'], [reg.out, 'OUT'], ...(reg.fb ? [[reg.fb, 'FB']] : [])]) if (!c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)))) warnings.push(`${p.label}.${name} n'est pas reliée.`);
+        elements.push({ kind: 'V', label: `${p.label}.ref`, partId: p.id, a: ref, b: gnd, value: reg.volts, hidden: true }, { kind: 'R', label: `${p.label}.q`, partId: p.id, a: inp, b: gnd, value: 2000, hidden: true }); // consommation propre : quelques mA
+        opamps.push({ label: p.label, partId: p.id, p: ref, n: sense, out, vp: inp, vn: gnd, hi: reg.drop, lo: 0, oc: false, src: inp, eff: reg.eff }); continue;
+      }
+      const chip = gateOf(p);
+      if (chip) {
+        const at = (pin: string) => pinNode.get(`${p.id}.${pin}`)!; const name = (pin: string) => p.props.pins.split('|')[+pin - 1];
+        const wired = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));
+        for (const pin of [chip.vcc, chip.gnd]) if (!wired(pin)) warnings.push(`${p.label}.${name(pin)} n'est pas reliée.`);
+        for (const u of chip.units) {
+          if (!wired(u.out)) continue; // porte inutilisée
+          for (const pin of u.in) if (!wired(pin)) warnings.push(`${p.label}.${name(pin)} n'est pas reliée.`);
+          gates.push({ op: u.op, in: u.in.map(at), out: at(u.out), vcc: at(chip.vcc), gnd: at(chip.gnd) });
+        }
+        continue;
+      }
       const op = opampOf(p);
       if (op) {
         const at = (pin: string) => pinNode.get(`${p.id}.${pin}`)!; const nm = (pin: string) => p.props.pins.split('|')[+pin - 1];
@@ -85,6 +107,9 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
         if (ds.t === 'R' || ds.t === 'C' || ds.t === 'L') {
           const a = at('1'), b = at('2'); if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
           elements.push({ kind: ds.t, label: p.label, partId: p.id, a, b, value: ds.value });
+        } else if (ds.t === 'B') { // résistance du fil (0,5 Ω) en série avec L en parallèle sur R : un fil en continu, ≈ z à 100 MHz
+          const a = at('1'), b = at('2'), mid = ++n, x = Math.SQRT2 * ds.z; if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
+          elements.push({ kind: 'L', label: `${p.label}.l`, partId: p.id, a, b: mid, value: x / (2 * Math.PI * 1e8), r: 0.01 }, hid('R', `${p.label}.p`, a, mid, x), { kind: 'R', label: p.label, partId: p.id, a: mid, b, value: 0.5 });
         } else if (ds.t === 'X') { // primaire 1-2, secondaire 3-4 : deux inductances couplées à 99,9 %
           const L1 = 10, L2 = L1 * ds.ratio ** 2, m = 0.999 * Math.sqrt(L1 * L2), s = `${p.label}.s`;
           elements.push({ kind: 'L', label: p.label, partId: p.id, a: at('1'), b: at('2'), value: L1, r: 10, mutual: { label: s, m } }, { kind: 'L', label: s, partId: p.id, a: at('3'), b: at('4'), value: L2, r: 10, mutual: { label: p.label, m } });
@@ -175,7 +200,7 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
     if (T.reset === null) warnings.push(`${t.label}.4 (RST) en l'air : à relier à VCC sur le montage réel.`);
     return T;
   });
-  return { nodes: n + 1, opamps, elements, relays, bjts, fets, thys, switches, timers, pinNode, warnings };
+  return { nodes: n + 1, gates, opamps, elements, relays, bjts, fets, thys, switches, timers, pinNode, warnings };
 }
 
 // Export texte SPICE (ngspice/LTspice/KiCad le lisent).
