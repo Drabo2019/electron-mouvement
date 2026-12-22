@@ -350,6 +350,20 @@ const rEnds = (c: Circuit, ohms: number) => of(c, 'resistor').filter(p => parseV
 const halves = (c: Circuit) => rEnds(c, 20000).flatMap(([a, x, y]) => linked(c, [[a], [x]], uno(c, 'D8')) && rEnds(c, 20000).some(([b, u, v]) => b !== a && linked(c, [[b], [u]], [[a], [y]]) && linked(c, [[b], [v]], zero(c))) ? [[[a], [y]] as End] : []);
 const laddered = once(c => halves(c).some(node => rEnds(c, 10000).some(([r, m, n]) => linked(c, [[r], [m]], node) && rEnds(c, 20000).some(([s, d, e]) => linked(c, [[s], [d]], uno(c, 'D9')) && linked(c, [[s], [e]], [[r], [n]])) && converts(c) && counts(codes(c, f => f.r.pinV[`${r.id}.${n}`] ?? NaN), 1.25))));
 
+// Microcontrôleur (arrosage) : la broche D8 commande la pompe par un transistor, d'après le capteur lu sur A0.
+const driven = (c: Circuit) => between(c, 'resistor', uno(c, 'D8'), pin(c, 'npn', 'B')) && !linked(c, uno(c, 'D8'), pin(c, 'npn', 'B')) && linked(c, pin(c, 'npn', 'E'), zero(c));
+const pumpWired = (c: Circuit) => driven(c) && between(c, 'motor', uno(c, '5V'), pin(c, 'npn', 'C')) && linked(c, pin(c, 'diode', 'K'), uno(c, '5V')) && linked(c, pin(c, 'diode', 'A'), pin(c, 'npn', 'C'));
+const waters = once(c => {
+  const u = of(c, 'uno')[0], m = of(c, 'motor')[0]; if (!u || !m || !a0Wired(c) || !pumpWired(c)) return false;
+  const seen = new Set<boolean>();
+  const right = [20, 80].every(pos => {
+    const x = turned(c, pos), f = observe(x, 300); if (!f) return false;
+    const v = f[f.length - 1].r.pinV, dry = (v[`${u.id}.A0`] ?? 0) < 2.5; seen.add(dry);
+    return Math.abs((v[`${m.id}.1`] ?? 0) - (v[`${m.id}.2`] ?? 0)) > 3 === dry;
+  });
+  return right && seen.size === 2;
+});
+
 export const MISSIONS: Mission[] = [
   {
     id: 'led', title: TITLES.led, goal: 'Construisez de zéro le premier circuit de tout électronicien.', view: 'schematic',
@@ -725,6 +739,18 @@ export const MISSIONS: Mission[] = [
       { text: 'Fabriquez un ET : reliez 1Y à 2A et 2B, puis R1 à 2Y au lieu de 1Y.', help: 'Une porte NON-ET dont les deux entrées sont reliées inverse le signal. NON-ET puis inversion donne ET : la LED ne s\'allume que si les deux interrupteurs sont à 1.', done: c => nandWired(c) && linked(c, nandIc(c, '1Y'), nandIc(c, '2A')) && linked(c, nandIc(c, '1Y'), nandIc(c, '2B')) && linked(c, nandIc(c, '2Y'), lab(c, 'R1', '1')) && !linked(c, nandIc(c, '1Y'), lab(c, 'R1', '1')) && truth(c, '2Y', (a, b) => a && b) },
     ],
     quiz: { q: 'Que faire des entrées des portes inutilisées d\'un circuit CMOS ?', options: ['les relier à la masse ou à VCC', 'les laisser en l\'air', 'les relier à une sortie inutilisée d\'une autre pile'], answer: 0, why: 'Une entrée CMOS en l\'air capte les parasites et bascule au hasard : le circuit consomme davantage et perturbe ses voisins. On la fixe à la masse ou à VCC. Le simulateur, lui, la lit comme un 0 : ne vous y fiez pas sur une vraie carte.' },
+  },
+  {
+    id: 'mcu', title: TITLES.mcu, goal: 'Un microcontrôleur lit un capteur, décide, et commande : fabriquez un arrosage automatique.', view: 'schematic',
+    start: () => coded(build('Mission : le microcontrôleur', 'Arrosage automatique : un potentiomètre joue le capteur d\'humidité du sol, un moteur joue la pompe.', [['uno', 'UNO1', '', 0, 500]], []), skeleton('Terre sèche (A0 bas) : la pompe (D8) tourne.')),
+    steps: [
+      { text: 'Ajoutez le capteur (un potentiomètre) : extrémités (1 et 3) sur 5V et GND, curseur (2) sur A0.', help: 'Le curseur donne une tension qui représente l\'humidité : proche de 0 V, la terre est sèche.', done: a0Wired },
+      { text: 'Ajoutez un transistor NPN : D8 → résistance 1 kΩ → base (B), émetteur (E) à GND.', help: 'Une broche ne fournit qu\'environ 20 mA : assez pour une LED, jamais pour un moteur. Le transistor fait le travail.', done: driven },
+      { text: 'Ajoutez la pompe (un moteur) entre 5V et le collecteur (C), avec une diode en travers : cathode (K) sur 5V, anode (A) sur C.', help: 'La diode de roue libre absorbe la pointe de tension à la coupure du moteur (CEM). Une vraie pompe aurait sa propre alimentation, masses reliées.', done: pumpWired },
+      { text: 'Ajoutez 100 nF entre 5V et GND.', help: 'Le découplage, près du microcontrôleur, évite que les parasites du moteur ne le fassent redémarrer.', done: c => pumpWired(c) && between(c, 'capacitor', uno(c, '5V'), zero(c)) },
+      { text: 'Programmez la décision : la pompe tourne quand la terre est sèche, et s\'arrête sinon.', help: 'pinMode(8, OUTPUT); puis if (analogRead(A0) < 400) digitalWrite(8, HIGH); else digitalWrite(8, LOW); Lancez la simulation et tournez le potentiomètre.', done: waters },
+    ],
+    quiz: { q: 'Que peut alimenter directement une broche de microcontrôleur ?', options: ['une LED avec sa résistance', 'un moteur', 'la bobine d\'un gros relais'], answer: 0, why: 'Une broche fournit une vingtaine de milliampères au plus. Pour un moteur ou un relais, on passe par un transistor ou un MOSFET, avec une diode de roue libre.' },
   },
   {
     id: 'can', title: TITLES.can, goal: 'Découvrez la conversion : la carte transforme la tension d\'un potentiomètre en nombre (CAN), puis des résistances refont une tension à partir de ce nombre (CNA).', view: 'schematic',

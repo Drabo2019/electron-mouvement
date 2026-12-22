@@ -451,6 +451,20 @@ const dacC = connect(connect(connect(cn, 'R1.2', 'R3.1'), 'UNO1.D9', 'R4.1'), 'R
 // sans le 10 k (D9 directement sur A), la sortie ne suit plus les marches
 assert.equal(progress(cnM, connect(dacC, 'R3.1', 'R3.2')), 4);
 
+// 44. Microcontrôleur : capteur sur A0, transistor sur D8, pompe avec diode, découplage, programme à seuil
+const mcM = get('mcu'); let mc = mcM.start(); const mcuId = mc.parts[0].id;
+mc = addPart(mc, 'potentiometer', 'P1');
+mc = connect(connect(connect(mc, 'P1.1', 'UNO1.GND'), 'P1.3', 'UNO1.5V'), 'P1.2', 'UNO1.A0'); step(mcM, mc, 1);
+mc = addPart(addPart(mc, 'npn', 'Q1'), 'resistor', 'R1', { resistance: '1k' });
+mc = connect(connect(connect(mc, 'UNO1.D8', 'R1.1'), 'R1.2', 'Q1.B'), 'Q1.E', 'UNO1.GND'); step(mcM, mc, 2);
+mc = addPart(addPart(mc, 'motor', 'M1'), 'diode', 'D1');
+mc = connect(connect(connect(connect(mc, 'M1.1', 'UNO1.5V'), 'M1.2', 'Q1.C'), 'D1.K', 'UNO1.5V'), 'D1.A', 'Q1.C'); step(mcM, mc, 3);
+mc = connect(connect(addPart(mc, 'capacitor', 'C1', { capacitance: '100n' }), 'C1.1', 'UNO1.5V'), 'C1.2', 'UNO1.GND'); step(mcM, mc, 4);
+const mcProg = (test: string) => ({ ...mc, parts: mc.parts.map(p => p.id === mcuId ? { ...p, props: { ...p.props, code: `void setup() { pinMode(8, OUTPUT); }\nvoid loop() { if (analogRead(A0) ${test} 400) digitalWrite(8, HIGH); else digitalWrite(8, LOW); }` } } : p) });
+step(mcM, mcProg('<'), 5);
+// décision inversée : la pompe arroserait une terre déjà mouillée
+step(mcM, mcProg('>'), 4);
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');
