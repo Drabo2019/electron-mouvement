@@ -177,6 +177,25 @@ const blinking = once(c => {
   for (const x of f) { const now = ledOf(c, x) > 0.5; if (now !== on) n++; on = now; if (ledOf(c, x) > 25) return false; }
   return n >= 3 && n <= 30;
 });
+// courant (mA) de la LED de rang n, boutons NO enfoncés ou non
+const ledN = (c: Circuit, n: number, pressed: boolean) => {
+  const led = of(c, 'led')[n]; if (!led) return NaN;
+  try { return (simulate(c, new Set(pressed ? of(c, 'button').map(p => p.id) : [])).sol.iElem[led.label] ?? 0) * 1000; } catch { return NaN; }
+};
+const relay9 = (c: Circuit) => of(c, 'relay').some(p => p.props.coil === '9V');
+const coilOn = (c: Circuit, pressed: boolean) => {
+  try { const v = simulate(c, new Set(pressed ? of(c, 'button').map(p => p.id) : [])).pinV; return of(c, 'relay').some(k => Math.abs((v[`${k.id}.A1`] ?? 0) - (v[`${k.id}.A2`] ?? 0)) > 6); } catch { return false; }
+};
+// auto-maintien : courant de la LED au repos, marche enfoncée, marche relâchée, puis après un appui sur l'arrêt (NF)
+const latching = (() => { const known = new WeakMap<Circuit, number[]>(); return (c: Circuit): number[] => {
+  let v = known.get(c); if (v) return v;
+  v = [NaN, NaN, NaN, NaN];
+  try {
+    const run = live(c), led = of(c, 'led')[0];
+    const start = of(c, 'button').filter(p => p.props.contact !== 'NC').map(p => p.id), stop = of(c, 'button').filter(p => p.props.contact === 'NC').map(p => p.id);
+    if (run && led) v = [[], start, [], stop, []].map(ids => (run(40, new Set(ids)).sol.iElem[led.label] ?? 0) * 1000).filter((_, i) => i !== 3);
+  } catch { /* montage impossible à simuler */ }
+  known.set(c, v); return v; }; })();
 const activeBuz = (c: Circuit) => c.parts.filter(p => p.props.pn === 'BUZZER-ACTIVE');
 const beeps = (c: Circuit, pressed: boolean) => {
   try { return buzzing(c.parts, simulate(c, new Set(pressed ? of(c, 'button').map(p => p.id) : [])).pinV).length > 0; } catch { return false; }
@@ -599,6 +618,29 @@ export const MISSIONS: Mission[] = [
       { text: 'Faites-en un ding-dong : une note aiguë puis une plus grave, tant que le bouton est enfoncé.', help: 'tone(8, 660); delay(300); tone(8, 520); delay(500); noTone(8);', done: dingDong },
     ],
     quiz: { q: 'Dans tone(8, 660), que règle le 660 ?', options: ['la fréquence en hertz, donc la hauteur de la note', 'le volume', 'la durée en millisecondes'], answer: 0, why: 'La fréquence est le nombre de vibrations par seconde : plus elle est grande, plus la note est aiguë. Un troisième nombre peut donner la durée en millisecondes.' },
+  },
+  {
+    id: 'relaydir', title: TITLES.relaydir, goal: 'Découvrez le relais : une bobine qui déplace un contact. Le courant dans la bobine commute un circuit séparé.', view: 'schematic',
+    start: from('Mission : découvrir le relais', 'La LED est allumée. Un relais et un bouton vont la commander, sans transistor. Très basse tension uniquement sur les contacts.'),
+    steps: [
+      { text: 'Ajoutez un relais et réglez sa bobine sur 9 V.', help: 'Le bouton « ＋ pièces » en haut ouvre le tiroir. Touchez le relais pour changer la tension de sa bobine.', done: relay9 },
+      { text: 'Ajoutez un bouton et alimentez la bobine à travers lui : pile + → bouton → A1, et A2 → masse.', help: 'Pour relier deux broches, touchez la première puis la seconde. Simulez et maintenez le bouton : le contact bascule.', done: c => relay9(c) && coilOn(c, true) && !coilOn(c, false) },
+      { text: 'Faites commander la LED par le contact : supprimez le fil entre pile + et R1, puis pile + → COM et NO → R1. La LED ne s\'allume que pendant l\'appui.', help: 'Touchez le fil puis « Supprimer ». NO signifie « normalement ouvert » : il se ferme quand la bobine est alimentée.', done: c => linked(c, pin(c, 'relay', 'COM'), plus(c)) && linked(c, pin(c, 'relay', 'NO'), lab(c, 'R1', '1', '2')) && lit(ledN(c, 0, true)) && ledN(c, 0, false) < 0.1 },
+      { text: 'Ajoutez sur NC une seconde LED avec sa résistance : elle est allumée au repos et s\'éteint à l\'appui.', help: 'NC → résistance (470 Ω) → LED → masse. NC signifie « normalement fermé » : il s\'ouvre quand la bobine est alimentée.', done: c => lit(ledN(c, 0, true)) && ledN(c, 0, false) < 0.1 && lit(ledN(c, 1, false)) && ledN(c, 1, true) < 0.1 },
+    ],
+    quiz: { q: 'À quoi sert un relais ?', options: ['à faire commander un circuit par un autre, séparé électriquement', 'à stocker de l\'énergie', 'à limiter le courant'], answer: 0, why: 'La bobine et le contact ne sont pas reliés électriquement : un petit signal peut commuter un autre circuit, avec une autre tension. Quand un transistor ou une puce commande la bobine, on ajoute une diode de roue libre.' },
+  },
+  {
+    id: 'latch', title: TITLES.latch, goal: 'L\'auto-maintien : le relais s\'alimente par son propre contact. C\'est la commande marche / arrêt classique des machines.', view: 'schematic',
+    start: from('Mission : l\'auto-maintien', 'La LED est allumée. Fabriquez une commande marche / arrêt : un appui démarre, un autre arrête.'),
+    steps: [
+      { text: 'Ajoutez un relais et réglez sa bobine sur 9 V.', help: 'Le bouton « ＋ pièces » en haut ouvre le tiroir. Touchez le relais pour changer la tension de sa bobine.', done: relay9 },
+      { text: 'Placez la LED en parallèle de la bobine : A2 → masse, supprimez le fil entre pile + et R1, puis A1 → R1.', help: 'La LED montrera quand la bobine est alimentée.', done: c => relay9(c) && linked(c, pin(c, 'relay', 'A2'), gnd(c)) && linked(c, pin(c, 'relay', 'A1'), lab(c, 'R1', '1', '2')) && !linked(c, plus(c), lab(c, 'R1', '1')) },
+      { text: 'Ajoutez un bouton « marche » entre pile + et A1 : la LED s\'allume pendant l\'appui.', help: 'Simulez et maintenez le bouton.', done: c => { const [idle, on] = latching(c); return idle < 0.1 && lit(on); } },
+      { text: 'Auto-maintien : pile + → COM et NO → A1. Après un appui, la LED reste allumée.', help: 'Le contact alimente désormais la bobine qui le tient. Relâchez le bouton : le courant passe par COM et NO.', done: c => { const [idle, on, held] = latching(c); return idle < 0.1 && lit(on) && lit(held); } },
+      { text: 'Ajoutez un bouton « arrêt », réglé sur NC, entre pile + et le reste (bouton marche et COM). L\'appui relâche le relais.', help: 'Touchez le second bouton et choisissez NC (normalement fermé). Supprimez les fils qui partent de pile +, puis pile + → arrêt → marche et COM.', done: c => { const [idle, on, held, off] = latching(c); return of(c, 'button').some(p => p.props.contact === 'NC') && idle < 0.1 && lit(on) && lit(held) && off < 0.1; } },
+    ],
+    quiz: { q: 'Pourquoi le bouton d\'arrêt est-il normalement fermé (NC) ?', options: ['si son fil casse, la machine s\'arrête : c\'est plus sûr', 'il coûte moins cher', 'le relais ne fonctionne qu\'avec un bouton NC'], answer: 0, why: 'Avec un arrêt NC, un fil coupé ou une borne desserrée arrête la machine au lieu d\'empêcher de l\'arrêter. L\'auto-maintien évite aussi qu\'une machine redémarre seule après une coupure de courant.' },
   },
   {
     id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',

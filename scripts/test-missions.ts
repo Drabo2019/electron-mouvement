@@ -324,6 +324,23 @@ const prog = (body: string): Circuit => ({ ...me, parts: me.parts.map(p => p.typ
 step(meM, prog('tone(8, 660);'), 2);
 step(meM, prog('tone(8, 660); delay(300); tone(8, 520); delay(500); noTone(8);'), 3);
 
+// 36. Découverte du relais : bobine par bouton, contact NO puis NC
+const rdM = get('relaydir'); let rl9 = rdM.start(); step(rdM, rl9, 0);
+rl9 = addPart(rl9, 'relay', 'K1', { coil: '9V' }); step(rdM, rl9, 1);
+rl9 = connect(connect(connect(addPart(rl9, 'button', 'SW1'), 'VCC1.+', 'SW1.1'), 'SW1.2', 'K1.A1'), 'K1.A2', 'GND1.G'); step(rdM, rl9, 2);
+rl9 = connect(connect(unwire(rl9, 'VCC1', 'R1'), 'VCC1.+', 'K1.COM'), 'K1.NO', 'R1.1'); step(rdM, rl9, 3);
+rl9 = addPart(addPart(rl9, 'resistor', 'R9', { resistance: '470' }), 'led', 'LED9', { color: 'Green' });
+rl9 = connect(connect(connect(rl9, 'K1.NC', 'R9.1'), 'R9.2', 'LED9.A'), 'LED9.K', 'GND1.G'); step(rdM, rl9, 4);
+
+// 37. Auto-maintien : marche, maintien par le contact, arrêt NF
+const laM = get('latch'); let la = laM.start(); step(laM, la, 0);
+la = addPart(la, 'relay', 'K1', { coil: '9V' }); step(laM, la, 1);
+la = connect(connect(unwire(la, 'VCC1', 'R1'), 'K1.A2', 'GND1.G'), 'K1.A1', 'R1.1'); step(laM, la, 2);
+la = addPart(la, 'button', 'SW1'); step(laM, connect(connect(la, 'VCC1.+', 'SW1.1'), 'SW1.2', 'K1.A1'), 3);
+step(laM, connect(connect(connect(connect(la, 'VCC1.+', 'SW1.1'), 'SW1.2', 'K1.A1'), 'VCC1.+', 'K1.COM'), 'K1.NO', 'K1.A1'), 4);
+la = addPart(la, 'button', 'SW2', { contact: 'NC' });
+la = connect(connect(connect(connect(connect(la, 'VCC1.+', 'SW2.1'), 'SW2.2', 'SW1.1'), 'SW1.2', 'K1.A1'), 'SW2.2', 'K1.COM'), 'K1.NO', 'K1.A1'); step(laM, la, 5);
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');

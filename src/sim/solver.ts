@@ -142,7 +142,7 @@ const thyElements = (t: Thy, pos: boolean, neg: boolean): Element[] => {
 function withState(nl: Netlist, q: boolean[], pressed: ReadonlySet<number>): Netlist {
   const tb = nl.timers.length + nl.relays.length + 2 * nl.opamps.length;
   const R = (label: string, a: number, b: number, value: number): Element => ({ kind: 'R', label, partId: 0, a, b, value, hidden: true });
-  return { ...nl, elements: [...nl.elements, ...nl.switches.filter(s => pressed.has(s.partId)).map(s => R('s', s.a, s.b, 0.05)), ...nl.timers.flatMap((t, i) => q[i] ? [R('h', t.vcc, t.out, 100)] : [R('l', t.out, t.gnd, 10), R('d', t.dis, t.gnd, 10)]), ...nl.relays.map((k, i) => R('k', k.com, q[nl.timers.length + i] ? k.no : k.nc, 0.1)), ...nl.thys.flatMap((t, i) => thyElements(t, q[tb + 2 * i], q[tb + 2 * i + 1]))] };
+  return { ...nl, elements: [...nl.elements, ...nl.switches.filter(s => pressed.has(s.partId) !== !!s.nc).map(s => R('s', s.a, s.b, 0.05)), ...nl.timers.flatMap((t, i) => q[i] ? [R('h', t.vcc, t.out, 100)] : [R('l', t.out, t.gnd, 10), R('d', t.dis, t.gnd, 10)]), ...nl.relays.map((k, i) => R('k', k.com, q[nl.timers.length + i] ? k.no : k.nc, 0.1)), ...nl.thys.flatMap((t, i) => thyElements(t, q[tb + 2 * i], q[tb + 2 * i + 1]))] };
 }
 // Continu : les bascules sont itérées jusqu'à stabilité ; un oscillateur n'en a pas.
 export function solveDC(nl: Netlist, pressed = NONE): Solution & { unstable?: boolean } {

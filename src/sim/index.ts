@@ -23,9 +23,9 @@ function steady(c: Circuit, pressed?: ReadonlySet<number>, io?: Io): SimResult {
   return result(c, nl, sol, sol.unstable ? [...nl.warnings, 'Le circuit oscille : pas de point de repos.'] : nl.warnings);
 }
 export const LIVE_STEP = 0.001; // s
-// Simulation animée, seulement s'il y a un NE555 : chaque appel avance de « steps » pas.
+// Simulation animée, s'il y a un NE555, ou un relais et un bouton (l'auto-maintien a besoin de mémoire) : chaque appel avance de « steps » pas.
 export function live(c: Circuit): ((steps: number, pressed?: ReadonlySet<number>) => SimResult) | null {
-  const nl = buildNetlist(c); if (!nl.timers.length) return null;
+  const nl = buildNetlist(c); if (!nl.timers.length && !(nl.relays.length && nl.switches.length)) return null;
   const next = stepper(nl, LIVE_STEP); let q = nl.timers.map(() => false);
   return (steps, pressed) => {
     let sol!: Solution, toggles = 0;

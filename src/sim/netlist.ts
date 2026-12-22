@@ -7,7 +7,7 @@ import { discOf, slotsOf } from './discrete';
 export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */ } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
 export interface Timer { label: string; gnd: number; trig: number; out: number; reset: number | null; ctrl: number; thr: number; dis: number; vcc: number; tn: number }
-export interface Switch { partId: number; a: number; b: number } // bouton poussoir, ouvert au repos
+export interface Switch { partId: number; a: number; b: number; nc?: boolean } // bouton poussoir, ouvert au repos (nc : fermé au repos)
 export interface Bjt { label: string; partId: number; c: number; b: number; e: number; icMax: number; pol: 1 | -1 }
 // MOSFET, JFET et IGBT (canal N ou P) : g commande, d et s sont les bornes du canal ; vth seuil, k transconductance (A/V²).
 export interface Fet { label: string; partId: number; g: number; d: number; s: number; pol: 1 | -1; vth: number; k: number }
@@ -115,7 +115,7 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
     const [pa, pb] = Object.keys(d.pins); const a = pinNode.get(`${p.id}.${pa}`)!, b = pinNode.get(`${p.id}.${pb}`)!;
     if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
     for (const pin of Object.keys(d.pins)) if (!used(pin)) warnings.push(`${p.label}.${pin} n'est pas reliée.`);
-    if (d.kind === 'S') switches.push({ partId: p.id, a, b });
+    if (d.kind === 'S') switches.push({ partId: p.id, a, b, nc: p.props.contact === 'NC' });
     else if (d.kind === 'D') elements.push({ kind: 'D', label: p.label, partId: p.id, a, b, value: 0, model: diodeModel(p.type, p.props[d.prop] ?? d.def) });
     else {
       const v = p.type === 'buzzer' ? 10000 : parseValue(p.props[d.prop], parseValue(d.def));
