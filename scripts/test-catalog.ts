@@ -78,7 +78,7 @@ assert.ok(suggest(list, 'lm25').some(i => i.startsWith('LM25')));
 
 // --- symboles des pièces discrètes : 2 broches en ligne, transistors comme le NPN, valeur proposée enregistrée et relue
 const ind = list.find(p => p.id === 'INDUCTOR')!; assert.equal(ind.sym, 'ind');
-for (const p of extra.filter(x => x.sym)) { const need = p.sym === 'opamp' ? 5 : ['npn', 'pnp', 'nmos', 'pmos', 'njf', 'pjf', 'igbt', 'scr', 'triac'].includes(p.sym!) ? 3 : 2; assert.equal(p.n.length, need, `${p.id} : symbole ${p.sym}`); }
+for (const p of extra.filter(x => x.sym)) { const need = p.sym === 'opamp' ? 5 : p.sym === 'xfmr' ? 4 : ['npn', 'pnp', 'nmos', 'pmos', 'njf', 'pjf', 'igbt', 'scr', 'triac'].includes(p.sym!) ? 3 : 2; assert.equal(p.n.length, need, `${p.id} : symbole ${p.sym}`); }
 let d: Circuit = { format: 'electronmouvement', version: 1, title: 'buck', parts: [], wires: [], nextId: 1 };
 d = makePart(d, list.find(p => p.id === 'LM2596')!, [0, 0]); d = makePart(d, ind, [600, 0]); d = makePart(d, list.find(p => p.id === 'IRLZ44N')!, [1200, 0]); d = makePart(d, list.find(p => p.id === 'IRLZ44N')!, [1800, 0]);
 assert.deepEqual(d.parts.map(p => p.label), ['U1', 'L1', 'Q1', 'Q2']); assert.equal(d.parts[1].props.value, '10µH');

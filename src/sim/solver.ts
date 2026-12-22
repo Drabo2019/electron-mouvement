@@ -47,7 +47,8 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
         const { is, n } = e.model!; const nvt = n * VT; const x = vd.get(e)!; const ex = Math.exp(Math.min(x / nvt, 80));
         const id = is * (ex - 1), gd = is / nvt * ex + GMIN; g(e.a, e.b, gd); inj(e.b, e.a, id - gd * x) ; // i = gd*v + Ieq (a→b)
       } else { const r = N + k++; if (e.a) { A[e.a - 1][r] += 1; A[r][e.a - 1] += 1; } if (e.b) { A[e.b - 1][r] -= 1; A[r][e.b - 1] -= 1; }
-        if (e.kind === 'L') { if (h) { A[r][r] -= e.value / h; z[r] = -e.value / h * (e.i ?? 0); } } // inductance : v = L·(i − iprev)/h (court-circuit en continu)
+        if (e.kind === 'L') { A[r][r] -= e.r ?? 0; if (h) { A[r][r] -= e.value / h; z[r] = -e.value / h * (e.i ?? 0);
+          if (e.mutual) { const j = vs.findIndex(o => o.label === e.mutual!.label); A[r][N + j] -= e.mutual.m / h; z[r] -= e.mutual.m / h * (vs[j].i ?? 0); } } } // inductance : v = R·i + L·(i − iprev)/h (+ M sur l'enroulement couplé)
         else z[r] = e.wave ? e.wave(NOW) : e.value; }
     }
     // Amplificateurs opérationnels : sortie = source de tension pilotée ; mode 0 linéaire (gain GAIN), 1 saturé haut (V+ − marge), 2 saturé bas (V− + marge), 3 sortie ouverte (comparateur à collecteur ouvert, haut).

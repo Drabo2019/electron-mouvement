@@ -341,6 +341,16 @@ step(laM, connect(connect(connect(connect(la, 'VCC1.+', 'SW1.1'), 'SW1.2', 'K1.A
 la = addPart(la, 'button', 'SW2', { contact: 'NC' });
 la = connect(connect(connect(connect(connect(la, 'VCC1.+', 'SW2.1'), 'SW2.2', 'SW1.1'), 'SW1.2', 'K1.A1'), 'SW2.2', 'K1.COM'), 'K1.NO', 'K1.A1'); step(laM, la, 5);
 
+// 33. Transformateur : rien en continu, la LED s'allume en alternatif, moins fort en 2:1
+const xfM = get('xfmr'); let xf = xfM.start(); step(xfM, xf, 0);
+xf = makePart(xf, allCat.find(p => p.id === 'TRANSFORMER')!, [600, 400]); step(xfM, xf, 1); const qX = xf.parts.find(p => p.props.sym === 'xfmr')!.label;
+xf = connect(connect(unwire(xf, 'VCC1', 'R1'), 'VCC1.+', qX + '.1'), qX + '.2', 'GND1.G');
+xf = connect(connect(xf, qX + '.3', 'R1.1'), qX + '.4', 'GND1.G'); step(xfM, xf, 2);
+xf = { ...xf, parts: xf.parts.map(p => p.label === 'VCC1' ? { ...p, props: { ...p.props, voltage: '9V~' } } : p) }; step(xfM, xf, 3);
+const ma1 = ledMa(xf, false);
+xf = { ...xf, parts: xf.parts.map(p => p.label === qX ? { ...p, props: { ...p.props, value: '2:1' } } : p) }; step(xfM, xf, 4);
+assert.ok(ma1 > 12 && ma1 < 16 && ledMa(xf, false) > 3 && ledMa(xf, false) < 7, `transformateur ${ma1} puis ${ledMa(xf, false)} mA`);
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');

@@ -1,6 +1,6 @@
 import { BOARDS, type Io } from '../core/boards';
 import type { Circuit } from '../core/circuit';
-import { buildNetlist, type Netlist } from './netlist';
+import { AC_HZ, buildNetlist, type Netlist } from './netlist';
 import { solveDC, stepper, type Solution } from './solver';
 export interface SimResult { pinV: Record<string, number>; sol: Solution; warnings: string[] }
 const LED_MAX = 0.03, BASE_MAX = 0.02;
@@ -19,8 +19,16 @@ export function simulate(c: Circuit, pressed?: ReadonlySet<number>, io?: Io): Si
   };
 }
 function steady(c: Circuit, pressed?: ReadonlySet<number>, io?: Io): SimResult {
-  const nl = buildNetlist(c, io); const sol = solveDC(nl, pressed);
+  const nl = buildNetlist(c, io); const sol = nl.elements.some(e => e.wave) ? peaks(nl, pressed) : solveDC(nl, pressed);
   return result(c, nl, sol, sol.unstable ? [...nl.warnings, 'Le circuit oscille : pas de point de repos.'] : nl.warnings);
+}
+// Source alternative : le continu n'a pas de sens. On laisse passer 5 périodes puis on retient la crête (positive) de chaque grandeur sur une période.
+function peaks(nl: Netlist, pressed?: ReadonlySet<number>): Solution & { unstable?: boolean } {
+  const N = 200, next = stepper(nl, 1 / AC_HZ / N);
+  for (let k = 0; k < 5 * N; k++) next(pressed);
+  const all = Array.from({ length: N }, () => next(pressed).sol);
+  const top = (get: (s: Solution) => Record<string, number>) => Object.fromEntries(Object.keys(get(all[0])).map(k => [k, Math.max(...all.map(s => get(s)[k]))]));
+  return { ...all[0], v: all[0].v.map((_, i) => Math.max(...all.map(s => s.v[i]))), iSrc: top(s => s.iSrc), iElem: top(s => s.iElem), iBase: top(s => s.iBase) };
 }
 export const LIVE_STEP = 0.001; // s
 // Simulation animée, s'il y a un NE555, ou un relais et un bouton (l'auto-maintien a besoin de mémoire) : chaque appel avance de « steps » pas.

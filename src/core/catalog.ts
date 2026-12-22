@@ -37,7 +37,7 @@ export function register(pn: string, names: string[], title = '', sym = ''): str
   const opamp = sym === 'opamp' && names.length === 5;
   const two = sym && names.length === 2, three = SYM3.includes(sym) && names.length === 3;
   const pins: Record<string, [number, number]> = two ? { '1': [-200, 0], '2': [200, 0] } : opamp ? OPAMP_PINS : three ? THREE(names) : layout(names.length);
-  LIB[type] = { type, kind: 'P', prefix: PREFIX[sym] ?? 'U', pins, prop: two || three ? 'value' : '', def: '', name: title ? `${pn} — ${title}` : pn, ...(two || three || opamp ? { sym } : {}) };
+  LIB[type] = { type, kind: 'P', prefix: PREFIX[sym] ?? 'U', pins, prop: two || three || sym === 'xfmr' ? 'value' : '', def: '', name: title ? `${pn} — ${title}` : pn, ...(two || three || opamp || sym === 'xfmr' ? { sym } : {}) };
   return type;
 }
 const PREFIX: Record<string, string> = { ind: 'L', bead: 'FB', cap: 'C', capp: 'C', res: 'R', ntc: 'RT', ptc: 'RT', mov: 'RV', ldr: 'R', fuse: 'F', xtal: 'Y', dio: 'D', sch: 'D', zen: 'D', tvs: 'D', led: 'D', npn: 'Q', pnp: 'Q', nmos: 'Q', pmos: 'Q', njf: 'Q', pjf: 'Q', igbt: 'Q', scr: 'Q', triac: 'Q', diac: 'D', pd: 'D' };

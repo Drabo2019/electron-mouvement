@@ -4,7 +4,7 @@ import { LIB, canonPin, coilOf, npnOf, parseValue, potPos } from '../core/librar
 import { opampOf } from './opamp';
 import { discOf, slotsOf } from './discrete';
 
-export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */ } // hidden : élément interne d'un circuit intégré
+export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; r?: number /* résistance du fil d'un enroulement */; mutual?: { label: string; m: number } /* enroulement couplé (transformateur) */; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */ } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
 export interface Timer { label: string; gnd: number; trig: number; out: number; reset: number | null; ctrl: number; thr: number; dis: number; vcc: number; tn: number }
 export interface Switch { partId: number; a: number; b: number; nc?: boolean } // bouton poussoir, ouvert au repos (nc : fermé au repos)
@@ -18,6 +18,7 @@ export interface Relay { label: string; partId: number; a1: number; a2: number; 
 export interface OpAmp { label: string; partId: number; p: number; n: number; out: number; vp: number; vn: number; hi: number; lo: number; oc: boolean }
 export interface Netlist { nodes: number; opamps: OpAmp[]; elements: Element[]; relays: Relay[]; bjts: Bjt[]; fets: Fet[]; thys: Thy[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
 
+export const AC_HZ = 50;
 const VF: Record<string, number> = { red: 2, green: 2.1, yellow: 2.1, orange: 2, blue: 3, white: 3 };
 export function diodeModel(type: string, prop: string) {
   if (type === 'led') { const vf = VF[prop.toLowerCase()] ?? 2; const n = 1.8, vt = 0.02585; return { is: 0.01 * Math.exp(-vf / (n * vt)), n }; }
@@ -67,6 +68,9 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
         if (ds.t === 'R' || ds.t === 'C' || ds.t === 'L') {
           const a = at('1'), b = at('2'); if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
           elements.push({ kind: ds.t, label: p.label, partId: p.id, a, b, value: ds.value });
+        } else if (ds.t === 'X') { // primaire 1-2, secondaire 3-4 : deux inductances couplées à 99,9 %
+          const L1 = 10, L2 = L1 * ds.ratio ** 2, m = 0.999 * Math.sqrt(L1 * L2), s = `${p.label}.s`;
+          elements.push({ kind: 'L', label: p.label, partId: p.id, a: at('1'), b: at('2'), value: L1, r: 10, mutual: { label: s, m } }, { kind: 'L', label: s, partId: p.id, a: at('3'), b: at('4'), value: L2, r: 10, mutual: { label: p.label, m } });
         } else if (ds.t === 'D') {
           const a = at('1'), b = at('2'), model = { is: ds.is, n: ds.n }; if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
           if (!ds.bi) elements.push({ kind: 'D', label: p.label, partId: p.id, a, b, value: 0, model });
@@ -120,7 +124,9 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
     else {
       const v = p.type === 'buzzer' ? 10000 : parseValue(p.props[d.prop], parseValue(d.def));
       if (!(v > 0)) { warnings.push(`${p.label} : valeur invalide.`); continue; }
-      elements.push({ kind: d.kind as 'R' | 'C' | 'V', label: p.label, partId: p.id, a, b, value: v });
+      // « 9V~ » : source alternative 50 Hz, la valeur est la tension de crête
+      const ac = d.kind === 'V' && /~|ac/i.test(p.props[d.prop] ?? '');
+      elements.push({ kind: d.kind as 'R' | 'C' | 'V', label: p.label, partId: p.id, a, b, value: v, ...(ac ? { wave: (t: number) => v * Math.sin(2 * Math.PI * AC_HZ * t) } : {}) });
     }
   }
   // Cartes : alimentations et sorties = source en série avec une résistance ; entrée avec tirage = 45 kΩ vers l'alimentation.
@@ -159,8 +165,9 @@ export function toSpice(c: Circuit, nl = buildNetlist(c)): string {
   for (const t of nl.timers) L.push(`* ${t.label} (NE555) non exporté : ajoutez son modèle SPICE.`);
   for (const e of nl.elements.filter(e => !e.hidden)) {
     if (e.kind === 'D') { const m = `M${e.label.replace(/\W/g, '')}`; models.add(`.model ${m} D(IS=${e.model!.is.toExponential(3)} N=${e.model!.n})`); L.push(`D${e.label} ${e.a} ${e.b} ${m}`); }
-    else if (e.kind === 'V') L.push(`V${e.label} ${e.a} ${e.b} DC ${e.value}`);
+    else if (e.kind === 'V') L.push(`V${e.label} ${e.a} ${e.b} ${e.wave ? `SIN(0 ${e.value} ${AC_HZ})` : `DC ${e.value}`}`);
     else L.push(`${e.kind}${e.label} ${e.a} ${e.b} ${e.value}`);
+    if (e.mutual && e.label < e.mutual.label) L.push(`K${e.label} L${e.label} L${e.mutual.label} 0.999`);
   }
   for (const k of nl.relays) L.push(`* ${k.label} (relais) : seule la bobine est exportée, pas les contacts.`);
   for (const q of nl.bjts) { const m = q.pol > 0 ? 'QNPN' : 'QPNP'; models.add(`.model ${m} ${q.pol > 0 ? 'NPN' : 'PNP'}(IS=1e-14 BF=200 BR=2)`); L.push(`Q${q.label} ${q.c} ${q.b} ${q.e} ${m}`); }

@@ -145,6 +145,12 @@ const volts = (c: Circuit) => parseValue(of(c, 'battery')[0]?.props.voltage);
 // varistance du catalogue (sans polarité) montée entre les réseaux a et b
 const movAcross = (c: Circuit, a: [Part[], string[]], b: [Part[], string[]]) => c.parts.filter(p => p.props.sym === 'mov').some(p =>
   (['1', '2'] as const).some(n => linked(c, [[p], [n]], a) && linked(c, [[p], [n === '1' ? '2' : '1']], b)));
+// transformateur du catalogue : broches 1-2 primaire, 3-4 secondaire, dans un sens ou dans l'autre
+const winding = (c: Circuit, [x, y]: [string, string], a: [Part[], string[]], b: [Part[], string[]]) => c.parts.filter(p => p.props.sym === 'xfmr').some(p =>
+  [[x, y], [y, x]].some(([m, n]) => linked(c, [[p], [m]], a) && linked(c, [[p], [n]], b)));
+const wound = (c: Circuit) => winding(c, ['1', '2'], plus(c), gnd(c)) && winding(c, ['3', '4'], lab(c, 'R1', '1'), gnd(c)) && !linked(c, plus(c), lab(c, 'R1', '1'));
+const alternating = (c: Circuit) => /~|ac/i.test(of(c, 'battery')[0]?.props.voltage ?? '');
+const stepDown = (c: Circuit) => /^\s*2\s*:\s*1\s*$/.test(c.parts.find(p => p.props.sym === 'xfmr')?.props.value ?? '');
 const movVolts = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'mov')?.props.value);
 // potentiomètre monté en résistance variable (broche 1 et curseur 2) entre R1 et l'anode de la LED, à la place du fil
 const potSeries = (c: Circuit) => !linked(c, lab(c, 'R1', '2'), pin(c, 'led', 'A')) && of(c, 'potentiometer').some(p =>
@@ -641,6 +647,17 @@ export const MISSIONS: Mission[] = [
       { text: 'Ajoutez un bouton « arrêt », réglé sur NC, entre pile + et le reste (bouton marche et COM). L\'appui relâche le relais.', help: 'Touchez le second bouton et choisissez NC (normalement fermé). Supprimez les fils qui partent de pile +, puis pile + → arrêt → marche et COM.', done: c => { const [idle, on, held, off] = latching(c); return of(c, 'button').some(p => p.props.contact === 'NC') && idle < 0.1 && lit(on) && lit(held) && off < 0.1; } },
     ],
     quiz: { q: 'Pourquoi le bouton d\'arrêt est-il normalement fermé (NC) ?', options: ['si son fil casse, la machine s\'arrête : c\'est plus sûr', 'il coûte moins cher', 'le relais ne fonctionne qu\'avec un bouton NC'], answer: 0, why: 'Avec un arrêt NC, un fil coupé ou une borne desserrée arrête la machine au lieu d\'empêcher de l\'arrêter. L\'auto-maintien évite aussi qu\'une machine redémarre seule après une coupure de courant.' },
+  },
+  {
+    id: 'xfmr', title: TITLES.xfmr, goal: 'Découvrez le transformateur : deux bobines sans contact électrique. Il ne transmet que le courant alternatif, et son rapport de spires fixe la tension de sortie.', view: 'schematic',
+    start: from('Mission : le transformateur', 'La LED est allumée sous 9 V. Un transformateur du catalogue va la séparer de la source.'),
+    steps: [
+      { text: 'Ajoutez un transformateur depuis le catalogue (cherchez « TRANSFORMER », le modèle à 2 enroulements).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue. P1 et P2 sont le primaire (entrée), S1 et S2 le secondaire (sortie). Sa valeur 1:1 est le rapport des spires.', done: c => c.parts.some(p => p.props.sym === 'xfmr') },
+      { text: 'Supprimez le fil entre la pile + et R1. Reliez P1 à la pile +, P2 à la masse, S1 à R1 et S2 à la masse : la LED s\'éteint.', help: 'Touchez le fil puis « Supprimer ». En courant continu, le courant du primaire ne varie pas : le secondaire ne reçoit rien.', done: c => wound(c) && (alternating(c) || ledMa(c, false) < 0.1) },
+      { text: 'Rendez la source alternative : réglez la pile sur « 9V~ ». La LED s\'allume.', help: 'Double-touchez la pile et écrivez 9V~ (50 Hz, 9 V de crête). Le courant qui varie crée un champ magnétique variable, qui induit une tension au secondaire.', done: c => wound(c) && alternating(c) && lit(ledMa(c, false)) },
+      { text: 'Réglez le rapport du transformateur sur « 2:1 » : la tension est divisée par deux et la LED brille moins.', help: 'Double-touchez le transformateur. Deux fois moins de spires au secondaire donnent deux fois moins de tension, mais deux fois plus de courant disponible. C\'est un abaisseur, comme dans un chargeur.', done: c => wound(c) && alternating(c) && stepDown(c) && lit(ledMa(c, false)) },
+    ],
+    quiz: { q: 'Que se passe-t-il si on branche le primaire d\'un transformateur sur une tension continue ?', options: ['rien au secondaire, et le primaire chauffe', 'le secondaire donne la même tension continue', 'la tension est multipliée par le rapport'], answer: 0, why: 'Seule une variation du champ magnétique induit une tension. En continu, le primaire n\'est qu\'un fil de faible résistance : le courant devient fort et peut le griller. En alternatif, le transformateur change la tension et isole la sortie du secteur, comme dans les chargeurs.' },
   },
   {
     id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',
