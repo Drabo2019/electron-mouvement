@@ -128,7 +128,7 @@ export interface SubReport { sub: Sub; contacts: number; rSeries: number; wires:
 export function report(c: Circuit, sub: Sub): SubReport {
   syncBoard(c); const s = SUBS[sub], d = decoupling(c);
   const wires = c.wires.filter(w => w.view === 'breadboard' && w.points.length >= 2); let contacts = wires.length * 2, mmTot = 0, used = new Set<number>();
-  for (const p of c.parts) for (const q of partPins(p)) if (q.hole) { contacts++; used.add(parseInt(q.hole)); }
+  for (const p of c.parts) for (const q of partPins(p)) if (q.hole && !q.hole.startsWith('m:')) { contacts++; used.add(parseInt(q.hole)); }
   for (const w of wires) { const a = w.points[0], b = w.points[w.points.length - 1]; mmTot += Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.0254 + 2 * s.lead; }
   const cols = [...used].sort((a, b) => a - b); let adj = 0; for (let i = 1; i < cols.length; i++) if (cols[i] - cols[i - 1] === 1) adj++;
   const loopL = d.caps.length ? Math.min(...d.caps.map(k => k.esl + s.lPerMm * 1e-9 * (2 * s.lead + k.mm))) : s.lPerMm * 1e-9 * (2 * s.lead + 20);

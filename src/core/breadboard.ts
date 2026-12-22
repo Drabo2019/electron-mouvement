@@ -1,5 +1,6 @@
 // Plaque d'essai : géométrie, connectivité, comparaison avec le schéma, placement et câblage automatiques. Unités : mils (pas de 100).
 import type { Circuit, Part, Wire } from './circuit';
+import { isGnd } from './boards';
 import { LIB, canonPin, npnOf, pinPos } from './library';
 
 // Tailles de plaque (colonnes) et support : « bb » = plaque sans soudure à bandes de 5 trous, « cu » = plaque cuivrée sans soudure (plots isolés + plan de masse).
@@ -10,15 +11,19 @@ export function syncBoard(c: object) { const b = ((c as { bench?: unknown }).ben
 export const ROWS: [string, number][] = [['T+', 0], ['T-', 100], ['a', 300], ['b', 400], ['c', 500], ['d', 600], ['e', 700], ['f', 900], ['g', 1000], ['h', 1100], ['i', 1200], ['j', 1300], ['B+', 1500], ['B-', 1600]];
 const rowY = (k: string) => ROWS.find(r => r[0] === k)![1];
 const isRail = (k: string) => k[0] === 'T' || k[0] === 'B';
-export const holeXY = (h: string): [number, number] => { const [c, r] = h.split(':'); return [+c * 100, rowY(r)]; };
+// Broche d'une carte posée à côté de la plaque : « m:x:y:pièce.broche ».
+export const holeXY = (h: string): [number, number] => { const [c, r, y] = h.split(':'); return c === 'm' ? [+r, +y] : [+c * 100, rowY(r)]; };
 export function holeAt(x: number, y: number): string | null {
   const c = Math.round(x / 100); if (c < 0 || c >= COLS || Math.abs(x - c * 100) > 50) return null;
   const r = ROWS.find(([, ry]) => Math.abs(y - ry) <= 50); return r ? `${c}:${r[0]}` : null;
 }
-export const strip = (h: string) => { const [c, r] = h.split(':'); return isRail(r) ? (SUB === 'cu' && r[1] === '-' ? 'rail:GND' : 'rail:' + r) : SUB === 'cu' ? 'pad:' + h : `${c}:${'abcde'.includes(r) ? 't' : 'b'}`; };
+export const strip = (h: string) => { const [c, r, , k] = h.split(':'); return c === 'm' ? 'mod:' + k : isRail(r) ? (SUB === 'cu' && r[1] === '-' ? 'rail:GND' : 'rail:' + r) : SUB === 'cu' ? 'pad:' + h : `${c}:${'abcde'.includes(r) ? 't' : 'b'}`; };
 const stripHoles = (s: string): string[] => s.startsWith('pad:') ? [s.slice(4)] : s === 'rail:GND' ? Array.from({ length: COLS }, (_, c) => [`${c}:T-`, `${c}:B-`]).flat() : s.startsWith('rail:') ? Array.from({ length: COLS }, (_, c) => `${c}:${s.slice(5)}`) : (() => { const [c, h] = s.split(':'); return ('t' === h ? 'abcde' : 'fghij').split('').map(r => `${c}:${r}`); })();
 
-export const onBreadboard = (p: Part) => !!LIB[p.type] && LIB[p.type].kind !== 'M'; // les cartes restent à côté de la plaque
+export const onBreadboard = (p: Part) => !!LIB[p.type];
+// Les cartes ne s'enfichent pas : elles sont posées à gauche de la plaque et reliées par des fils à leurs broches.
+export const isModule = (p: Part) => LIB[p.type]?.kind === 'M';
+const MOD_STEP = 1000, MOD_X = -800, MOD_Y = 500;
 export const GAP_Y = 800; // milieu de la rainure : un circuit DIP s'y pose à cheval (rangées e et f)
 const pinCount = (p: Part) => Object.keys(LIB[p.type]?.pins ?? {}).length;
 // pièce du catalogue à 4 broches ou plus : posée comme un boîtier DIP ; à 3 broches : en ligne, comme un transistor
@@ -46,22 +51,27 @@ function multiPins(p: Part): [string, number, number][] {
 // Jambes d'une pièce sur la plaque : 1re broche à gauche, 2e à droite (rot 90 : verticales).
 export function partPins(p: Part): { pin: string; x: number; y: number; hole: string | null }[] {
   const v = p.views.breadboard, d = LIB[p.type]; if (!v || !onBreadboard(p)) return [];
+  if (isModule(p)) return Object.entries(d.pins).map(([pin, [x, y]]) => { const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: `m:${X}:${Y}:${p.id}.${pin}` }; });
   if (isMulti(p)) return multiPins(p).map(([pin, x, y]) => { const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
   const names = Object.keys(d.pins); const r = (((v.rot ?? 0) % 360) + 360) % 360;
   return names.map((pin, i) => { let [x, y] = names.length === 1 ? [0, 0] : i === 0 ? [-200, 0] : [200, 0]; for (let k = 0; k < r / 90; k++) [x, y] = [-y, x]; const X = v.at[0] + x, Y = v.at[1] + y; return { pin, x: X, y: Y, hole: holeAt(X, Y) }; });
 }
-const jumperEnds = (w: Wire) => [holeAt(...w.points[0]), holeAt(...w.points[w.points.length - 1])] as const;
+// trou ou broche de carte sous un point
+const holeUnder = (c: Circuit, [x, y]: [number, number]) => holeAt(x, y) ?? c.parts.filter(isModule).flatMap(partPins).find(q => Math.abs(q.x - x) <= 40 && Math.abs(q.y - y) <= 40)?.hole ?? null;
+const jumperEnds = (c: Circuit, w: Wire) => [holeUnder(c, w.points[0]), holeUnder(c, w.points[w.points.length - 1])] as const;
 const bbWires = (c: Circuit) => c.wires.filter(w => w.view === 'breadboard' && w.points.length >= 2);
 
 class U { p = new Map<string, string>(); f(a: string): string { if (!this.p.has(a)) this.p.set(a, a); let r = a; while (this.p.get(r) !== r) r = this.p.get(r)!; this.p.set(a, r); return r; } u(a: string, b: string) { this.p.set(this.f(a), this.f(b)); } }
 const keyOf = (id: number, pin: string) => `${id}.${pin}`;
+// les masses d'une carte sont reliées entre elles sur la carte
+const gndKeys = (p: Part) => isModule(p) ? Object.keys(LIB[p.type].pins).filter(isGnd) : [];
 // Bandes reliées à travers un boîtier (même broche sortie deux fois).
-function joinInside(c: Circuit, u: U) { for (const p of c.parts) { const first = new Map<string, string>(); for (const q of partPins(p)) if (q.hole) { const o = first.get(q.pin); if (o) u.u(o, strip(q.hole)); else first.set(q.pin, strip(q.hole)); } } }
+function joinInside(c: Circuit, u: U) { for (const p of c.parts) { const g = partPins(p).filter(q => gndKeys(p).includes(q.pin)); for (const q of g.slice(1)) u.u(strip(g[0].hole!), strip(q.hole!)); const first = new Map<string, string>(); for (const q of partPins(p)) if (q.hole) { const o = first.get(q.pin); if (o) u.u(o, strip(q.hole)); else first.set(q.pin, strip(q.hole)); } } }
 
 // Réseaux de la plaque : bandes reliées par les fils, à travers les boîtiers, et masses réunies, comme dans le simulateur.
 function boardUnion(c: Circuit): U {
   const u = new U();
-  for (const w of bbWires(c)) { const [a, b] = jumperEnds(w); if (a && b) u.u(strip(a), strip(b)); }
+  for (const w of bbWires(c)) { const [a, b] = jumperEnds(c, w); if (a && b) u.u(strip(a), strip(b)); }
   joinInside(c, u);
   const gs: string[] = [];
   for (const p of c.parts) for (const q of partPins(p)) if (q.hole) { if (p.type === 'ground') gs.push(strip(q.hole)); }
@@ -94,6 +104,7 @@ function schNets(c: Circuit): U {
   const u = new U(); const type = (id: number) => c.parts.find(p => p.id === id)?.type ?? '';
   const k = (id: number, pin: string) => keyOf(id, canonPin(type(id), pin));
   for (const w of c.wires) if (w.view === 'schematic' && w.from && w.to) u.u(k(w.from.part, w.from.pin), k(w.to.part, w.to.pin));
+  for (const p of c.parts) { const g = gndKeys(p); for (const pin of g.slice(1)) u.u(keyOf(p.id, g[0]), keyOf(p.id, pin)); }
   const g = c.parts.filter(p => p.type === 'ground').map(p => keyOf(p.id, 'G')); for (let i = 1; i < g.length; i++) u.u(g[0], g[i]);
   return u;
 }
@@ -108,7 +119,7 @@ export function compare(c: Circuit): string[] { syncBoard(c);
   for (const l of byB.values()) for (const k of l.slice(1)) if (sch.f(k) !== sch.f(l[0])) out.push(`${lab(l[0])} ↔ ${lab(k)} : reliées sur la plaque mais pas sur le schéma.`);
   return out;
 }
-const occupied = (c: Circuit) => { const s = new Set<string>(); for (const p of c.parts) for (const q of partPins(p)) if (q.hole) s.add(q.hole); for (const w of bbWires(c)) for (const h of jumperEnds(w)) if (h) s.add(h); return s; };
+const occupied = (c: Circuit) => { const s = new Set<string>(); for (const p of c.parts) for (const q of partPins(p)) if (q.hole) s.add(q.hole); for (const w of bbWires(c)) for (const h of jumperEnds(c, w)) if (h) s.add(h); return s; };
 
 export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } { syncBoard(c);
   const warnings: string[] = []; let parts = c.parts.slice();
@@ -117,6 +128,7 @@ export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } 
   const strips = () => new Set(parts.flatMap(p => p.type === 'ground' ? [] : partPins(p).flatMap(q => q.hole ? [strip(q.hole)] : [])));
   const place = (p: Part): Part => {
     if (!onBreadboard(p) || p.views.breadboard) return p;
+    if (isModule(p)) { const taken = new Set(parts.filter(isModule).map(q => q.views.breadboard?.at[0])); let x = MOD_X; while (taken.has(x)) x -= MOD_STEP; return at(p, x, MOD_Y); }
     const set = occupied({ ...c, parts }), taken = strips();
     const clear = (q: Part) => partPins(q).every(x => x.hole && !set.has(x.hole) && !taken.has(strip(x.hole)));
     if (isMulti(p)) {
@@ -141,9 +153,10 @@ export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } 
 export function autoWire(c: Circuit): { circuit: Circuit; warnings: string[] } { syncBoard(c);
   const warnings: string[] = []; const sch = schNets(c); const groups = new Map<string, { k: string; hole: string }[]>();
   for (const p of c.parts) for (const q of partPins(p)) if (q.hole) { const k = keyOf(p.id, q.pin), s = sch.f(k); groups.set(s, [...(groups.get(s) ?? []), { k, hole: q.hole }]); }
-  const u = new U(); joinInside(c, u); const used = occupied(c); for (const w of bbWires(c)) { const [a, b] = jumperEnds(w); if (a && b) u.u(strip(a), strip(b)); }
+  const u = new U(); joinInside(c, u); const used = occupied(c); for (const w of bbWires(c)) { const [a, b] = jumperEnds(c, w); if (a && b) u.u(strip(a), strip(b)); }
   const wires = [...c.wires]; let id = c.nextId;
-  const free = (s: string, x: number) => stripHoles(s).filter(h => !used.has(h) || s.startsWith('pad:')).sort((a, b) => Math.abs(holeXY(a)[0] - x) - Math.abs(holeXY(b)[0] - x))[0];
+  const modHole = new Map(c.parts.filter(isModule).flatMap(partPins).map(q => [strip(q.hole!), q.hole!]));
+  const free = (s: string, x: number) => modHole.get(s) ?? stripHoles(s).filter(h => !used.has(h) || s.startsWith('pad:')).sort((a, b) => Math.abs(holeXY(a)[0] - x) - Math.abs(holeXY(b)[0] - x))[0];
   for (const l of groups.values()) for (let i = 1; i < l.length; i++) {
     const A = strip(l[i - 1].hole), B = strip(l[i].hole); if (u.f(A) === u.f(B)) continue;
     const ha = free(A, holeXY(l[i].hole)[0]); used.add(ha ?? ''); const hb = free(B, holeXY(l[i - 1].hole)[0]);

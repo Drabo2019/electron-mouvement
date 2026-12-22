@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { flip, isSpdt, makePart, type CatPart } from '../core/catalog';
 import CatalogPicker from './CatalogPicker';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { COLS, SIZES, SUB, GAP_Y, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeVoltage, holeXY, partPins, onBreadboard, pinAtHole, strip, syncBoard, midX, straddles, type Size } from '../core/breadboard';
+import { COLS, SIZES, SUB, GAP_Y, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeVoltage, holeXY, partPins, onBreadboard, pinAtHole, strip, syncBoard, midX, straddles, isModule, type Size } from '../core/breadboard';
+import { BOARDS, isGnd, SUPPLY } from '../core/boards';
 import { LIB, fmt, icOf, npnOf, parseValue } from '../core/library';
 import { buildNetlist } from '../sim/netlist';
 import { capture, column, diodeTest, resistance, withBench, type Gen } from '../sim/capture';
@@ -27,6 +28,8 @@ const RED = '#d62839', BLK = '#23262d';
 const LANES = [-120, 200, 800, 1400, 1720];
 const lane = (ya: number, yb: number) => { const m = (ya + yb) / 2; return LANES.reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a); };
 function jumperPath(a: [number, number], b: [number, number], y: number): string {
+  // depuis une carte (à gauche de la plaque) : courbe libre, qui sort de la broche vers l'extérieur de la carte
+  if (a[0] < -150 || b[0] < -150) { const out = (p: [number, number], q: [number, number]) => p[0] < -150 ? p[0] + (((-p[0] + 200) % 1000) < 500 ? 250 : -250) : p[0] + Math.sign(q[0] - p[0]) * 100; return `M${a}C${out(a, b)},${a[1]} ${out(b, a)},${b[1]} ${b}`; }
   if (Math.abs(a[0] - b[0]) < 30) return `M${a}L${b}`;
   const sa = Math.sign(y - a[1]) || 1, sb = Math.sign(y - b[1]) || 1, sx = Math.sign(b[0] - a[0]);
   const r = Math.max(0, Math.min(70, Math.abs(b[0] - a[0]) / 2, Math.abs(y - a[1]), Math.abs(y - b[1])));
@@ -89,22 +92,27 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
     const r = autoPlace(c); commit(r.circuit); setSel({ k: 'part', id: c.parts.at(-1)!.id }); if (r.warnings.length) setMsgs(r.warnings);
   };
   const patch = (id: number, f: (p: Part) => Part) => commit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? f(p) : p) });
-  const del = () => { if (!sel) return; commit(sel.k === 'part' ? { ...circuit, parts: circuit.parts.filter(p => p.id !== sel.id), wires: circuit.wires.filter(w => w.from?.part !== sel.id && w.to?.part !== sel.id) } : { ...circuit, wires: circuit.wires.filter(w => w.id !== sel.id) }); setSel(null); };
+  const del = () => { if (!sel) return; const gone = sel.k === 'part' ? circuit.parts.filter(p => p.id === sel.id && isModule(p)).flatMap(partPins) : []; // les fils branchés sur une carte partent avec elle
+    const onGone = (w: Wire) => w.view === 'breadboard' && [w.points[0], w.points[w.points.length - 1]].some(([px, py]) => gone.some(q => q.x === px && q.y === py));
+    commit(sel.k === 'part' ? { ...circuit, parts: circuit.parts.filter(p => p.id !== sel.id), wires: circuit.wires.filter(w => w.from?.part !== sel.id && w.to?.part !== sel.id && !onGone(w)) } : { ...circuit, wires: circuit.wires.filter(w => w.id !== sel.id) }); setSel(null); };
   const clickHole = (h: string) => {
     if (probing === 'nf') { setB({ nf: holeXY(h) }); setProbing(null); return; }
     if (probing) { setB(probing === 'gen' ? { genHole: h } : { [probing]: h }); setProbing(null); return; }
     if (!pend) return setPend(h); if (pend === h) return setPend(null);
     const w: Wire = { id: circuit.nextId, view: 'breadboard', points: [holeXY(pend), holeXY(h)] }; commit({ ...circuit, nextId: circuit.nextId + 1, wires: [...circuit.wires, w] }); setPend(null);
   };
-  const down = (e: React.PointerEvent, p: Part) => { e.stopPropagation(); if (on && p.type === 'button') return press(p.id); if (on && isSpdt(p)) return setCircuit({ ...circuit, parts: circuit.parts.map(x => x.id === p.id ? flip(x) : x) }); setSel({ k: 'part', id: p.id }); const [px, py] = toLocal(e); const at = p.views.breadboard!.at; undo.current = [...undo.current.slice(-49), circuit]; drag.current = { id: p.id, dx: px - at[0], dy: py - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId); };
+  const down = (e: React.PointerEvent, p: Part) => { e.stopPropagation(); if (on && p.type === 'button') return press(p.id); if (on && isSpdt(p)) return setCircuit({ ...circuit, parts: circuit.parts.map(x => x.id === p.id ? flip(x) : x) }); setSel({ k: 'part', id: p.id }); if (isModule(p)) return; const [px, py] = toLocal(e); const at = p.views.breadboard!.at; undo.current = [...undo.current.slice(-49), circuit]; drag.current = { id: p.id, dx: px - at[0], dy: py - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId); };
   const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [px, py] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, at: [Math.round((px - d.dx) / 100) * 100, straddles(p) ? GAP_Y : nearRow(py - d.dy)] as [number, number] } } } : p) }); };
   const holes = useMemo(() => { const l: string[] = []; for (const [r] of ROWS) for (let c = 0; c < SIZES[size]; c++) l.push(`${c}:${r}`); return l; }, [size]);
   const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined; const sd = selPart && LIB[selPart.type];
   const selWire = sel?.k === 'wire' ? circuit.wires.find(w => w.id === sel.id) : undefined;
   const check = () => { const m = compare(circuit); setMsgs(m.length ? m : [t.bb_ok]); };
-  const bw = Math.max((COLS - 1) * 100 + 560, B.ir ? 7100 : B.sa ? 5900 : B.gen ? 4300 : anyInst ? 3460 : 0); const zm = useZoom(anyInst ? `-260 -1260 ${bw} 3110` : `-260 -230 ${bw} 2080`, svg);
+  const bw = Math.max((COLS - 1) * 100 + 560, B.ir ? 7100 : B.sa ? 5900 : B.gen ? 4300 : anyInst ? 3460 : 0); // les cartes élargissent la vue vers la gauche (et vers le bas pour les plus longues)
+  const mods = circuit.parts.filter(p => isModule(p) && p.views.breadboard).flatMap(partPins);
+  const left = Math.min(-260, ...mods.map(q => q.x - 260)), low = Math.max(1850, ...mods.map(q => q.y + 150));
+  const zm = useZoom(anyInst ? `${left} -1260 ${bw - 260 - left} ${low + 1260}` : `${left} -230 ${bw - 260 - left} ${low + 230}`, svg);
   const back = () => { const c = undo.current.pop(); if (c) setCircuit(c); setMsgs(null); };
-  const canRotate = !!selPart && selPart.type !== 'ground' && selPart.type !== 'button' && selPart.type !== 'relay' && sd?.kind !== 'T';
+  const canRotate = !!selPart?.views.breadboard && !isModule(selPart) && selPart.type !== 'ground' && selPart.type !== 'button' && selPart.type !== 'relay' && sd?.kind !== 'T';
   const rotate = () => { if (selPart && canRotate) patch(selPart.id, p => ({ ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, rot: p.views.breadboard!.rot ? 0 : sd!.kind === 'X' || sd!.kind === 'Q' || (sd!.kind === 'P' && Object.keys(sd!.pins).length >= 3) ? 180 : 90 } } })); };
   const place = () => { const r = autoPlace(circuit); commit(r.circuit); if (r.warnings.length) setMsgs(r.warnings); };
   const wire = () => { const r = autoWire(circuit); commit(r.circuit); setMsgs(r.warnings.length ? r.warnings : [t.bb_wired]); };
@@ -116,11 +124,12 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
     const used = new Map<number, number>(); let k = 0;
     return [...list].sort((p, q) => Math.min(p.a[0], p.b[0]) - Math.min(q.a[0], q.b[0])).map(({ w, a, b }) => {
       const ra = ROWS.find(r => Math.abs(r[1] - a[1]) < 50)?.[0] ?? '', rb = ROWS.find(r => Math.abs(r[1] - b[1]) < 50)?.[0] ?? '';
-      const auto = [ra, rb].some(r => r === 'T+' || r === 'B+') ? RED : [ra, rb].some(r => r === 'T-' || r === 'B-') ? BLK : JC[k++ % JC.length];
+      const pins = circuit.parts.filter(isModule).flatMap(partPins).filter(q => [a, b].some(([x, y]) => q.x === x && q.y === y)).map(q => q.pin);
+      const auto = [ra, rb].some(r => r === 'T+' || r === 'B+') || pins.some(n => n in SUPPLY) ? RED : [ra, rb].some(r => r === 'T-' || r === 'B-') || pins.some(isGnd) ? BLK : JC[k++ % JC.length];
       const y = lane(a[1], b[1]); const n = used.get(y) ?? 0; used.set(y, n + 1);
       return { w, a, b, col: w.color ?? auto, d: jumperPath(a, b, y + ((n % 5) - 2) * 26) };
     });
-  }, [circuit.wires]);
+  }, [circuit.wires, circuit.parts]);
 
   // ─ instruments ─
   const bat = circuit.parts.find(p => p.type === 'battery');
@@ -215,7 +224,14 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
       {B.ir && B.irov !== false && heat && heat.url && <image href={heat.url} x={heat.area.x0} y={heat.area.y0} width={heat.area.x1 - heat.area.x0} height={heat.area.y1 - heat.area.y0} preserveAspectRatio="none" opacity={0.72} pointerEvents="none" style={{ imageRendering: heat.smooth ? 'auto' : 'pixelated' }} />}
       {map && <g pointerEvents="none">{map.cells.filter(q => q.db > map.max - 40).map(q => { const k = Math.min(1, (q.db - (map.max - 40)) / 40); return <rect key={`${q.x}:${q.y}`} x={q.x - 50} y={q.y - 50} width={100} height={100} fill={`hsl(${240 - 240 * k} 90% 50%)`} opacity={0.18 + 0.5 * k} />; })}</g>}
       {(B.sa || B.map) && B.nf && <g pointerEvents="none"><circle cx={B.nf[0]} cy={B.nf[1]} r={70} fill="none" stroke="#4fd8ff" strokeWidth={10} /><path d={`M${B.nf[0] - 100} ${B.nf[1]}H${B.nf[0] + 100}M${B.nf[0]} ${B.nf[1] - 100}V${B.nf[1] + 100}`} stroke="#4fd8ff" strokeWidth={6} /></g>}
-      {circuit.parts.map(p => { const v = p.views.breadboard; if (!v || !LIB[p.type]) return null; const s = sel?.k === 'part' && sel.id === p.id; const cur = Math.abs(res?.sol.iElem[p.label] ?? 0); const d = LIB[p.type]; const n = Object.keys(d.pins).length, cat = d.kind === 'P'; const multi = d.kind === 'X' || (cat && n >= 4); const sw = p.type === 'button';
+      {circuit.parts.filter(isModule).map(p => { const v = p.views.breadboard; if (!v) return null; const pins = partPins(p), ys = pins.map(q => q.y), top = Math.min(...ys) - 150, b = BOARDS[p.type]; const s = sel?.k === 'part' && sel.id === p.id;
+        return <g key={p.id}>
+          <g onPointerDown={e => down(e, p)} style={{ cursor: 'pointer' }}><rect x={v.at[0] - 340} y={top} width={680} height={Math.max(...ys) - top + 90} rx={36} fill={p.type === 'uno' ? '#00778b' : p.type === 'pico' ? '#2e7d32' : p.type === 'stm32' ? '#1e4fa3' : '#23262d'} stroke={s ? 'var(--primary)' : 'rgba(0,0,0,.5)'} strokeWidth={s ? 16 : 8} />
+            <text x={v.at[0]} y={top + 70} textAnchor="middle" fontSize={48} fontWeight={700} fill="#fff">{p.label}</text><text x={v.at[0]} y={top - 30} textAnchor="middle" fontSize={40} fill="var(--text)">{b.name}</text></g>
+          {pins.map(q => { const l = q.x < v.at[0]; return <g key={q.pin} onPointerDown={e => { e.stopPropagation(); clickHole(q.hole!); }} style={{ cursor: 'crosshair' }}><circle cx={q.x} cy={q.y} r={46} fill="transparent" /><rect x={q.x - 22} y={q.y - 22} width={44} height={44} rx={6} fill="#c9a227" /><circle cx={q.x} cy={q.y} r={11} fill="#111" />
+            <text x={q.x + (l ? 45 : -45)} y={q.y + 13} textAnchor={l ? 'start' : 'end'} fontSize={38} fill="#fff">{q.pin}</text>{pend === q.hole && <circle cx={q.x} cy={q.y} r={40} fill="none" stroke="var(--primary)" strokeWidth={10} />}</g>; })}
+        </g>; })}
+      {circuit.parts.map(p => { const v = p.views.breadboard; if (!v || !LIB[p.type] || isModule(p)) return null; const s = sel?.k === 'part' && sel.id === p.id; const cur = Math.abs(res?.sol.iElem[p.label] ?? 0); const d = LIB[p.type]; const n = Object.keys(d.pins).length, cat = d.kind === 'P'; const multi = d.kind === 'X' || (cat && n >= 4); const sw = p.type === 'button';
         const cx = midX(p), wide = cat && n >= 4 ? Math.ceil(n / 2) * 100 + 60 : 0, upright = !!v.rot && d.kind !== 'Q' && !(cat && n >= 3);
         const lab = { fill: '#23262d', stroke: '#eeebe0', strokeWidth: 9, paintOrder: 'stroke' as const, fontWeight: 700, pointerEvents: 'none' as const };
         return <g key={p.id}>
@@ -277,4 +293,4 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
     </aside>
   </div>;
 }
-const holeLabel = (h: string) => { const [c, r] = h.split(':'); return `${+c + 1}${r.length === 1 ? r.toUpperCase() : r.replace('-', '−')}`; };
+const holeLabel = (h: string) => { const [c, r, , k] = h.split(':'); return c === 'm' ? k.slice(k.indexOf('.') + 1) : `${+c + 1}${r.length === 1 ? r.toUpperCase() : r.replace('-', '−')}`; };

@@ -55,3 +55,24 @@ console.log('tests plaque d\'essai OK');
   const i1 = simulate(deriveFromBoard(bb)).sol.iElem['R1']; assert.ok(Math.abs(i1 - iB) < 1e-3, 'courant ' + i1);
   console.log('catalogue simulé sur plaque OK', i1);
 }
+
+// cartes : posées à côté de la plaque, leurs broches se câblent et la simulation suit
+{
+  const { sampleEsp32 } = await import('../src/core/sampleEsp32');
+  const { buildNetlist } = await import('../src/sim/netlist');
+  const { pinAtHole, partPins } = await import('../src/core/breadboard');
+  const e = sampleEsp32(); const pl = autoPlace(e); assert.deepEqual(pl.warnings, []);
+  assert.ok(partPins(pl.circuit.parts[0]).every(q => q.x < -150), 'carte hors de la plaque');
+  const wi = autoWire(pl.circuit); assert.deepEqual(wi.warnings, []); assert.deepEqual(compare(wi.circuit), []);
+  const d = deriveFromBoard(wi.circuit);
+  assert.ok(!buildNetlist(d).warnings.some(w => /R[12]\.1 n'est pas reliée/.test(w)), 'les résistances sont reliées à la carte');
+  const d2 = partPins(pl.circuit.parts[0]).find(q => q.pin === 'D2')!.hole!;
+  assert.ok(pinAtHole(wi.circuit, d2), 'sonde posable sur une broche de carte');
+  const nl = buildNetlist(d), ref = buildNetlist(e);
+  for (const k of ['2.1', '4.1']) assert.equal(nl.pinNode.get(k) === nl.pinNode.get('1.D2'), ref.pinNode.get(k) === ref.pinNode.get('1.D2'), k);
+  assert.ok(compare({ ...wi.circuit, wires: wi.circuit.wires.filter(w => w.view !== 'breadboard') }).length > 0, 'sans fils : liaisons signalées');
+  // deux cartes : côte à côte, sans se recouvrir
+  const two = autoPlace({ ...e, parts: [...e.parts, { ...e.parts[0], id: 99, label: 'ESP2' }] }).circuit;
+  assert.notEqual(two.parts.at(-1)!.views.breadboard!.at[0], two.parts[0].views.breadboard!.at[0]);
+  console.log('cartes sur plaque OK');
+}

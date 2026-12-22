@@ -1,7 +1,7 @@
 // Caméra thermique : puissance dissipée par chaque composant (d'après la simulation), échauffement selon la fiche technique (Rθja, Tj max, courbe de déclassement),
 // carte de température de la plaque, émissivité et résolution de la caméra. Modèles d'enseignement : ordres de grandeur, pas une mesure.
 import type { Circuit, Part } from './circuit';
-import { onBreadboard, partPins, type Sub } from './breadboard';
+import { isModule, onBreadboard, partPins, type Sub } from './breadboard';
 import { BOARDS } from './boards';
 import { ICS, parseValue } from './library';
 import { SUBS } from './emc';
@@ -134,7 +134,7 @@ const K = 273.15;
 export const apparent = (tTrue: number, epsTrue: number, epsSet: number, trefl: number) => { const L = epsTrue * (tTrue + K) ** 4 + (1 - epsTrue) * (trefl + K) ** 4; return Math.pow(Math.max(0, (L - (1 - epsSet) * (trefl + K) ** 4) / epsSet), 0.25) - K; };
 export interface Src { x: number; y: number; hx: number; hy: number; dT: number; eps: number; id: number }
 export function sources(c: Circuit, list: Hot[]): Src[] {
-  return list.filter(h => h.at && h.part.views.breadboard).map(h => {
+  return list.filter(h => h.at && h.part.views.breadboard && !isModule(h.part)).map(h => {
     const pins = partPins(h.part), xs = pins.map(q => q.x), ys = pins.map(q => q.y); let hx = h.spec.size[0] / 2, hy = h.spec.size[1] / 2, x = h.at![0], y = h.at![1];
     if (xs.length) { x = (Math.min(...xs) + Math.max(...xs)) / 2; y = (Math.min(...ys) + Math.max(...ys)) / 2; hx = Math.max(hx * 0.7, (Math.max(...xs) - Math.min(...xs)) / 2 + 30); hy = Math.max(hy * 0.7, (Math.max(...ys) - Math.min(...ys)) / 2 + 30); }
     return { x, y, hx, hy, dT: h.dT, eps: h.spec.eps, id: h.part.id };

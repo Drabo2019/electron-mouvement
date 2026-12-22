@@ -30,7 +30,7 @@ function CatArt({ p }: { p: Part }) {
   if (n <= 2) return <g><Leg d={n === 1 ? 'M0 0V0' : 'M-200 0H200'} /><rect x={-100} y={-48} width={200} height={96} rx={sym === 'xtal' ? 46 : 22} fill={BODY[sym] ?? '#303640'} {...s} />
     {['dio', 'sch', 'zen', 'tvs', 'pd'].includes(sym) && <rect x={56} y={-48} width={22} height={96} fill="#cfd3da" />}<Shade x={-100} y={-48} w={200} h={96} r={22} /></g>;
   if (n === 3) return <g>{[-100, 0, 100].map(x => <rect key={x} x={x - 8} y={-10} width={16} height={104} rx={4} fill="#cfd3da" stroke="none" />)}
-    <rect x={-140} y={-76} width={280} height={130} rx={18} fill={sym === 'spdt' ? '#8b929e' : '#1f232b'} {...s} /><Shade x={-140} y={-76} w={280} h={130} r={18} />{sym === 'spdt' && <circle cx={40} cy={-22} r={30} fill="#20242c" {...s} />}<Name y={20} size={32}>{pn}</Name></g>;
+    <rect x={-140} y={-76} width={280} height={130} rx={18} fill={sym === 'spdt' ? '#8b929e' : '#1f232b'} {...s} /><Shade x={-140} y={-76} w={280} h={130} r={18} />{sym === 'spdt' && <circle cx={40} cy={-40} r={24} fill="#20242c" {...s} />}<Name y={20} size={32}>{pn}</Name></g>;
   const h = Math.ceil(n / 2), w = h * 100 - 20;
   return <g>{Array.from({ length: n }, (_, i) => <rect key={i} x={(i < h ? i : n - 1 - i) * 100 - 120} y={i < h ? 58 : -118} width={40} height={60} rx={6} fill="#cfd3da" {...s} />)}
     <rect x={-140} y={-76} width={w} height={152} rx={10} fill="#20242c" {...s} /><Shade x={-140} y={-76} w={w} h={152} r={10} /><path d="M-140-26A26 26 0 0 1-140 26" fill="#0c0e12" stroke="rgba(255,255,255,.25)" strokeWidth={4} /><circle cx={-98} cy={42} r={11} fill="#8b93a1" stroke="none" /></g>;
