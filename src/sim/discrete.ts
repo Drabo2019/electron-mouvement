@@ -34,6 +34,7 @@ export function discOf(p: Part): Disc | null {
     case 'sch': return { t: 'D', ...SCHOTTKY };
     case 'zen': return { t: 'D', ...SILICON, vz: clampVolts(val, 5.1) };
     case 'tvs': return { t: 'D', ...SILICON, vz: clampVolts(val, 12), bi: names[0] === '1' };
+    case 'mov': return { t: 'D', ...SILICON, vz: clampVolts(val, 275), bi: true };
     case 'npn': return roleSlots(names) ? { t: 'Q', pol: 1 } : null;
     case 'pnp': return roleSlots(names) ? { t: 'Q', pol: -1 } : null;
     case 'nmos': return roleSlots(names) ? { t: 'F', pol: 1, vth: 2.5, k: 1 } : null;

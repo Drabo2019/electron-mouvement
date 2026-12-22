@@ -292,6 +292,16 @@ pt = makePart(pt, allCat.find(p => p.id === 'PTC')!, [600, 400]); step(ptM, pt, 
 pt = unwire(pt, 'R1', 'LED1'); pt = connect(connect(pt, 'R1.2', qPtc + '.1'), qPtc + '.2', 'LED1.A'); step(ptM, pt, 2); assert.ok(ledMa(pt, false) > 3, 'CTP à 100 Ω : LED allumée');
 pt = { ...pt, parts: pt.parts.map(p => p.label === qPtc ? { ...p, props: { ...p.props, value: '10k' } } : p) }; step(ptM, pt, 3);
 
+// 32. Varistance : résistance série + varistance réglée à 12 V ; à 24 V la LED reste dans sa plage, à 275 V non
+const mvM = get('mov'); let mv = mvM.start(); step(mvM, mv, 0);
+mv = makePart(mv, allCat.find(p => p.id === 'VARISTOR')!, [600, 400]); step(mvM, mv, 1); const qMov = mv.parts.find(p => p.props.sym === 'mov')!.label;
+mv = unwire(mv, 'VCC1', 'R1');
+mv = connect(connect(addPart(mv, 'resistor', 'R9', { resistance: '100' }), 'VCC1.+', 'R9.1'), 'R9.2', 'R1.1'); step(mvM, mv, 2);
+mv = connect(connect(mv, qMov + '.1', 'R1.1'), qMov + '.2', 'GND1.G'); step(mvM, mv, 3);
+const setMov = (c: Circuit, v: string): Circuit => ({ ...c, parts: c.parts.map(p => p.label === qMov ? { ...p, props: { ...p.props, value: v } } : p) });
+assert.ok(ledMa(surge(mv), false) > 25, 'varistance 275 V : la surtension passe');
+mv = setMov(mv, '12V'); step(mvM, mv, 4); mv = surge(mv); step(mvM, mv, 5);
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');

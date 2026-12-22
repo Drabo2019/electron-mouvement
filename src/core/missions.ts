@@ -141,6 +141,10 @@ const ptcOhms = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'pt
 // calibre (ampères) du fusible du catalogue
 const fuseAmps = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'fuse')?.props.value);
 const volts = (c: Circuit) => parseValue(of(c, 'battery')[0]?.props.voltage);
+// varistance du catalogue (sans polarité) montée entre les réseaux a et b
+const movAcross = (c: Circuit, a: [Part[], string[]], b: [Part[], string[]]) => c.parts.filter(p => p.props.sym === 'mov').some(p =>
+  (['1', '2'] as const).some(n => linked(c, [[p], [n]], a) && linked(c, [[p], [n === '1' ? '2' : '1']], b)));
+const movVolts = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'mov')?.props.value);
 
 // ---------- Missions de programmation : on fait tourner le programme et on regarde ce qu'il fait. ----------
 // Images toutes les 50 ms ; null si le programme ne se compile pas ou s'arrête sur une erreur.
@@ -537,6 +541,18 @@ export const MISSIONS: Mission[] = [
       { text: 'Simulez une surchauffe : réglez la CTP à 10 kΩ. La LED s\'éteint.', help: 'Double-touchez la thermistance pour changer sa valeur. Au-dessus de sa température de basculement (souvent vers 100 °C), la résistance d\'une CTP s\'envole.', done: c => inline(c, 'ptc', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && ptcOhms(c) >= 1e4 && ledMa(c, false) < 1 },
     ],
     quiz: { q: 'Quand une thermistance CTP chauffe, sa résistance…', options: ['augmente', 'diminue', 'ne change pas'], answer: 0, why: 'CTP signifie coefficient de température positif : la résistance monte avec la chaleur, brusquement au-delà d\'une certaine température. C\'est une protection qui se régule seule (moteurs, batteries, chargeurs) ou un élément chauffant qui se limite lui-même. Une CTN fait l\'inverse.' },
+  },
+  {
+    id: 'mov', title: TITLES.mov, goal: 'Découvrez la varistance (MOV) : invisible sous tension normale, elle conduit quand la tension monte trop et écrête la surtension.', view: 'schematic',
+    start: from('Mission : la varistance', 'La LED est allumée sous 9 V. Une surtension à 24 V la ferait griller : une varistance du catalogue va l\'en protéger.'),
+    steps: [
+      { text: 'Ajoutez une varistance depuis le catalogue (cherchez « MOV »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; elle a deux broches, sans polarité. Sa valeur est la tension à partir de laquelle elle écrête : 275 V par défaut, pour le secteur.', done: c => c.parts.some(p => p.props.sym === 'mov') },
+      { text: 'Placez une résistance de 100 Ω entre la pile (+) et R1 : supprimez le fil entre pile + et R1, puis passez par la résistance.', help: 'Touchez le fil puis « Supprimer ». Cette résistance série limitera le courant que la varistance devra absorber.', done: c => resBetween(c, 100, plus(c), lab(c, 'R1', '1')) && !linked(c, plus(c), lab(c, 'R1', '1')) && (lit(ledMa(c, false)) || volts(c) >= 20) },
+      { text: 'Reliez la varistance entre le point résistance–R1 et la masse.', help: 'Elle est en parallèle du reste du montage, dans n\'importe quel sens. Sous 9 V elle ne fait rien, la LED reste allumée.', done: c => movAcross(c, lab(c, 'R1', '1'), gnd(c)) && (lit(ledMa(c, false)) || volts(c) >= 20) },
+      { text: 'Réglez la varistance à 12 V : celle de 275 V est faite pour le secteur et ne réagirait jamais ici.', help: 'Double-touchez la varistance pour changer sa valeur. On la choisit un peu au-dessus de la tension normale (9 V), mais assez bas pour protéger.', done: c => movAcross(c, lab(c, 'R1', '1'), gnd(c)) && movVolts(c) >= 10 && movVolts(c) <= 13 },
+      { text: 'Réglez la pile à 24 V (la surtension) : la LED doit rester dans sa plage de courant.', help: 'Sans varistance, la LED recevrait environ 38 mA et grillerait. Avec elle, le point protégé reste à environ 12 V.', done: c => volts(c) >= 20 && lit(ledMa(c, false)) },
+    ],
+    quiz: { q: 'Une varistance a absorbé plusieurs fortes surtensions. Que lui arrive-t-il ?', options: ['elle s\'use et doit finir par être remplacée', 'elle devient de plus en plus efficace', 'rien, elle est éternelle'], answer: 0, why: 'Une varistance (à oxyde métallique) est faite de grains d\'oxyde de zinc : chaque pointe absorbée l\'abîme un peu. On la place après un fusible, qui saute si elle finit en court-circuit. On la trouve à l\'entrée secteur des alimentations et dans les multiprises parafoudre.' },
   },
   {
     id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',
