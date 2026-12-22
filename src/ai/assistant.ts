@@ -8,7 +8,7 @@ import { boardParts, codeOf, compileFor, isPython } from '../core/mcu';
 // Trois façons d'avoir une IA : sans clé (compte OpenRouter, modèle sur l'ordinateur, ou copier-coller avec son compte habituel) et avec clé.
 // Un abonnement Claude, ChatGPT, etc. ne peut pas être branché directement ici (règles des services) : le mode « chat » le permet par copier-coller.
 export type Provider = 'offline' | 'openrouter' | 'chat' | 'ollama' | 'anthropic' | 'openai' | 'deepseek' | 'kimi' | 'gemini' | 'mistral' | 'custom';
-export interface Cfg { key?: string; model?: string; endpoint?: string; ok?: boolean } // ok : accord d'envoi à ce service
+export interface Cfg { key?: string; model?: string; endpoint?: string }
 export interface AiSettings { provider: Provider; by: Partial<Record<Provider, Cfg>> } // une clé par service : jamais envoyée à un autre
 export interface Msg { role: string; content?: unknown; [k: string]: unknown }
 
@@ -34,7 +34,7 @@ export const loadSettings = (): AiSettings => {
     const provider = Object.hasOwn(SERVICES, s.provider) ? s.provider : 'offline';
     if (s.by) return { provider, by: s.by };
     const { key, model, endpoint } = s; // ancien format (une seule clé)
-    return { provider, by: { [provider]: { key, model, endpoint, ok: !!key } } };
+    return { provider, by: { [provider]: { key, model, endpoint } } };
   } catch { return { provider: 'offline', by: {} }; }
 };
 export const saveSettings = (s: AiSettings) => { try { localStorage.setItem(SK, JSON.stringify(s)); } catch { /* stockage indisponible */ } };
@@ -122,12 +122,12 @@ export function summary(c: Circuit) {
   });
 }
 
-// Vrai quand aucun appel automatique n'est possible : hors-ligne, copier-coller, clé ou accord manquant.
+// Vrai quand aucun appel automatique n'est possible : hors-ligne, copier-coller ou clé manquante.
 export function isOffline(s: AiSettings) {
   const p = s.provider, c = cfg(s);
   if (p === 'offline' || p === 'chat') return true;
   if (p === 'ollama') return false;
-  return !c.ok || !c.key && p !== 'custom';
+  return !c.key && p !== 'custom';
 }
 
 export async function listModels(s: AiSettings): Promise<string[]> {

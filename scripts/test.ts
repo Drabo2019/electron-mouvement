@@ -41,7 +41,7 @@ for (const [type, props] of [['uno', { code: 'void setup(){}' }], ['pico', { lan
 await assert.rejects(() => makePack({ ...sample, parts: [] }, { title: 'T', author: 'A', license: 'MIT', lang: 'fr', level: 1, tags: [], aiAssisted: false, readme: '' }));
 console.log('tous les tests passent');
 
-// IA : copier-coller (réponse appliquée), format OpenAI (outils), accord obligatoire
+// IA : copier-coller (réponse appliquée), format OpenAI (outils), clé obligatoire
 {
   const { applyAnswer, chatPrompt, isOffline } = await import('../src/ai/assistant');
   const empty = { ...sample, parts: [], wires: [], nextId: 1 };
@@ -49,11 +49,11 @@ console.log('tous les tests passent');
   assert.equal(got.circuit.parts.length, 1); assert.equal(got.errors.length, 1); assert.equal(got.text, 'Voici.');
   assert.equal(applyAnswer(empty, 'Juste une explication.').circuit, empty);
   assert.match(chatPrompt(empty, 'une LED', 'fr'), /add_part/);
-  assert.ok(isOffline({ provider: 'deepseek', by: { deepseek: { key: 'k' } } })); // pas d'accord : rien n'est envoyé
+  assert.ok(isOffline({ provider: 'deepseek', by: {} })); // pas de clé : rien n'est envoyé
   const real = globalThis.fetch, sent: { url: string; body: any }[] = [];
   const replies = [{ choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: null, tool_calls: [{ id: '1', type: 'function', function: { name: 'add_part', arguments: '{"type":"led","label":"LED1"}' } }] } }] }, { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Fait.' } }] }];
   globalThis.fetch = (async (url: string, o: any) => { sent.push({ url, body: JSON.parse(o.body) }); return new Response(JSON.stringify(replies[sent.length - 1])); }) as typeof fetch;
-  const r = await ask({ provider: 'openrouter', by: { openrouter: { key: 'k', ok: true } } }, empty, 'une LED');
+  const r = await ask({ provider: 'openrouter', by: { openrouter: { key: 'k' } } }, empty, 'une LED');
   globalThis.fetch = real;
   assert.equal(r.circuit.parts.length, 1); assert.equal(r.text, 'Fait.');
   assert.equal(sent[0].url, 'https://openrouter.ai/api/v1/chat/completions'); assert.equal(sent[1].body.messages.at(-1).role, 'tool');

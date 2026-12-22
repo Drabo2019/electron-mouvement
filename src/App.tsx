@@ -46,7 +46,7 @@ export default function App() {
   const [lite, setLite] = useState(() => { const c = store('electronmouvement.lite'); return c === null ? weakDevice() : c === '1'; });
   const [sym, setSym] = useState(store('electronmouvement.sym') ?? 'iec');
   const pop = useState(popParam)[0]; // fenêtre détachée : une seule vue, en pleine page
-  const [tab, setTab] = useState<Tab>(pop ? 'view' : 'home');
+  const [tab, setTab] = useState<Tab>(() => pop ? 'view' : (sessionStorage.getItem('electronmouvement.tab') as Tab | null) ?? 'home');
   // le montage en cours est gardé sur l'appareil
   const [circuit, setRaw] = useState<Circuit>(() => { try { return parseDez(store('electronmouvement.circuit')!); } catch { return sample; } });
   // synchro des vues : suspendue pendant les missions qui enseignent justement le placement à la main
@@ -67,7 +67,8 @@ export default function App() {
   useEffect(() => { store('electronmouvement.won', won.join(',')); }, [won]);
   // d'une mission à l'autre, le « montage précédent » reste celui de l'utilisateur
   const load = (c: Circuit, next = '') => { if (!(mission && next)) setPrev(circuit); setRaw(syncFor(next) ? sync(c, 'schematic') : c); setMission(next); setLoaded(n => n + 1); };
-  const [view, setView] = useState<View | 'enclosure'>(pop ?? 'schematic');
+  const [view, setView] = useState<View | 'enclosure'>(() => pop ?? (sessionStorage.getItem('electronmouvement.view') as View | 'enclosure' | null) ?? 'schematic');
+  useEffect(() => { if (pop) return; sessionStorage.setItem('electronmouvement.tab', tab); sessionStorage.setItem('electronmouvement.view', view); }, [tab, view]);
   const [error, setError] = useState('');
   const [projFocus, setProjFocus] = useState<string>();
 

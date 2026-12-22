@@ -20,6 +20,6 @@ export async function finishOpenRouter(code: string): Promise<boolean> {
   if (!r.ok) throw new Error('IA ' + r.status);
   const { key } = await r.json() as { key: string };
   const s = loadSettings();
-  saveSettings({ provider: 'openrouter', by: { ...s.by, openrouter: { ...s.by.openrouter, key, ok: true } } });
+  saveSettings({ provider: 'openrouter', by: { ...s.by, openrouter: { ...s.by.openrouter, key } } });
   return true;
 }

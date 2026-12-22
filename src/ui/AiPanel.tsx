@@ -32,7 +32,7 @@ export default function AiPanel({ t, lang, circuit, setCircuit, context, open }:
     let live = true;
     const id = setTimeout(() => listModels(s).then(m => { if (!live) return; setModels(m); if (!c.model && m.length) upd({ model: (svc.prefer && m.find(n => svc.prefer!.test(n))) || m[0] }); }).catch(e => { if (live) say('⚠ ' + x.models_err + ' ' + tr((e as Error).message)); }), 600);
     return () => { live = false; clearTimeout(id); };
-  }, [p, c.key, c.ok]);
+  }, [p, c.key]);
   const go = async () => {
     if (!prompt.trim()) return; setBusy(true); ctl.current = new AbortController();
     try { const r = await ask(s, circuit, full, lang, ctl.current.signal); changed(r.circuit); say('› ' + prompt, r.text); setPrompt(''); }
@@ -47,9 +47,9 @@ export default function AiPanel({ t, lang, circuit, setCircuit, context, open }:
     say(r.text, ...r.errors.map(e => '⚠ ' + tr(e)), r.circuit !== circuit ? t.assist_done : x.nothing); setAnswer('');
   };
   const needOk = p !== 'offline' && p !== 'chat' && p !== 'ollama';
-  // tant qu'aucune IA n'est branchée sur le site : un accord et un bouton, via OpenRouter
+  // tant qu'aucune IA n'est branchée sur le site : un bouton, via OpenRouter
   const or = s.by.openrouter ?? {}, activate = p === 'offline' || p === 'chat' || p === 'openrouter' && !c.key;
-  const turnOn = () => { save({ ...s, provider: 'openrouter', by: { ...s.by, openrouter: { ...or, ok: true } } }); if (!or.key) connectOpenRouter(); };
+  const turnOn = () => { save({ ...s, provider: 'openrouter' }); if (!or.key) connectOpenRouter(); };
   return <>
     <GuidePanel lang={lang} open={open} />
     <details className="card" open={online} onToggle={e => setOnline(e.currentTarget.open)}>
@@ -57,8 +57,7 @@ export default function AiPanel({ t, lang, circuit, setCircuit, context, open }:
     <p className="warn">{g.age}</p>
     {activate && <div className="card">
       <p style={{ marginTop: 0 }}>{x.h_activate}</p>
-      <label className="consent"><input type="checkbox" checked={!!or.ok} onChange={e => save({ ...s, by: { ...s.by, openrouter: { ...or, ok: e.target.checked } } })} /> {x.consent.replace('{s}', SERVICES.openrouter.name)}</label>
-      <button className="p activate" disabled={!or.ok} onClick={turnOn}>✨ {x.activate}</button>
+      <button className="p activate" onClick={turnOn}>✨ {x.activate}</button>
     </div>}
     <div className="card"><p style={{ marginTop: 0 }}>{t.ai_intro}</p><p className="warn">{t.ai_warn}</p>
       <label>{x.how}
@@ -69,8 +68,7 @@ export default function AiPanel({ t, lang, circuit, setCircuit, context, open }:
         <option value="offline">{t.ai_offline}</option>
       </select></label>
       {p !== 'offline' && <p className="hint">{p === 'chat' ? x.h_chat : p === 'openrouter' ? x.h_openrouter : p === 'ollama' ? x.h_ollama : x.h_key}</p>}
-      {needOk && !activate && <label className="consent"><input type="checkbox" checked={!!c.ok} onChange={e => upd({ ok: e.target.checked })} /> {x.consent.replace('{s}', svc.name)}</label>}
-      {p === 'openrouter' && c.key && <div className="row"><span>✓ {x.connected}</span><button onClick={() => upd({ key: '', ok: false })}>{x.disconnect}</button></div>}
+      {p === 'openrouter' && c.key && <div className="row"><span>✓ {x.connected}</span><button onClick={() => upd({ key: '' })}>{x.disconnect}</button></div>}
       {KEYED.includes(p) && <>
         <label>{t.ai_key}<input type="password" autoComplete="off" value={c.key ?? ''} onChange={e => upd({ key: e.target.value.trim() })} /></label>
         {svc.keys && <p className="hint"><a href={svc.keys} target="_blank" rel="noreferrer">{x.getkey} ↗</a></p>}
