@@ -21,6 +21,7 @@ import { MOV_L, MOV_START } from './missionsMov';
 import { XFO_L, XFO_START } from './missionsXfo';
 import { QTZ_L, QTZ_START } from './missionsQtz';
 import { INT_L, INT_START } from './missionsInt';
+import { PHO_L, PHO_START } from './missionsPho';
 import { POT_L, POT_START } from './missionsPot';
 import { BUZ_L, BUZ_START } from './missionsBuz';
 import { MEL_L, MEL_START } from './missionsMel';
@@ -171,7 +172,7 @@ const sw = (() => {
   return m;
 })();
 
-export const MISSIONS_L: Record<string, Record<string, MissionL>> = Object.fromEntries(Object.entries({ ...MORE_L, pt, sw }).map(([l, m]) => [l, { ...m, ...AOP_L[l], ...MOS_L[l], ...SCR_L[l], ...TRI_L[l], ...DIA_L[l], ...IGB_L[l], ...JFE_L[l], ...PMO_L[l], ...PNP_L[l], ...IND_L[l], ...ZEN_L[l], ...SCH_L[l], ...TVS_L[l], ...DIO_L[l], ...CAP_L[l], ...LDR_L[l], ...NTC_L[l], ...PTC_L[l], ...MOV_L[l], ...XFO_L[l], ...QTZ_L[l], ...INT_L[l], ...POT_L[l], ...BUZ_L[l], ...MEL_L[l], ...REL_L[l], ...AUT_L[l], ...FUS_L[l] }]));
+export const MISSIONS_L: Record<string, Record<string, MissionL>> = Object.fromEntries(Object.entries({ ...MORE_L, pt, sw }).map(([l, m]) => [l, { ...m, ...AOP_L[l], ...MOS_L[l], ...SCR_L[l], ...TRI_L[l], ...DIA_L[l], ...IGB_L[l], ...JFE_L[l], ...PMO_L[l], ...PNP_L[l], ...IND_L[l], ...ZEN_L[l], ...SCH_L[l], ...TVS_L[l], ...DIO_L[l], ...CAP_L[l], ...LDR_L[l], ...NTC_L[l], ...PTC_L[l], ...MOV_L[l], ...XFO_L[l], ...QTZ_L[l], ...INT_L[l], ...PHO_L[l], ...POT_L[l], ...BUZ_L[l], ...MEL_L[l], ...REL_L[l], ...AUT_L[l], ...FUS_L[l] }]));
 
 // Circuit de départ : titre, notes et, pour les missions de programmation, la consigne en tête du programme.
 // [titre, notes?, consigne du programme?] — dans l'ordre de missions.ts, mêmes ids.
@@ -207,7 +208,7 @@ const START: Record<string, Record<string, Start>> = {
 };
 // Traduit le circuit de départ d'une mission (sans effet pour le français).
 export function localStart<T extends { title: string; notes?: string; parts: { props: Record<string, string> }[] }>(c: T, id: string, lang: string): T {
-  const s = START[lang]?.[id] ?? AOP_START[lang]?.[id] ?? MOS_START[lang]?.[id] ?? SCR_START[lang]?.[id] ?? TRI_START[lang]?.[id] ?? DIA_START[lang]?.[id] ?? IGB_START[lang]?.[id] ?? JFE_START[lang]?.[id] ?? PMO_START[lang]?.[id] ?? PNP_START[lang]?.[id] ?? IND_START[lang]?.[id] ?? ZEN_START[lang]?.[id] ?? SCH_START[lang]?.[id] ?? TVS_START[lang]?.[id] ?? DIO_START[lang]?.[id] ?? CAP_START[lang]?.[id] ?? LDR_START[lang]?.[id] ?? NTC_START[lang]?.[id] ?? PTC_START[lang]?.[id] ?? MOV_START[lang]?.[id] ?? XFO_START[lang]?.[id] ?? QTZ_START[lang]?.[id] ?? INT_START[lang]?.[id] ?? POT_START[lang]?.[id] ?? BUZ_START[lang]?.[id] ?? MEL_START[lang]?.[id] ?? REL_START[lang]?.[id] ?? AUT_START[lang]?.[id] ?? FUS_START[lang]?.[id]; if (!s) return c;
+  const s = START[lang]?.[id] ?? AOP_START[lang]?.[id] ?? MOS_START[lang]?.[id] ?? SCR_START[lang]?.[id] ?? TRI_START[lang]?.[id] ?? DIA_START[lang]?.[id] ?? IGB_START[lang]?.[id] ?? JFE_START[lang]?.[id] ?? PMO_START[lang]?.[id] ?? PNP_START[lang]?.[id] ?? IND_START[lang]?.[id] ?? ZEN_START[lang]?.[id] ?? SCH_START[lang]?.[id] ?? TVS_START[lang]?.[id] ?? DIO_START[lang]?.[id] ?? CAP_START[lang]?.[id] ?? LDR_START[lang]?.[id] ?? NTC_START[lang]?.[id] ?? PTC_START[lang]?.[id] ?? MOV_START[lang]?.[id] ?? XFO_START[lang]?.[id] ?? QTZ_START[lang]?.[id] ?? INT_START[lang]?.[id] ?? PHO_START[lang]?.[id] ?? POT_START[lang]?.[id] ?? BUZ_START[lang]?.[id] ?? MEL_START[lang]?.[id] ?? REL_START[lang]?.[id] ?? AUT_START[lang]?.[id] ?? FUS_START[lang]?.[id]; if (!s) return c;
   const parts = s[2] ? c.parts.map(p => typeof p.props.code === 'string' ? { ...p, props: { ...p.props, code: p.props.code.replace(/^(#include[^\n]*\nServo[^\n]*\n\n)?\/\/ [^\n]*/, (_, top = '') => `${top}// ${s[2]}`) } } : p) : c.parts;
   return { ...c, title: s[0], ...(c.notes !== undefined && s[1] ? { notes: s[1] } : {}), parts };
 }

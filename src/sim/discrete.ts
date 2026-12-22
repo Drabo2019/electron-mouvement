@@ -6,7 +6,7 @@ import { roleSlots } from '../core/catalog';
 
 export type Disc =
   | { t: 'R' | 'C' | 'L'; value: number }
-  | { t: 'D'; is: number; n: number; vz?: number; bi?: boolean }
+  | { t: 'D'; is: number; n: number; vz?: number; bi?: boolean; photo?: number /* courant photoélectrique (A) */ }
   | { t: 'X'; ratio: number } // transformateur : spires du secondaire / spires du primaire
   | { t: 'Y'; f0: number } // quartz : fréquence de résonance (Hz)
   | { t: 'Q'; pol: 1 | -1 }
@@ -39,7 +39,8 @@ export function discOf(p: Part): Disc | null {
     case 'xfmr': { const m = /^\s*(\d*\.?\d+)\s*:\s*(\d*\.?\d+)/.exec(val ?? ''); return { t: 'X', ratio: m && +m[1] > 0 && +m[2] > 0 ? +m[2] / +m[1] : 1 }; }
     case 'xtal': return { t: 'Y', f0: num(val, 16e6) };
     case 'ind': return { t: 'L', value: num(val, 1e-5) };
-    case 'dio': case 'led': case 'pd': return { t: 'D', ...SILICON };
+    case 'dio': case 'led': return { t: 'D', ...SILICON };
+    case 'pd': return { t: 'D', ...SILICON, photo: num(val, 0) }; // valeur « 50µA » : éclairée ; le nom du modèle (« BPW34 ») : dans le noir
     case 'sch': return { t: 'D', ...SCHOTTKY };
     case 'zen': return { t: 'D', ...SILICON, vz: clampVolts(val, 5.1) };
     case 'tvs': return { t: 'D', ...SILICON, vz: clampVolts(val, 12), bi: names[0] === '1' };

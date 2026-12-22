@@ -370,6 +370,14 @@ assert.ok(ledMa(sw, false) > 3 && ledMa(thrown(sw), false) < 0.1); step(swM, thr
 sw = addPart(addPart(sw, 'resistor', 'R2', { resistance: '1k' }), 'led', 'LED2');
 sw = connect(connect(connect(sw, 'SW1.3', 'R2.1'), 'R2.2', 'LED2.A'), 'LED2.K', 'GND1.G'); step(swM, sw, 4); step(swM, thrown(sw), 4);
 
+// 36. Photodiode : LED éteinte dans le noir, allumée à 50 µA, éteinte sous le seuil fixé par R2
+const phM = get('photo'); let ph = phM.start(); step(phM, ph, 0);
+ph = makePart(ph, allCat.find(p => p.id === 'PHOTODIODE')!, [1000, 900]); step(phM, ph, 1); const pD = ph.parts.find(p => p.props.sym === 'pd')!.label;
+ph = connect(connect(ph, pD + '.2', 'VCC1.+'), pD + '.1', 'Q1.B'); step(phM, ph, 2);
+const shine = (value: string): Circuit => ({ ...ph, parts: ph.parts.map(p => p.label === pD ? { ...p, props: { ...p.props, value } } : p) });
+const maP = ledMa(shine('50µA'), false); step(phM, shine('50µA'), 3);
+assert.ok(maP > 5 && maP < 12 && ledMa(ph, false) < 0.1 && ledMa(shine('5µA'), false) < 0.1, `photodiode ${maP} mA`);
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');

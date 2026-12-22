@@ -165,6 +165,14 @@ const ledsAt = (c: Circuit, pos: '1' | '2') => {
 const nowLeds = (c: Circuit) => ledsAt(c, c.parts.find(isSpdt)?.props.pos === '2' ? '2' : '1');
 // va-et-vient : une seule LED allumée par position, et pas la même
 const twoWay = (c: Circuit) => { const [a, b] = [ledsAt(c, '1'), ledsAt(c, '2')]; return [a, b].every(x => x.filter(lit).length === 1 && x.filter(i => i > 0.1).length === 1) && a.findIndex(lit) !== b.findIndex(lit); };
+// photodiode montée en inverse : cathode à la pile +, anode sur la base du transistor
+const photoIn = (c: Circuit) => { const p = c.parts.filter(q => q.props.sym === 'pd'); const at = (n: string) => p.map(q => String(q.props.pins.split('|').indexOf(n) + 1)); return linked(c, [p, at('K')], plus(c)) && linked(c, [p, at('A')], pin(c, 'npn', 'B')); };
+const light = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'pd')?.props.value, 0);
+const photoStart = () => build('Mission : la photodiode', 'Le transistor Q1 peut allumer la LED, mais rien ne commande encore sa base. Une photodiode va le faire.', [
+  ['battery', 'VCC1', '9V', 0, 900], ['resistor', 'R1', '1k', 900, 500], ['led', 'LED1', 'Red', 1500, 500], ['npn', 'Q1', 'BC547', 2000, 900], ['resistor', 'R2', '100k', 1500, 1300, 90], ['ground', 'GND1', '', 1000, 1600],
+], [
+  ['VCC1.+', 'R1.1', [0, 500]], ['R1.2', 'LED1.A'], ['LED1.K', 'Q1.C', [2100, 500]], ['Q1.E', 'GND1.G', [2100, 1600]], ['VCC1.-', 'GND1.G', [0, 1600]], ['R2.1', 'Q1.B', [1500, 900]], ['R2.2', 'GND1.G', [1500, 1600]],
+]);
 // montage de départ du quartz : la LED, plus une diode tête-bêche qui laisse repasser l'alternance inverse
 const quartzStart = (): Circuit => {
   let c = from('Mission : le quartz', 'La LED est allumée sous 9 V. La diode D1, montée à l\'envers sur elle, servira au courant alternatif.')();
@@ -702,6 +710,16 @@ export const MISSIONS: Mission[] = [
       { text: 'Ajoutez une résistance de 1 kΩ et une seconde LED sur le contact 2 : chaque position allume sa LED.', help: 'Reliez contact 2 → résistance → anode (A) de la LED, et sa cathode (K) à la masse.', done: twoWay },
     ],
     quiz: { q: 'Quelle est la différence entre un interrupteur et un bouton poussoir ?', options: ['l\'interrupteur garde sa position quand on le lâche', 'le bouton laisse passer plus de courant', 'aucune : ce sont les mêmes pièces'], answer: 0, why: 'Le bouton poussoir revient au repos dès qu\'on le lâche ; l\'interrupteur reste où on l\'a mis. Un inverseur (SPDT) envoie en plus le courant d\'un côté ou de l\'autre : avec deux d\'entre eux, on fait le va-et-vient d\'un couloir.' },
+  },
+  {
+    id: 'photo', title: TITLES.photo, goal: 'Découvrez la photodiode : montée à l\'envers, elle laisse passer un tout petit courant proportionnel à la lumière qu\'elle reçoit.', view: 'schematic',
+    start: photoStart,
+    steps: [
+      { text: 'Ajoutez une photodiode depuis le catalogue (cherchez « PHOTODIODE »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue. Elle a une anode (A) et une cathode (K).', done: c => c.parts.some(p => p.props.sym === 'pd') },
+      { text: 'Montez-la à l\'envers : cathode (K) à la pile +, anode (A) à la base (B) du transistor. Dans le noir, la LED reste éteinte.', help: 'Touchez une broche puis l\'autre. La résistance R2 de 100 kΩ évacue le courant d\'obscurité : sans elle, la base flotterait et capterait les parasites (CEM).', done: c => photoIn(c) && (light(c) > 0 || ledMa(c, false) < 0.1) },
+      { text: 'Éclairez-la : mettez sa valeur à « 50µA ». La LED s\'allume.', help: 'Double-touchez la photodiode. La valeur est ici le courant produit par la lumière : environ 50 µA pour une BPW34 près d\'une fenêtre. Remettez « BPW34 » pour revenir dans le noir.', done: c => photoIn(c) && light(c) > 0 && lit(ledMa(c, false)) },
+    ],
+    quiz: { q: 'Pourquoi a-t-on besoin du transistor ?', options: ['le courant de la photodiode est bien trop faible pour la LED', 'la photodiode produit une tension trop élevée', 'pour que la photodiode voie mieux la lumière'], answer: 0, why: 'La photodiode ne fournit que quelques dizaines de microampères ; le transistor les multiplie par environ 200, soit près de 10 mA. Elle réagit en revanche bien plus vite qu\'une photorésistance : c\'est elle qu\'on trouve dans les récepteurs de télécommande et les fibres optiques.' },
   },
   {
     id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',

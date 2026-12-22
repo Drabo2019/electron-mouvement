@@ -6,6 +6,8 @@ import CodePanel from './CodePanel';
 import CatalogPicker from './CatalogPicker';
 import { catSym, SYM3_TAGS } from './catSym';
 import { flip, isSpdt } from '../core/catalog';
+import { discOf } from '../sim/discrete';
+import { opampOf } from '../sim/opamp';
 import { makePart, pinName, register, type CatPart } from '../core/catalog';
 import { NextStep, Palette, Project, useKeys, useZoom } from './bench';
 import { useBeep, usePress, useSim } from './useSim';
@@ -93,6 +95,8 @@ function Sheet({ box, circuit }: { box: string; circuit: Circuit }) {
     <text x={tx + 924} y={ty + 172} fontSize={28} fill={ink}>DATE</text><text x={tx + 924} y={ty + 232} fontSize={40} fill="var(--text)">{date}</text>
     <text x={tx + 1224} y={ty + 172} fontSize={28} fill={ink}>FEUILLE</text><text x={tx + 1224} y={ty + 232} fontSize={40} fill="var(--text)">1/1</text></g>;
 }
+// pièce du catalogue prise en compte par la simulation (mêmes critères que sim/netlist.ts)
+const simulated = (p: Part) => !!(isSpdt(p) || discOf(p) || opampOf(p));
 export default function Editor({ t, circuit, setCircuit, iec, openProject, run }: { t: Dict; circuit: Circuit; setCircuit: (c: Circuit) => void; iec: boolean; openProject?: (id: string) => void; run?: (kind: 'example' | 'mission', id: string) => void }) {
   const [pq, setPq] = useState(''); const [sel, setSel] = useState<Sel>(null); const [pending, setPending] = useState<{ part: number; pin: string } | null>(null);
   const [on, setOn] = useState(false); const undo = useRef<Circuit[]>([]); const svg = useRef<SVGSVGElement>(null);
@@ -217,7 +221,7 @@ export default function Editor({ t, circuit, setCircuit, iec, openProject, run }
       {selPart.type === 'button' && <select aria-label="NO / NC" value={selPart.props.contact ?? 'NO'} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, contact: e.target.value } }))}><option>NO</option><option>NC</option></select>}
       {isSpdt(selPart) && <select aria-label="1 / 2" value={selPart.props.pos ?? '1'} onChange={() => patchPart(selPart.id, flip)}><option value="1">COM → 1</option><option value="2">COM → 2</option></select>}
       <button onClick={rotate}>⟳ {t.ed_rotate}</button>
-      <button onClick={del}>🗑 {t.ed_delete}</button></div>{sd.kind === 'P' && <p>{t.cat_part_note} {selPart.props.title}</p>}{selPart.type === 'potentiometer' && !on && knob(selPart)}</div>}
+      <button onClick={del}>🗑 {t.ed_delete}</button></div>{sd.kind === 'P' && <p>{!simulated(selPart) && t.cat_part_note} {selPart.props.title}</p>}{selPart.type === 'potentiometer' && !on && knob(selPart)}</div>}
     {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}
     {on && <div className="card" role="status">
       {circuit.parts.some(p => p.type === 'button') && <p style={{ margin: '0 0 6px' }}>{t.sim_press}</p>}

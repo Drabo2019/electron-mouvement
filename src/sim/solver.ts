@@ -42,6 +42,7 @@ function solveStep(nl: Netlist, h: number | null, vPrev: number[], vGuess: numbe
     let k = 0;
     for (const e of nl.elements) {
       if (e.kind === 'R') g(e.a, e.b, 1 / e.value);
+      else if (e.kind === 'I') inj(e.a, e.b, e.value);
       else if (e.kind === 'C') { if (h) { const G = e.value / h; g(e.a, e.b, G); inj(e.a, e.b, G * (vPrev[e.a] - vPrev[e.b])); } }
       else if (e.kind === 'D') {
         const { is, n } = e.model!; const nvt = n * VT; const x = vd.get(e)!; const ex = Math.exp(Math.min(x / nvt, 80));

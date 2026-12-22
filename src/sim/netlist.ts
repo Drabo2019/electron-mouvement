@@ -5,7 +5,7 @@ import { opampOf } from './opamp';
 import { discOf, slotsOf } from './discrete';
 import { isSpdt } from '../core/catalog';
 
-export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V'; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; r?: number /* résistance du fil d'un enroulement */; mutual?: { label: string; m: number } /* enroulement couplé (transformateur) */; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */; f?: number /* fréquence d'une source alternative */ } // hidden : élément interne d'un circuit intégré
+export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V' | 'I' /* source de courant, injecte dans a */; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; r?: number /* résistance du fil d'un enroulement */; mutual?: { label: string; m: number } /* enroulement couplé (transformateur) */; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */; f?: number /* fréquence d'une source alternative */ } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
 export interface Timer { label: string; gnd: number; trig: number; out: number; reset: number | null; ctrl: number; thr: number; dis: number; vcc: number; tn: number }
 export interface Switch { partId: number; a: number; b: number; nc?: boolean } // bouton poussoir, ouvert au repos (nc : fermé au repos)
@@ -82,6 +82,7 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
         } else if (ds.t === 'D') {
           const a = at('1'), b = at('2'), model = { is: ds.is, n: ds.n }; if (a === b) warnings.push(`${p.label} est en court-circuit (ses deux broches sont au même nœud).`);
           if (!ds.bi) elements.push({ kind: 'D', label: p.label, partId: p.id, a, b, value: 0, model });
+          if (ds.photo) elements.push(hid('I', `${p.label}.ph`, a, b, ds.photo)); // la lumière fait sortir un courant par l'anode
           if (ds.vz) { // claquage inverse : diode en série avec une source qui fixe la tension de claquage
             const branch = (from: number, to: number, label: string) => { const m = ++n; elements.push({ kind: 'D', label, partId: p.id, a: from, b: m, value: 0, model, hidden: label !== `${p.label}.z` }, hid('V', `${label}.v`, m, to, Math.max(ds.vz! - 0.7, 0.1))); };
             branch(b, a, ds.bi ? p.label : `${p.label}.z`); if (ds.bi) branch(a, b, `${p.label}.z2`);
