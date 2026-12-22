@@ -8,6 +8,8 @@ import { session, type McuFrame } from './mcu';
 import { drc, hasFoot, ratsnest, schNet } from './pcb';
 import { sample } from './sample';
 import { LIVE_STEP, live, simulate } from '../sim';
+import { buildNetlist } from '../sim/netlist';
+import { stepper } from '../sim/solver';
 import { TITLES } from '../ui/missionContext';
 
 export interface MStep { text: string; help?: string; done: (c: Circuit) => boolean }
@@ -113,6 +115,27 @@ const zener = (c: Circuit, name: string): [Part[], string[]] => { const p = c.pa
 const schottky = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'sch'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
 // broche (A, K) de la diode TVS unidirectionnelle ajoutée depuis le catalogue
 const tvs = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'tvs'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+// vrai si une pièce du catalogue de ce symbole a une broche sur chacun des deux groupes de broches (dans un sens ou dans l'autre)
+const inline = (c: Circuit, sym: string, a: [Part[], string[]], b: [Part[], string[]]) => c.parts.some(p => p.props.sym === sym && ((linked(c, [[p], ['1']], a) && linked(c, [[p], ['2']], b)) || (linked(c, [[p], ['2']], a) && linked(c, [[p], ['1']], b))));
+// broche (A, K) de la diode ordinaire ajoutée depuis le catalogue
+const diode = (c: Circuit, name: string): [Part[], string[]] => { const p = c.parts.filter(q => q.props.sym === 'dio'); return [p, p.map(q => String(q.props.pins.split('|').indexOf(name) + 1))]; };
+// condensateur du catalogue, avec son + (ou n'importe quelle broche s'il n'a pas de polarité) du côté a et l'autre broche du côté b
+const capBetween = (c: Circuit, a: [Part[], string[]], b: [Part[], string[]]) => c.parts.some(p => (p.props.sym === 'capp' || p.props.sym === 'cap') && (() => {
+  const plus = p.props.sym === 'capp' ? String(p.props.pins.split('|').indexOf('+') + 1) : '1', other = plus === '1' ? '2' : '1';
+  return (linked(c, [[p], [plus]], a) && linked(c, [[p], [other]], b)) || (p.props.sym === 'cap' && linked(c, [[p], [other]], a) && linked(c, [[p], [plus]], b));
+})());
+// courant de la LED (mA) 0,2 s puis 3 s après avoir relâché le bouton, bouton tenu 3 s avant (le condensateur a le temps de se charger). Mémorisé : le calcul fait 6200 pas.
+const afterRelease = (() => { const known = new WeakMap<Circuit, [number, number]>(); return (c: Circuit): [number, number] => {
+  let v = known.get(c); if (v) return v; v = [0, 0];
+  try {
+    const led = of(c, 'led')[0], nl = buildNetlist(c), next = stepper(nl, 0.001), down = new Set(of(c, 'button').map(p => p.id));
+    if (led) { for (let i = 0; i < 3000; i++) next(down); for (let t = 1; t <= 3000; t++) { const r = next(); if (t === 200) v[0] = (r.sol.iElem[led.label] ?? 0) * 1000; if (t === 3000) v[1] = (r.sol.iElem[led.label] ?? 0) * 1000; } }
+  } catch { v = [0, 0]; }
+  known.set(c, v); return v; }; })();
+// valeur (ohms) de la photorésistance du catalogue
+const ldrOhms = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'ldr')?.props.value);
+// calibre (ampères) du fusible du catalogue
+const fuseAmps = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'fuse')?.props.value);
 const volts = (c: Circuit) => parseValue(of(c, 'battery')[0]?.props.voltage);
 
 // ---------- Missions de programmation : on fait tourner le programme et on regarde ce qu'il fait. ----------
@@ -457,6 +480,48 @@ export const MISSIONS: Mission[] = [
       { text: 'Réglez la pile à 24 V (la surtension) : la LED doit rester dans sa plage de courant, sans griller.', help: 'Sans TVS, la LED recevrait environ 38 mA et grillerait. Avec elle, la tension du point protégé reste à environ 12 V.', done: c => volts(c) >= 20 && lit(ledMa(c, false)) },
     ],
     quiz: { q: 'Pendant la surtension de 24 V, la tension aux bornes de la TVS de 12 V est d\'environ…', options: ['12 V : la TVS l\'écrête, le surplus tombe dans la résistance série', '24 V : la TVS ne change rien', '0 V : la TVS court-circuite tout'], answer: 0, why: 'Une TVS reste invisible sous sa tension de seuil, puis conduit très fort et tient la tension près de ce seuil (l\'écrêtage). Le surplus se perd dans la résistance placée en série. Elle est faite pour absorber des impulsions brèves (foudre, décharge électrostatique, coupure d\'une bobine), pas une surtension permanente.' },
+  },
+  {
+    id: 'diode', title: TITLES.diode, goal: 'Découvrez la diode : un clapet pour le courant, qui ne passe que dans un sens. Montée à l\'envers, elle coupe la LED.', view: 'schematic',
+    start: from('Mission : la diode', 'La LED est allumée sous 9 V. Une diode ordinaire du catalogue va être placée en série avec elle.'),
+    steps: [
+      { text: 'Ajoutez une diode depuis le catalogue (cherchez « 1N4148 » ou « 1N4007 »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont A (anode) et K (cathode). Le courant passe de A vers K, dans le sens de la flèche du symbole.', done: c => diode(c, 'K')[0].length > 0 },
+      { text: 'Placez-la en série entre R1 et la LED, la cathode (K) côté R1 : supprimez le fil entre R1 et l\'anode (A) de la LED, puis passez par la diode. La LED s\'éteint.', help: 'Touchez le fil puis « Supprimer ». Montée ainsi, la diode est « à l\'envers » : le courant voudrait aller de la LED vers R1, elle le bloque.', done: c => inline(c, 'dio', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && !linked(c, lab(c, 'R1', '2'), pin(c, 'led', 'A')) },
+      { text: 'Retournez la diode, l\'anode (A) côté R1 : la LED se rallume.', help: 'Échangez les deux fils de la diode. Le courant va de la pile vers la LED, dans le sens passant de la diode.', done: c => inline(c, 'dio', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && linked(c, diode(c, 'A'), lab(c, 'R1', '2')) && lit(ledMa(c, false)) },
+    ],
+    quiz: { q: 'Une diode au silicium passante fait chuter la tension d\'environ…', options: ['0,7 V', '0,1 V', '5 V'], answer: 0, why: 'Une diode au silicium conduit à partir d\'environ 0,6 à 0,7 V dans le sens passant et bloque dans l\'autre. Cette chute s\'ajoute à celle de la LED. La Schottky, elle, ne perd que 0,2 à 0,4 V.' },
+  },
+  {
+    id: 'capacitor', title: TITLES.capacitor, goal: 'Découvrez le condensateur : un petit réservoir de charge. Placé près de la LED, il la fait s\'éteindre doucement après le relâchement du bouton.', view: 'schematic',
+    start: from('Mission : le condensateur', 'La LED est allumée en permanence. Un bouton va la commander, puis un condensateur va retarder son extinction.'),
+    steps: [
+      { text: 'Ajoutez un condensateur électrolytique depuis le catalogue (cherchez « CAP-ELEC »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; ses broches sont + et −. Un condensateur électrolytique est polarisé : le + va toujours du côté de la tension la plus haute.', done: c => c.parts.some(p => p.props.sym === 'capp' || p.props.sym === 'cap') },
+      { text: 'Ajoutez un bouton poussoir, supprimez le fil entre la pile et R1, puis reliez pile + → bouton → R1.', help: 'Touchez le fil puis « Supprimer ». La LED doit être éteinte au repos et allumée bouton enfoncé. En courant continu, le condensateur ne laisse rien passer : il n\'a pas d\'effet pour l\'instant.', done: c => linked(c, plus(c), pin(c, 'button', '1', '2')) && linked(c, pin(c, 'button', '1', '2'), lab(c, 'R1', '1')) && !linked(c, plus(c), lab(c, 'R1', '1')) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+      { text: 'Branchez le condensateur entre le point bouton–R1 et la masse, le + côté bouton.', help: 'Le condensateur se charge quand le bouton est enfoncé, puis se décharge dans R1 et la LED quand on le relâche. Mal polarisé, un électrolytique peut éclater : le + doit être du côté positif.', done: c => capBetween(c, lab(c, 'R1', '1'), gnd(c)) },
+      { text: 'Réglez-le à 1000 µF : la LED reste allumée quelques instants après le relâchement du bouton.', help: 'Avec 100 µF, la LED s\'éteint en moins d\'un dixième de seconde ; avec 1000 µF, la décharge dure plusieurs secondes. Il faut qu\'elle brille encore 0,2 s après le relâchement et soit éteinte au bout de 3 s.', done: c => capBetween(c, lab(c, 'R1', '1'), gnd(c)) && afterRelease(c)[0] >= 3 && afterRelease(c)[1] < 0.1 },
+    ],
+    quiz: { q: 'Pourquoi la LED reste-t-elle allumée un moment après le relâchement du bouton ?', options: ['le condensateur chargé se décharge dans R1 et la LED', 'le bouton est resté collé', 'la pile se décharge lentement'], answer: 0, why: 'Le condensateur stocke de la charge électrique, comme un petit réservoir. Bouton enfoncé il se remplit ; bouton relâché il se vide dans R1 et la LED, avec une constante de temps de l\'ordre de R × C (ici 470 Ω × 1000 µF, environ 0,5 s). Plus la capacité est grande, plus l\'extinction est lente.' },
+  },
+  {
+    id: 'ldr', title: TITLES.ldr, goal: 'Découvrez la photorésistance (LDR) : sa résistance baisse quand la lumière augmente. Elle commande ici la LED, qui s\'allume en pleine lumière.', view: 'schematic',
+    start: from('Mission : la photorésistance', 'La LED est allumée en permanence. Une photorésistance du catalogue va en faire un voyant qui dépend de la lumière.'),
+    steps: [
+      { text: 'Ajoutez une photorésistance depuis le catalogue (cherchez « LDR »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; elle a deux broches, sans polarité. Sa valeur (10k par défaut) représente la lumière ambiante.', done: c => c.parts.some(p => p.props.sym === 'ldr') },
+      { text: 'Placez-la en série entre R1 et la LED : supprimez le fil entre R1 et l\'anode (A) de la LED, puis passez par la photorésistance. Avec 10 kΩ (lumière faible), la LED reste éteinte.', help: 'Touchez le fil puis « Supprimer ». La résistance de 10 kΩ ne laisse passer qu\'environ 0,7 mA : trop peu pour allumer la LED.', done: c => inline(c, 'ldr', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && !linked(c, lab(c, 'R1', '2'), pin(c, 'led', 'A')) },
+      { text: 'Simulez la pleine lumière : réglez la photorésistance à 1 kΩ. La LED s\'allume.', help: 'Double-touchez la photorésistance pour changer sa valeur. Sous pleine lumière, une LDR tombe à quelques centaines d\'ohms ou quelques kilo-ohms.', done: c => inline(c, 'ldr', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && (lit(ledMa(c, false)) || ldrOhms(c) >= 5e5) },
+      { text: 'Simulez la nuit : réglez-la à 1 MΩ. La LED s\'éteint.', help: 'Dans le noir, une LDR monte à plusieurs centaines de kilo-ohms, voire plusieurs mégohms.', done: c => inline(c, 'ldr', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && ldrOhms(c) >= 5e5 && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Quand la lumière sur une photorésistance augmente, sa résistance…', options: ['diminue', 'augmente', 'ne change pas'], answer: 0, why: 'Dans une LDR, la lumière libère des charges dans le matériau : il conduit mieux, donc sa résistance baisse (de plusieurs mégohms dans le noir à quelques centaines d\'ohms en pleine lumière). Avec un transistor, ce montage sert de détecteur de nuit ou d\'éclairage automatique.' },
+  },
+  {
+    id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',
+    start: from('Mission : le fusible', 'La LED est allumée sous 9 V, avec environ 15 mA. Un fusible du catalogue va protéger le montage.'),
+    steps: [
+      { text: 'Ajoutez un fusible depuis le catalogue (cherchez « FUSE »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; il a deux broches, sans polarité. Sa valeur est son calibre : le courant au-delà duquel il fond. « PTC-RESETTABLE » (fusible réarmable) convient aussi.', done: c => c.parts.some(p => p.props.sym === 'fuse') },
+      { text: 'Placez-le en série sur le fil positif : supprimez le fil entre la pile (+) et R1, puis reliez pile + → fusible → R1. La LED reste allumée.', help: 'Touchez le fil puis « Supprimer ». Le fusible se met toujours en série, du côté de la source : il protège tout ce qui est après lui. Il est conçu pour avoir une résistance presque nulle.', done: c => inline(c, 'fuse', plus(c), lab(c, 'R1', '1')) && !linked(c, plus(c), lab(c, 'R1', '1')) && lit(ledMa(c, false)) },
+      { text: 'Choisissez le calibre : entre 30 mA et 200 mA, soit environ 2 à 10 fois le courant normal de la LED.', help: 'Le fusible de 1 A proposé par défaut protégerait les fils, mais laisserait passer 60 fois le courant normal : la LED grillerait bien avant. Trop petit, il fondrait à chaque allumage.', done: c => inline(c, 'fuse', plus(c), lab(c, 'R1', '1')) && fuseAmps(c) >= 0.03 && fuseAmps(c) <= 0.2 },
+    ],
+    quiz: { q: 'Un fusible de 1 A est placé dans un montage qui consomme normalement 15 mA. Protège-t-il bien la LED ?', options: ['mal : un défaut de 500 mA ne le ferait pas fondre', 'bien : plus il est gros, mieux c\'est', 'oui, mais seulement s\'il est réarmable'], answer: 0, why: 'Un fusible protège contre un courant trop fort, pas contre « un courant ». Il doit fondre avant que le montage ne souffre : son calibre se choisit juste au-dessus du courant normal, avec une marge pour les pointes de démarrage. Un fusible trop gros ne protège plus que les fils d\'alimentation.' },
   },
 ];
 

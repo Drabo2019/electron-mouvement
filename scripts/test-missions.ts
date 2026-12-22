@@ -244,6 +244,41 @@ tv = surge(tv); step(tvM, tv, 4);
 // sans la TVS, la surtension grille la LED : l'étape finale refuse
 const noTvs = surge({ ...tv, parts: tv.parts.filter(p => p.label !== qv), wires: tv.wires.filter(w => ![w.from?.part, w.to?.part].includes(tv.parts.find(p => p.label === qv)!.id)) }); assert.ok(ledMa(noTvs, false) > 25); assert.notEqual(progress(tvM, noTvs), 4);
 
+// 26. Diode : à l'envers elle coupe la LED, retournée elle la rallume (1N4148 et 1N4007)
+for (const id of ['1N4148', '1N4007']) {
+  const dM = get('diode'); let d = dM.start(); step(dM, d, 0);
+  const cp = allCat.find(p => p.id === id)!; d = makePart(d, cp, [600, 400]); step(dM, d, 1); const qd = d.parts.find(p => p.props.sym === 'dio')!.label; // broches : 1 = A, 2 = K
+  const base = unwire(d, 'R1', 'LED1');
+  const rev = connect(connect(base, 'R1.2', qd + '.2'), qd + '.1', 'LED1.A'); step(dM, rev, 2); assert.ok(ledMa(rev, false) < 0.1, 'diode à l\'envers : LED éteinte');
+  const fwd = connect(connect(base, 'R1.2', qd + '.1'), qd + '.2', 'LED1.A'); step(dM, fwd, 3); assert.ok(ledMa(fwd, false) > 3, 'diode passante : LED allumée');
+}
+
+// 27. Condensateur : bouton, puis condensateur du bouton vers la masse ; 1000 µF retarde l'extinction, 100 µF non
+const caM = get('capacitor'); let ca = caM.start(); step(caM, ca, 0);
+const caCat = allCat.find(p => p.id === 'CAP-ELEC')!;
+ca = makePart(ca, caCat, [600, 400]); step(caM, ca, 1); const qc = ca.parts.find(p => p.props.sym === 'capp')!.label; // broches : 1 = +, 2 = −
+ca = addPart(unwire(ca, 'VCC1', 'R1'), 'button', 'SW1'); ca = connect(connect(ca, 'VCC1.+', 'SW1.1'), 'SW1.2', 'R1.1'); step(caM, ca, 2);
+const caBad = connect(connect(ca, 'R1.1', qc + '.2'), qc + '.1', 'GND1.G'); assert.equal(progress(caM, caBad), 2, 'condensateur à l\'envers refusé');
+ca = connect(connect(ca, 'R1.1', qc + '.1'), qc + '.2', 'GND1.G'); step(caM, ca, 3); // 100 µF par défaut : trop court
+ca = { ...ca, parts: ca.parts.map(p => p.label === qc ? { ...p, props: { ...p.props, value: '1000µF' } } : p) }; step(caM, ca, 4);
+
+// 28. Photorésistance : en série avec la LED, éteinte à 10 kΩ, allumée à 1 kΩ (lumière), éteinte à 1 MΩ (nuit)
+const ldM = get('ldr'); let ld = ldM.start(); step(ldM, ld, 0);
+const ldCat = allCat.find(p => p.id === 'LDR')!;
+ld = makePart(ld, ldCat, [600, 400]); step(ldM, ld, 1); const qLdr = ld.parts.find(p => p.props.sym === 'ldr')!.label;
+ld = unwire(ld, 'R1', 'LED1'); ld = connect(connect(ld, 'R1.2', qLdr + '.1'), qLdr + '.2', 'LED1.A'); step(ldM, ld, 2); assert.ok(ledMa(ld, false) < 3, 'LDR à 10 kΩ : LED éteinte');
+const setLdr = (c: Circuit, v: string): Circuit => ({ ...c, parts: c.parts.map(p => p.label === qLdr ? { ...p, props: { ...p.props, value: v } } : p) });
+ld = setLdr(ld, '1k'); step(ldM, ld, 3); ld = setLdr(ld, '1M'); step(ldM, ld, 4);
+
+// 29. Fusible : en série sur le fil positif, calibre choisi près du courant normal (FUSE et PTC-RESETTABLE)
+for (const id of ['FUSE', 'PTC-RESETTABLE']) {
+  const fM = get('fuse'); let f = fM.start(); step(fM, f, 0);
+  f = makePart(f, allCat.find(p => p.id === id)!, [600, 400]); step(fM, f, 1); const qf = f.parts.find(p => p.props.sym === 'fuse')!.label;
+  f = unwire(f, 'VCC1', 'R1'); f = connect(connect(f, 'VCC1.+', qf + '.1'), qf + '.2', 'R1.1'); step(fM, f, 2); assert.ok(ledMa(f, false) > 3, 'LED allumée avec le fusible');
+  const rate = (v: string): Circuit => ({ ...f, parts: f.parts.map(p => p.label === qf ? { ...p, props: { ...p.props, value: v } } : p) });
+  step(fM, rate('1A'), 2); step(fM, rate('100mA'), 3); step(fM, rate('20mA'), 2);
+}
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');
