@@ -28,6 +28,12 @@ function clampVolts(v: string | undefined, d: number): number {
 export const buzzing = (parts: Part[], pinV: Record<string, number>): Part[] =>
   parts.filter(p => p.props.pn === 'BUZZER-ACTIVE' && (pinV[`${p.id}.1`] ?? 0) - (pinV[`${p.id}.2`] ?? 0) >= 3);
 
+// Optocoupleurs à sortie transistor : numéros de broche de la LED (a, k) et du phototransistor (c, e).
+export function optoOf(p: Part): { a: string; k: string; c: string; e: string } | null {
+  if (!/^(pc817|4n25|4n35)$/i.test(p.props.pn ?? '')) return null;
+  const names = (p.props.pins ?? '').split('|'); const at = (re: RegExp) => String(names.findIndex(n => re.test(n)) + 1);
+  return { a: at(/^(A|ANODE)$/), k: at(/^(K|CATHODE)$/), c: at(/^(C|COLLECTOR)$/), e: at(/^(E|EMITTER)$/) };
+}
 export function discOf(p: Part): Disc | null {
   if (p.props.pn === 'BUZZER-ACTIVE') return { t: 'R', value: 300 };
   const sym = p.props.sym; if (!sym || !p.type.startsWith('ic_')) return null;

@@ -378,6 +378,15 @@ const shine = (value: string): Circuit => ({ ...ph, parts: ph.parts.map(p => p.l
 const maP = ledMa(shine('50µA'), false); step(phM, shine('50µA'), 3);
 assert.ok(maP > 5 && maP < 12 && ledMa(ph, false) < 0.1 && ledMa(shine('5µA'), false) < 0.1, `photodiode ${maP} mA`);
 
+// 37. Optocoupleur : le bouton allume la LED de l'autre côté, sans liaison électrique ; même résultat avec un 4N35
+const opM = get('opto'); let op = opM.start(); step(opM, op, 0);
+for (const [pn, a, k, col, em] of [['pc817', 1, 2, 4, 3], ['4n35', 1, 2, 5, 4]] as const) {
+  let x = makePart(opM.start(), allCat.find(p => p.id === pn)!, [1700, 900]); step(opM, x, 1); const u = x.parts.at(-1)!.label;
+  x = connect(connect(x, 'R2.2', `${u}.${a}`), `${u}.${k}`, 'VCC2.-'); step(opM, x, 2);
+  x = connect(connect(unwire(x, 'LED1', 'GND1'), 'LED1.K', `${u}.${col}`), `${u}.${em}`, 'GND1.G'); step(opM, x, 3);
+  assert.ok(ledMa(x, true) > 5 && ledMa(x, true) < 8 && ledMa(x, false) < 0.01, `${pn} ${ledMa(x, true)} mA`);
+}
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');

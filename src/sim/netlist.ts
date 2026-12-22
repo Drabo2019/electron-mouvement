@@ -2,10 +2,10 @@ import { BOARDS, SUPPLY, isGnd, type Io } from '../core/boards';
 import type { Circuit } from '../core/circuit';
 import { LIB, canonPin, coilOf, npnOf, parseValue, potPos } from '../core/library';
 import { opampOf } from './opamp';
-import { discOf, slotsOf } from './discrete';
+import { discOf, optoOf, slotsOf } from './discrete';
 import { isSpdt } from '../core/catalog';
 
-export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V' | 'I' /* source de courant, injecte dans a */; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; r?: number /* résistance du fil d'un enroulement */; mutual?: { label: string; m: number } /* enroulement couplé (transformateur) */; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */; f?: number /* fréquence d'une source alternative */ } // hidden : élément interne d'un circuit intégré
+export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V' | 'I' /* source de courant, injecte dans a */; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; ctrl?: Element /* source de courant commandée : value × courant de cette diode */; r?: number /* résistance du fil d'un enroulement */; mutual?: { label: string; m: number } /* enroulement couplé (transformateur) */; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */; f?: number /* fréquence d'une source alternative */ } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
 export interface Timer { label: string; gnd: number; trig: number; out: number; reset: number | null; ctrl: number; thr: number; dis: number; vcc: number; tn: number }
 export interface Switch { partId: number; a: number; b: number; nc?: boolean } // bouton poussoir, ouvert au repos (nc : fermé au repos)
@@ -20,6 +20,8 @@ export interface OpAmp { label: string; partId: number; p: number; n: number; ou
 export interface Netlist { nodes: number; opamps: OpAmp[]; elements: Element[]; relays: Relay[]; bjts: Bjt[]; fets: Fet[]; thys: Thy[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
 
 export const AC_HZ = 50;
+// LED infrarouge d'un optocoupleur (environ 1,2 V à 10 mA) et taux de transfert courant de sortie / courant d'entrée (100 %, milieu de gamme d'un PC817).
+const OPTO_LED = { is: 0.01 * Math.exp(-1.2 / (1.8 * 0.02585)), n: 1.8 }, OPTO_CTR = 1;
 const VF: Record<string, number> = { red: 2, green: 2.1, yellow: 2.1, orange: 2, blue: 3, white: 3 };
 export function diodeModel(type: string, prop: string) {
   if (type === 'led') { const vf = VF[prop.toLowerCase()] ?? 2; const n = 1.8, vt = 0.02585; return { is: 0.01 * Math.exp(-vf / (n * vt)), n }; }
@@ -62,6 +64,16 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
       }
       if (isSpdt(p)) { // seul le contact choisi est fermé : COM (broche 2) vers la broche 1 ou 3
         elements.push({ kind: 'R', label: p.label, partId: p.id, a: pinNode.get(`${p.id}.2`)!, b: pinNode.get(`${p.id}.${p.props.pos === '2' ? 3 : 1}`)!, value: 0.05 });
+        continue;
+      }
+      const opto = optoOf(p);
+      if (opto) { // LED d'entrée et phototransistor, sans liaison électrique : la lumière injecte dans la base un courant proportionnel à celui de la LED
+        const at = (pin: string) => pinNode.get(`${p.id}.${pin}`)!; const base = ++n;
+        const led: Element = { kind: 'D', label: p.label, partId: p.id, a: at(opto.a), b: at(opto.k), value: 0, model: OPTO_LED };
+        elements.push(led, { kind: 'I', label: `${p.label}.light`, partId: p.id, a: base, b: at(opto.e), value: OPTO_CTR / 200 /* gain du transistor dans solver.ts */, ctrl: led, hidden: true });
+        // résistance d'isolement vers la masse : sans elle, un côté sans masse n'a pas de potentiel défini et le calcul ne converge pas
+        for (const pin of [opto.k, opto.e]) elements.push({ kind: 'R', label: `${p.label}.iso${pin}`, partId: p.id, a: at(pin), b: 0, value: 1e7, hidden: true });
+        bjts.push({ label: `${p.label}.C`, partId: p.id, c: at(opto.c), b: base, e: at(opto.e), icMax: 0.05, pol: 1 });
         continue;
       }
       const ds = discOf(p);

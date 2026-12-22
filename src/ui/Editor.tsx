@@ -6,7 +6,7 @@ import CodePanel from './CodePanel';
 import CatalogPicker from './CatalogPicker';
 import { catSym, SYM3_TAGS } from './catSym';
 import { flip, isSpdt } from '../core/catalog';
-import { discOf } from '../sim/discrete';
+import { discOf, optoOf } from '../sim/discrete';
 import { opampOf } from '../sim/opamp';
 import { makePart, pinName, register, type CatPart } from '../core/catalog';
 import { NextStep, Palette, Project, useKeys, useZoom } from './bench';
@@ -96,7 +96,7 @@ function Sheet({ box, circuit }: { box: string; circuit: Circuit }) {
     <text x={tx + 1224} y={ty + 172} fontSize={28} fill={ink}>FEUILLE</text><text x={tx + 1224} y={ty + 232} fontSize={40} fill="var(--text)">1/1</text></g>;
 }
 // pièce du catalogue prise en compte par la simulation (mêmes critères que sim/netlist.ts)
-const simulated = (p: Part) => !!(isSpdt(p) || discOf(p) || opampOf(p));
+const simulated = (p: Part) => !!(isSpdt(p) || optoOf(p) || discOf(p) || opampOf(p));
 export default function Editor({ t, circuit, setCircuit, iec, openProject, run }: { t: Dict; circuit: Circuit; setCircuit: (c: Circuit) => void; iec: boolean; openProject?: (id: string) => void; run?: (kind: 'example' | 'mission', id: string) => void }) {
   const [pq, setPq] = useState(''); const [sel, setSel] = useState<Sel>(null); const [pending, setPending] = useState<{ part: number; pin: string } | null>(null);
   const [on, setOn] = useState(false); const undo = useRef<Circuit[]>([]); const svg = useRef<SVGSVGElement>(null);

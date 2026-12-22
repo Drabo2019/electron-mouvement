@@ -11,7 +11,7 @@ import { LIVE_STEP, live, simulate } from '../sim';
 import { buildNetlist } from '../sim/netlist';
 import { stepper } from '../sim/solver';
 import { TITLES } from '../ui/missionContext';
-import { buzzing } from '../sim/discrete';
+import { buzzing, optoOf } from '../sim/discrete';
 import { isSpdt } from './catalog';
 
 export interface MStep { text: string; help?: string; done: (c: Circuit) => boolean }
@@ -172,6 +172,17 @@ const photoStart = () => build('Mission : la photodiode', 'Le transistor Q1 peut
   ['battery', 'VCC1', '9V', 0, 900], ['resistor', 'R1', '1k', 900, 500], ['led', 'LED1', 'Red', 1500, 500], ['npn', 'Q1', 'BC547', 2000, 900], ['resistor', 'R2', '100k', 1500, 1300, 90], ['ground', 'GND1', '', 1000, 1600],
 ], [
   ['VCC1.+', 'R1.1', [0, 500]], ['R1.2', 'LED1.A'], ['LED1.K', 'Q1.C', [2100, 500]], ['Q1.E', 'GND1.G', [2100, 1600]], ['VCC1.-', 'GND1.G', [0, 1600]], ['R2.1', 'Q1.B', [1500, 900]], ['R2.2', 'GND1.G', [1500, 1600]],
+]);
+// broche (A, K, C, E) de l'optocoupleur ajouté depuis le catalogue
+const opto = (c: Circuit, name: 'a' | 'k' | 'c' | 'e'): [Part[], string[]] => { const p = c.parts.filter(q => optoOf(q)); return [p, p.map(q => optoOf(q)![name])]; };
+// entrée : le bouton et R2 sur l'anode, la cathode au − de VCC2, et aucune liaison avec la masse de la sortie
+const optoInput = (c: Circuit) => linked(c, opto(c, 'a'), lab(c, 'R2', '2')) && linked(c, opto(c, 'k'), lab(c, 'VCC2', '-')) && !linked(c, lab(c, 'VCC2', '-'), gnd(c));
+const optoStart = () => build('Mission : l\'optocoupleur', 'À droite, une LED sur sa pile de 9 V. À gauche, une pile de 5 V, un bouton et R2, sans masse commune. Un optocoupleur va les relier par la lumière.', [
+  ['battery', 'VCC2', '5V', 0, 900], ['button', 'SW1', '', 500, 500], ['resistor', 'R2', '470', 1000, 500],
+  ['battery', 'VCC1', '9V', 2200, 900], ['resistor', 'R1', '1k', 2700, 500], ['led', 'LED1', 'Red', 3300, 500], ['ground', 'GND1', '', 3700, 1400],
+], [
+  ['VCC2.+', 'SW1.1', [0, 500]], ['SW1.2', 'R2.1'],
+  ['VCC1.+', 'R1.1', [2200, 500]], ['R1.2', 'LED1.A'], ['LED1.K', 'GND1.G', [3700, 500]], ['VCC1.-', 'GND1.G', [2200, 1400]],
 ]);
 // montage de départ du quartz : la LED, plus une diode tête-bêche qui laisse repasser l'alternance inverse
 const quartzStart = (): Circuit => {
@@ -720,6 +731,16 @@ export const MISSIONS: Mission[] = [
       { text: 'Éclairez-la : mettez sa valeur à « 50µA ». La LED s\'allume.', help: 'Double-touchez la photodiode. La valeur est ici le courant produit par la lumière : environ 50 µA pour une BPW34 près d\'une fenêtre. Remettez « BPW34 » pour revenir dans le noir.', done: c => photoIn(c) && light(c) > 0 && lit(ledMa(c, false)) },
     ],
     quiz: { q: 'Pourquoi a-t-on besoin du transistor ?', options: ['le courant de la photodiode est bien trop faible pour la LED', 'la photodiode produit une tension trop élevée', 'pour que la photodiode voie mieux la lumière'], answer: 0, why: 'La photodiode ne fournit que quelques dizaines de microampères ; le transistor les multiplie par environ 200, soit près de 10 mA. Elle réagit en revanche bien plus vite qu\'une photorésistance : c\'est elle qu\'on trouve dans les récepteurs de télécommande et les fibres optiques.' },
+  },
+  {
+    id: 'opto', title: TITLES.opto, goal: 'Découvrez l\'optocoupleur : une LED et un phototransistor dans le même boîtier. L\'ordre passe par la lumière, sans aucun fil entre les deux côtés.', view: 'schematic',
+    start: optoStart,
+    steps: [
+      { text: 'Ajoutez un optocoupleur depuis le catalogue (cherchez « PC817 »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue. A et K sont la LED d\'entrée ; C et E le phototransistor de sortie.', done: c => c.parts.some(p => optoOf(p)) },
+      { text: 'Côté entrée : reliez R2 à l\'anode (A), et la cathode (K) au − de la pile VCC2.', help: 'Touchez une broche puis l\'autre. N\'ajoutez pas de masse de ce côté : les deux circuits doivent rester séparés.', done: optoInput },
+      { text: 'Côté sortie : supprimez le fil entre la LED et la masse, puis reliez la cathode (K) de la LED au collecteur (C), et l\'émetteur (E) à la masse. La LED ne s\'allume que bouton enfoncé.', help: 'Touchez le fil puis « Supprimer ». Le phototransistor se place en série avec la LED, comme un interrupteur commandé par la lumière.', done: c => optoInput(c) && linked(c, lab(c, 'LED1', 'K'), opto(c, 'c')) && linked(c, opto(c, 'e'), gnd(c)) && lit(ledMa(c, true)) && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Quel est le principal intérêt d\'un optocoupleur ?', options: ['isoler électriquement la commande du circuit commandé', 'amplifier fortement le courant', 'fournir de l\'énergie à la sortie'], answer: 0, why: 'Seule la lumière traverse : une surtension ou un parasite côté sortie n\'atteint pas la commande. C\'est la protection habituelle des entrées d\'automates et la contre-réaction des alimentations secteur. La sortie garde sa propre alimentation.' },
   },
   {
     id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',
