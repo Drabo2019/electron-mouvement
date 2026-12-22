@@ -279,6 +279,13 @@ for (const id of ['FUSE', 'PTC-RESETTABLE']) {
   step(fM, rate('1A'), 2); step(fM, rate('100mA'), 3); step(fM, rate('20mA'), 2);
 }
 
+// 30. Thermistance CTN : en série avec la LED, éteinte à 10 kΩ, allumée à 1 kΩ (chaud), éteinte à 100 kΩ (froid)
+const ntM = get('ntc'); let nt = ntM.start(); step(ntM, nt, 0);
+nt = makePart(nt, allCat.find(p => p.id === 'NTC')!, [600, 400]); step(ntM, nt, 1); const qNtc = nt.parts.find(p => p.props.sym === 'ntc')!.label;
+nt = unwire(nt, 'R1', 'LED1'); nt = connect(connect(nt, 'R1.2', qNtc + '.1'), qNtc + '.2', 'LED1.A'); step(ntM, nt, 2); assert.ok(ledMa(nt, false) < 3, 'CTN à 10 kΩ : LED éteinte');
+const setNtc = (c: Circuit, v: string): Circuit => ({ ...c, parts: c.parts.map(p => p.label === qNtc ? { ...p, props: { ...p.props, value: v } } : p) });
+nt = setNtc(nt, '1k'); step(ntM, nt, 3); nt = setNtc(nt, '100k'); step(ntM, nt, 4);
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');

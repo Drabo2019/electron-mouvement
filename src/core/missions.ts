@@ -134,6 +134,8 @@ const afterRelease = (() => { const known = new WeakMap<Circuit, [number, number
   known.set(c, v); return v; }; })();
 // valeur (ohms) de la photorésistance du catalogue
 const ldrOhms = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'ldr')?.props.value);
+// idem pour la thermistance CTN
+const ntcOhms = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'ntc')?.props.value);
 // calibre (ampères) du fusible du catalogue
 const fuseAmps = (c: Circuit) => parseValue(c.parts.find(p => p.props.sym === 'fuse')?.props.value);
 const volts = (c: Circuit) => parseValue(of(c, 'battery')[0]?.props.voltage);
@@ -512,6 +514,17 @@ export const MISSIONS: Mission[] = [
       { text: 'Simulez la nuit : réglez-la à 1 MΩ. La LED s\'éteint.', help: 'Dans le noir, une LDR monte à plusieurs centaines de kilo-ohms, voire plusieurs mégohms.', done: c => inline(c, 'ldr', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && ldrOhms(c) >= 5e5 && ledMa(c, false) < 0.1 },
     ],
     quiz: { q: 'Quand la lumière sur une photorésistance augmente, sa résistance…', options: ['diminue', 'augmente', 'ne change pas'], answer: 0, why: 'Dans une LDR, la lumière libère des charges dans le matériau : il conduit mieux, donc sa résistance baisse (de plusieurs mégohms dans le noir à quelques centaines d\'ohms en pleine lumière). Avec un transistor, ce montage sert de détecteur de nuit ou d\'éclairage automatique.' },
+  },
+  {
+    id: 'ntc', title: TITLES.ntc, goal: 'Découvrez la thermistance CTN (NTC) : sa résistance baisse quand la température monte. Elle commande ici la LED, qui s\'allume à la chaleur.', view: 'schematic',
+    start: from('Mission : la thermistance CTN', 'La LED est allumée en permanence. Une thermistance CTN du catalogue va en faire un voyant de chaleur.'),
+    steps: [
+      { text: 'Ajoutez une thermistance CTN depuis le catalogue (cherchez « NTC »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue ; elle a deux broches, sans polarité. Sa valeur (10k par défaut) est sa résistance à 25 °C.', done: c => c.parts.some(p => p.props.sym === 'ntc') },
+      { text: 'Placez-la en série entre R1 et la LED : supprimez le fil entre R1 et l\'anode (A) de la LED, puis passez par la thermistance. Avec 10 kΩ (température ambiante), la LED reste éteinte.', help: 'Touchez le fil puis « Supprimer ». La résistance de 10 kΩ ne laisse passer qu\'environ 0,7 mA : trop peu pour allumer la LED.', done: c => inline(c, 'ntc', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && !linked(c, lab(c, 'R1', '2'), pin(c, 'led', 'A')) },
+      { text: 'Simulez la chaleur : réglez la CTN à 1 kΩ (environ 90 °C). La LED s\'allume.', help: 'Double-touchez la thermistance pour changer sa valeur. Une CTN de 10 kΩ tombe à environ 1 kΩ vers 90 °C.', done: c => inline(c, 'ntc', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && (lit(ledMa(c, false)) || ntcOhms(c) >= 1e5) },
+      { text: 'Simulez un grand froid : réglez-la à 100 kΩ (environ -20 °C). La LED s\'éteint.', help: 'Plus une CTN est froide, plus sa résistance est grande : dans un congélateur, environ dix fois sa valeur à 25 °C.', done: c => inline(c, 'ntc', lab(c, 'R1', '2'), pin(c, 'led', 'A')) && ntcOhms(c) >= 1e5 && ledMa(c, false) < 0.1 },
+    ],
+    quiz: { q: 'Quand une thermistance CTN chauffe, sa résistance…', options: ['diminue', 'augmente', 'ne change pas'], answer: 0, why: 'CTN signifie coefficient de température négatif : la chaleur libère des charges dans le matériau, qui conduit mieux, donc sa résistance baisse. On s\'en sert pour mesurer une température (thermostats, surveillance de batteries) et pour limiter le courant d\'appel. Une CTP fait l\'inverse.' },
   },
   {
     id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',
