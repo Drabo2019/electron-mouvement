@@ -11,6 +11,7 @@ import { LIVE_STEP, live, simulate } from '../sim';
 import { buildNetlist } from '../sim/netlist';
 import { stepper } from '../sim/solver';
 import { TITLES } from '../ui/missionContext';
+import { buzzing } from '../sim/discrete';
 
 export interface MStep { text: string; help?: string; done: (c: Circuit) => boolean }
 export interface Mission {
@@ -175,6 +176,16 @@ const blinking = once(c => {
   const f = observe(c, 3000); if (!f) return false; let n = 0, on = false;
   for (const x of f) { const now = ledOf(c, x) > 0.5; if (now !== on) n++; on = now; if (ledOf(c, x) > 25) return false; }
   return n >= 3 && n <= 30;
+});
+const activeBuz = (c: Circuit) => c.parts.filter(p => p.props.pn === 'BUZZER-ACTIVE');
+const beeps = (c: Circuit, pressed: boolean) => {
+  try { return buzzing(c.parts, simulate(c, new Set(pressed ? of(c, 'button').map(p => p.id) : [])).pinV).length > 0; } catch { return false; }
+};
+// ding-dong : silence au repos, puis bouton enfoncé une note aiguë suivie d'une plus grave
+const dingDong = once(c => {
+  const idle = observe(c, 1500), held = observe(c, 2000, true); if (!idle || !held || idle.some(f => Object.keys(f.buzz).length)) return false;
+  const notes = held.map(f => Object.values(f.buzz)[0]).filter(Boolean);
+  return notes.some((hz, i) => i > 0 && hz < notes[i - 1]);
 });
 const rings = once(c => { const idle = observe(c, 300), held = observe(c, 300, true); const sound = (f: McuFrame) => Object.keys(f.buzz).length > 0; return !!idle && !!held && !idle.some(sound) && sound(held[held.length - 1]); });
 const dims = once(c => {
@@ -568,6 +579,26 @@ export const MISSIONS: Mission[] = [
       { text: 'Tournez-le jusqu\'à 100 % : la LED est à peine allumée.', help: 'À 100 %, toute la piste de 10 kΩ est dans le circuit : il passe moins de 1 mA.', done: c => potSeries(c) && potAt(c) >= 90 && ledMa(c, false) < 1 },
     ],
     quiz: { q: 'Pourquoi garder R1 en série avec le potentiomètre ?', options: ['à 0 % le potentiomètre vaut presque 0 Ω : R1 protège alors la LED', 'pour que la LED brille davantage', 'sans elle le potentiomètre ne tournerait pas'], answer: 0, why: 'Branché sur deux broches (une extrémité et le curseur), un potentiomètre est une résistance variable, appelée rhéostat. Branché sur les trois, c\'est un diviseur de tension : c\'est ainsi qu\'un Arduino lit sa position.' },
+  },
+  {
+    id: 'buzzer', title: TITLES.buzzer, goal: 'Découvrez le buzzer actif : il a son propre oscillateur, une simple tension continue suffit à le faire sonner.', view: 'schematic',
+    start: from('Mission : le buzzer actif', 'La LED est allumée. Un buzzer actif et un bouton vont faire une alarme, sans programme.'),
+    steps: [
+      { text: 'Ajoutez un buzzer actif depuis le catalogue (cherchez « BUZZER-ACTIVE »).', help: 'Le tiroir « ＋ pièces » ouvre le catalogue. Prenez le buzzer actif, pas le piézo passif de la palette : celui-ci reste muet sur une tension continue.', done: c => activeBuz(c).length > 0 },
+      { text: 'Reliez son + au + de la pile et son − à la masse, puis lancez la simulation : il sonne.', help: 'Pour relier deux broches, touchez la première puis la seconde. Un buzzer est polarisé : inversé, il reste muet.', done: c => beeps(c, true) },
+      { text: 'Ajoutez un bouton et placez-le entre le + de la pile et le + du buzzer : il ne sonne que pendant l\'appui.', help: 'Supprimez le fil entre le + de la pile et le + du buzzer (touchez-le puis « Supprimer »), puis passez par le bouton.', done: c => has('button')(c) && beeps(c, true) && !beeps(c, false) },
+    ],
+    quiz: { q: 'Quelle est la différence entre un buzzer actif et un buzzer passif ?', options: ['l\'actif a son propre oscillateur : une tension continue suffit', 'l\'actif n\'a pas de polarité', 'le passif est plus fort'], answer: 0, why: 'Un buzzer actif sonne sur une note fixe dès qu\'il est alimenté. Un passif n\'est qu\'une membrane : un programme doit lui envoyer un signal, et peut alors choisir la note.' },
+  },
+  {
+    id: 'melody', title: TITLES.melody, goal: 'Avec un buzzer passif, c\'est le programme qui choisit la note. Fabriquez une sonnette ding-dong.', view: 'schematic',
+    start: () => coded(build('Mission : le ding-dong', 'Une carte Arduino Uno. Câblez un bouton et un buzzer passif, puis faites-lui jouer deux notes.', [['uno', 'UNO1', '', 0, 500]], []), skeleton('Ding-dong : bouton sur D2, buzzer sur D8.')),
+    steps: [
+      { text: 'Ajoutez un bouton et un buzzer. Branchez le bouton entre D2 et GND, le + du buzzer sur D8 et le − sur GND.', help: 'Le bouton « ＋ pièces », en haut, ouvre le tiroir ; « </> Code » revient au programme. Prenez ici le buzzer passif de la palette.', done: c => has('button')(c) && has('buzzer')(c) && between(c, 'button', digital(c), zero(c)) && linked(c, pin(c, 'buzzer', '+'), digital(c)) && linked(c, pin(c, 'buzzer', '-'), zero(c)) },
+      { text: 'Programmez : quand on appuie, le buzzer joue une note ; relâché, il se tait.', help: 'pinMode(2, INPUT_PULLUP); le bouton enfoncé se lit LOW. tone(8, 660); et noTone(8);', done: rings },
+      { text: 'Faites-en un ding-dong : une note aiguë puis une plus grave, tant que le bouton est enfoncé.', help: 'tone(8, 660); delay(300); tone(8, 520); delay(500); noTone(8);', done: dingDong },
+    ],
+    quiz: { q: 'Dans tone(8, 660), que règle le 660 ?', options: ['la fréquence en hertz, donc la hauteur de la note', 'le volume', 'la durée en millisecondes'], answer: 0, why: 'La fréquence est le nombre de vibrations par seconde : plus elle est grande, plus la note est aiguë. Un troisième nombre peut donner la durée en millisecondes.' },
   },
   {
     id: 'fuse', title: TITLES.fuse, goal: 'Découvrez le fusible : un maillon faible volontaire qui protège le montage. Tout est dans le choix du calibre : juste au-dessus du courant normal.', view: 'schematic',

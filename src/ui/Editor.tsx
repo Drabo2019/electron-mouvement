@@ -8,6 +8,7 @@ import { catSym, SYM3_TAGS } from './catSym';
 import { makePart, pinName, register, type CatPart } from '../core/catalog';
 import { NextStep, Palette, Project, useKeys, useZoom } from './bench';
 import { useBeep, usePress, useSim } from './useSim';
+import { buzzing } from '../sim/discrete';
 import { buildNetlist, toSpice } from '../sim/netlist';
 import { solveTransient } from '../sim/solver';
 import type { Dict } from '../i18n';
@@ -122,7 +123,8 @@ export default function Editor({ t, circuit, setCircuit, iec, openProject, run }
 
   const [pressed, press] = usePress();
   const res = useSim(on, circuit, pressed);
-  useBeep(Object.values(res?.buzz ?? {})[0] ?? 0);
+  const beeping = res?.r ? buzzing(circuit.parts, res.r.pinV) : [];
+  useBeep(Object.values(res?.buzz ?? {})[0] ?? (beeping.length ? 2300 : 0));
   const turn = (id: number, pos: string) => setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? { ...p, props: { ...p.props, pos } } : p) }); // sans entrée dans « annuler » : le curseur bouge en continu
   const knob = (p: Part) => <label key={p.id} className="row">{p.label} <input type="range" min={0} max={100} value={potPos(p)} aria-label={p.label} onChange={e => turn(p.id, e.target.value)} style={{ flex: 1 }} /> {potPos(p)} %</label>;
   const toLocal = (e: React.PointerEvent) => { const s = svg.current!; const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM()!.inverse()); return [q.x, q.y]; };
@@ -215,6 +217,7 @@ export default function Editor({ t, circuit, setCircuit, iec, openProject, run }
       {circuit.parts.some(p => p.type === 'button') && <p style={{ margin: '0 0 6px' }}>{t.sim_press}</p>}
       {res?.e && <p className="err">{tr(res.e)}</p>}
       {circuit.parts.filter(p => p.type === 'potentiometer').map(knob)}
+      {beeping.map(p => <p key={p.id} style={{ margin: '0 0 6px' }}>🔊 {p.label}</p>)}
       {r && <>{r.warnings.map((w, i) => <p key={i} className="warn">⚠ {tr(w)}</p>)}
         <p style={{ margin: 0 }}>{Object.entries(r.sol.iElem).filter(([k, i]) => !k.includes('.') || Math.abs(i) > 1e-6).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></>}
       {circuit.parts.some(p => p.type === 'capacitor') && <div className="row" style={{ marginTop: 8 }}>

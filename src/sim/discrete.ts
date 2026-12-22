@@ -22,7 +22,12 @@ function clampVolts(v: string | undefined, d: number): number {
   const x = /(\d+(?:\.\d+)?)\s*V?/i.exec(s.replace(/^[A-Za-z]+(?=\d)/, '')); return x ? parseFloat(x[1]) : d;
 }
 
+// Buzzers actifs qui sonnent : oscillateur intégré, polarisé (broche 1 = +).
+export const buzzing = (parts: Part[], pinV: Record<string, number>): Part[] =>
+  parts.filter(p => p.props.pn === 'BUZZER-ACTIVE' && (pinV[`${p.id}.1`] ?? 0) - (pinV[`${p.id}.2`] ?? 0) >= 3);
+
 export function discOf(p: Part): Disc | null {
+  if (p.props.pn === 'BUZZER-ACTIVE') return { t: 'R', value: 300 };
   const sym = p.props.sym; if (!sym || !p.type.startsWith('ic_')) return null;
   const names = (p.props.pins ?? '').split('|'); const val = p.props.value;
   switch (sym) {

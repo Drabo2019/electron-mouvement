@@ -309,6 +309,21 @@ po = unwire(po, 'R1', 'LED1'); po = connect(connect(po, 'R1.2', 'P1.1'), 'P1.2',
 const setPot = (c: Circuit, pos: string): Circuit => ({ ...c, parts: c.parts.map(p => p.label === 'P1' ? { ...p, props: { ...p.props, pos } } : p) });
 po = setPot(po, '0'); step(poM, po, 3); po = setPot(po, '100'); step(poM, po, 4);
 
+// 34. Buzzer actif : sonne en direct sur la pile, puis seulement bouton enfoncé ; muet inversé
+const bzM = get('buzzer'); let bz = bzM.start(); step(bzM, bz, 0);
+bz = makePart(bz, allCat.find(p => p.id === 'BUZZER-ACTIVE')!, [600, 700]); step(bzM, bz, 1); const qBz = bz.parts.find(p => p.props.pn === 'BUZZER-ACTIVE')!.label;
+step(bzM, connect(connect(bz, 'VCC1.+', qBz + '.2'), qBz + '.1', 'GND1.G'), 1); // inversé : muet
+step(bzM, connect(connect(bz, 'VCC1.+', qBz + '.1'), qBz + '.2', 'GND1.G'), 2);
+bz = connect(connect(connect(addPart(bz, 'button', 'SW9'), 'VCC1.+', 'SW9.1'), 'SW9.2', qBz + '.1'), qBz + '.2', 'GND1.G'); step(bzM, bz, 3);
+
+// 35. Ding-dong : une note ne suffit pas, il faut l'aiguë puis la grave
+const meM = get('melody'); let me = meM.start(); step(meM, me, 0);
+me = addPart(addPart(me, 'button', 'SW1'), 'buzzer', 'BZ1');
+me = connect(connect(connect(connect(me, 'UNO1.D2', 'SW1.1'), 'SW1.2', 'UNO1.GND'), 'UNO1.D8', 'BZ1.+'), 'BZ1.-', 'UNO1.GND2'); step(meM, me, 1);
+const prog = (body: string): Circuit => ({ ...me, parts: me.parts.map(p => p.type === 'uno' ? { ...p, props: { ...p.props, code: `void setup() { pinMode(2, INPUT_PULLUP); }\nvoid loop() { if (digitalRead(2) == LOW) { ${body} } else { noTone(8); } }` } } : p) });
+step(meM, prog('tone(8, 660);'), 2);
+step(meM, prog('tone(8, 660); delay(300); tone(8, 520); delay(500); noTone(8);'), 3);
+
 // le départ d'une mission ne modifie pas l'exemple partagé
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');
