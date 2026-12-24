@@ -96,7 +96,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
   const x = xt(lang); const L = (a: string, b: string) => pick(lang, a, b); syncBoard(circuit);
   const [sel, setSel] = useState<{ k: 'part' | 'wire'; id: number } | null>(null); const [pend, setPend] = useState<string | null>(null);
   const [probing, setProbing] = useState<'red' | 'black' | 'ch1' | 'ch2' | 'gen' | 'nf' | null>(null);
-  const [panel, setPanel] = useState(false), [tab, setTab] = useState('scope'), [big, setBig] = useState(false);
+  const [panel, setPanel] = useState(false), [tab, setTab] = useState('scope');
   const [on, setOn] = useState(false); const [msgs, setMsgs] = useState<string[] | null>(null); const undo = useRef<Circuit[]>([]);
   const svg = useRef<SVGSVGElement>(null); const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
   const wdrag = useRef<{ id: number; i: number; pts: XY[]; from: XY; moved: boolean } | null>(null);
@@ -314,6 +314,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
     </div>
     <aside className="left"><Palette t={t} add={add} q={pq} setQ={setPq} /><CatalogPicker t={t} add={addCat} q={pq} setQ={setPq} openProject={openProject} run={run} /></aside>
     <div className="work">
+    <div className="bbstage">
     {d3 ? <Suspense fallback={<p className="hint" style={{ padding: 16 }}>3D…</p>}><Lab3D lang={lang} circuit={circuit} res={on ? res : null} screens={screens} panels={panels} cords={cords} wires={jumpers.map(j => ({ id: j.w.id, col: j.col, a: j.a, b: j.b, via: j.w.points.slice(1, -1), lift: j.w.lift }))} onWireGrab={grabWire} onWireMove={moveWire} onWireDrop={dropWire} onWirePoint={removePoint} sel={sel} pend={pend} aiming={!!probing || !!pend} guide={guide?.holes ?? []} pressed={pressed} pos={B.ipos ?? {}} holeName={holeLabel}
       onHole={clickHole} onWire={id => { setSel({ k: 'wire', id }); setProbing(null); }} onBackground={() => { setSel(null); setPend(null); setProbing(null); }} onPos={ipos => setB({ ipos })}
       onPart={p => { if (on && p.type === 'button') { press(p.id); return 'done'; } if (on && isSpdt(p)) { setCircuit({ ...circuit, parts: circuit.parts.map(x => x.id === p.id ? flip(x) : x) }); return 'done'; } setSel({ k: 'part', id: p.id }); return 'drag'; }}
@@ -380,7 +381,8 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
       {visibleProbes.map(k => { const h = probeHole(k); return h ? <Cable key={k} from={jackOf[k]} to={holeXY(h)} color={cableCol[k]} onClear={() => setB({ [k]: undefined })} /> : null; })}
     </svg>
     {zm.bar(t)}</>}
-    {panel && <Analysis lang={lang} circuit={circuit} B={B} setB={setB} sc={scope} emc={emc} nl={nlRun} tab={tab} setTab={setTab} big={big} setBig={setBig} onClose={() => setPanel(false)} pick={() => setProbing('nf')} on={on} heat={heat} onProp={(id, k, v) => patch(id, p => ({ ...p, props: { ...p.props, [k]: v } }))} />}</div>
+    </div>
+    {panel && <Analysis lang={lang} circuit={circuit} B={B} setB={setB} sc={scope} emc={emc} nl={nlRun} tab={tab} setTab={setTab} onClose={() => setPanel(false)} pick={() => setProbing('nf')} on={on} heat={heat} onProp={(id, k, v) => patch(id, p => ({ ...p, props: { ...p.props, [k]: v } }))} />}</div>
     <aside className="right">
     {guide && <div className="card next" role="status"><p>👉 {t.bb_next.replace('{a}', `${holeLabel(guide.holes[0])} (${guide.pins[0]})`).replace('{b}', `${holeLabel(guide.holes[1])} (${guide.pins[1]})`)}</p><button className="p" onClick={() => commit(guide.circuit)}>{t.bb_do}</button></div>}
     {msgs && <div ref={msgBox} className="card" role="status">{msgs.map((m, i) => <p key={i} className={m === t.bb_ok || m === t.bb_wired ? '' : 'warn'} style={{ margin: '2px 0' }}>{m === t.bb_ok || m === t.bb_wired ? '✓ ' : '⚠ '}{tr(m)}</p>)}</div>}

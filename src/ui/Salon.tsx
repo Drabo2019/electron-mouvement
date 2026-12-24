@@ -9,9 +9,9 @@ export type Guides = Record<SalonId, [what: string, why: string, steps: string[]
 
 const FILES = import.meta.glob<{ default: Guides }>('./guides/*.ts');
 // Repliée par défaut : l'aide s'ouvre quand on la demande.
-export default function Salon({ id, name, t, lang, askAi }: { id: SalonId; name: string; t?: Dict; lang: Lang; askAi?: () => void }) {
+export default function Salon({ id, name, t, lang, askAi, start }: { id: SalonId; name: string; t?: Dict; lang: Lang; askAi?: () => void; start?: boolean }) {
   const [g, setG] = useState<Guides>();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!start);
   useEffect(() => { let live = true; (FILES[`./guides/${lang}.ts`] ?? FILES['./guides/en.ts'])().then(m => { if (live) setG(m.default); }).catch(() => { /* hors ligne avant mise en cache */ }); return () => { live = false; }; }, [lang]);
   if (!g) return null;
   const x = aiText(lang); const [what, why, steps, solves] = g[id];
