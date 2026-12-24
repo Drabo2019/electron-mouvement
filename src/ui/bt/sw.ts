@@ -406,4 +406,8 @@ export default [
 "Buruta mandharinyuma: zungusha · bofya kulia: sogeza · gurudumu: kuza. Buruta vifaa na vipengele. Bofya matundu mawili kuweka waya.",
 "Mkondo wa DC A⎓",
 "Mkondo: ondoa waya kwenye saketi na uweke ncha mbili mahali pake.",
+"Urefu wa waya kwenda juu",
+"Nyoosha kwa njia fupi",
+"Njia ya kiotomatiki",
+"Vuta waya ili uusogeze pembeni, vuta ncha zake kubadili tundu. Bofya mara mbili kwenye nukta ili kuiondoa.",
 ];

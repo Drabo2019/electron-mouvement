@@ -233,10 +233,15 @@ export function wireCurve(a: V, b: V, lift = 0): THREE.CubicBezierCurve3 {
   const h = 1.1 + Math.min(3.2, a.distanceTo(b) * 0.14) + lift;
   return new THREE.CubicBezierCurve3(a.clone().setY(0.55), a.clone().lerp(b, 0.08).setY(h), a.clone().lerp(b, 0.92).setY(h), b.clone().setY(0.55));
 }
-export function buildWire(a: V, b: V, color: string, selected: boolean, lift = 0): { group: THREE.Group; curve: THREE.CubicBezierCurve3 } {
-  const g = new THREE.Group(), curve = wireCurve(a, b, lift), m = std(color, { roughness: 0.35, emissive: new THREE.Color(selected ? '#ffd54a' : '#000'), emissiveIntensity: selected ? 0.55 : 0 });
+// Fil posé sur la plaque : arche automatique, ou courbe passant par les points tirés à la main (« via »). Choisi, il montre ses poignées.
+export function buildWire(a: V, b: V, color: string, selected: boolean, lift = 0, via: V[] = [], height = 1): { group: THREE.Group; curve: THREE.Curve<V> } {
+  const g = new THREE.Group(), m = std(color, { roughness: 0.35, emissive: new THREE.Color(selected ? '#ffd54a' : '#000'), emissiveIntensity: selected ? 0.55 : 0 });
+  const auto = wireCurve(a, b, lift), h = Math.max(0.6, auto.v1.y * height), up = (p: V) => p.clone().setY(h);
+  if (!via.length) { auto.v1.y = auto.v2.y = h; }
+  const curve = via.length ? new THREE.CatmullRomCurve3([a.clone().setY(0.55), up(a.clone().lerp(via[0], 0.15)), ...via.map(up), up(b.clone().lerp(via[via.length - 1], 0.15)), b.clone().setY(0.55)], false, 'centripetal') : auto;
   g.add(tube([], 0.17, m, curve));
   for (const q of [a, b]) g.add(cyl(0.25, 0.6, std(0x16181e), q.x, 0.35, q.z, 12), cyl(0.07, 0.5, metal(), q.x, -0.1, q.z, 8));
+  if (selected) [a.clone().setY(0.9), ...via.map(up), b.clone().setY(0.9)].forEach((p, i) => { const o = mesh(new THREE.SphereGeometry(0.34, 14, 10), std(0x19e3cf, { emissive: new THREE.Color(0x19e3cf), emissiveIntensity: 0.6 })); o.position.copy(p); o.userData.pt = i; g.add(o); });
   return { group: g, curve };
 }
 export const holeAtPoint = (h: string, y = 0) => { const [x, z] = holeXY(h); return at(x, z, y); };

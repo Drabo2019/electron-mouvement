@@ -586,4 +586,8 @@ export default [
 "Drag the background: rotate · right-drag: pan · wheel: zoom. Drag instruments and parts. Click two holes to add a wire.",
 "DC current A⎓",
 "Current: remove a wire from the circuit and put both probes in its place.",
+"Wire height",
+"Shortest, straight",
+"Automatic route",
+"Drag the wire to pull it aside, its ends to change hole. Double-click a point to remove it.",
 ];

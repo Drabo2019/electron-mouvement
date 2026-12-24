@@ -406,4 +406,8 @@ export default [
 "Hintergrund ziehen: drehen · rechts ziehen: verschieben · Rad: Zoom. Geräte und Bauteile ziehen. Zwei Löcher anklicken für einen Draht.",
 "Gleichstrom A⎓",
 "Strom: Entfernen Sie einen Draht und setzen Sie beide Spitzen an seine Stelle.",
+"Höhe des Drahts",
+"Kürzester, gerader Weg",
+"Automatische Führung",
+"Draht ziehen, um ihn zur Seite zu legen; an den Enden ziehen, um das Loch zu wechseln. Doppelklick auf einen Punkt entfernt ihn.",
 ];

@@ -406,4 +406,8 @@ export default [
 "Arraste o fundo: rodar · botão direito: deslocar · roda: zoom. Arraste aparelhos e componentes. Clique em dois furos para pôr um fio.",
 "Corrente contínua A⎓",
 "Corrente: retire um fio do circuito e ponha as duas pontas no lugar dele.",
+"Altura do fio",
+"Esticar no mais curto",
+"Traçado automático",
+"Puxe o fio para afastá-lo e as pontas para mudar de furo. Clique duas vezes num ponto para removê-lo.",
 ];

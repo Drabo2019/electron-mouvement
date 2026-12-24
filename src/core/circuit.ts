@@ -9,6 +9,7 @@ export interface Part {
 export interface Wire {
   id: number; view: View; points: [number, number][]; layer?: 'F' | 'B'; width?: number;
   from?: { part: number; pin: string }; to?: { part: number; pin: string }; color?: string;
+  lift?: number; // hauteur d'arche d'un fil de plaque en 3D (1 = normale) ; sa forme en plan : les points intermédiaires de « points »
   gen?: 'sch' | 'bb' | 'pcb'; // fil produit par la synchronisation (cavalier de plaque, fil de schéma issu de la plaque, piste routée) : recalculé quand le circuit change
 }
 export interface Circuit {

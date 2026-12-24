@@ -406,4 +406,8 @@ export default [
 "Arrastra el fondo: girar · botón derecho: desplazar · rueda: zoom. Arrastra instrumentos y componentes. Haz clic en dos agujeros para poner un cable.",
 "Corriente continua A⎓",
 "Corriente: quita un cable del circuito y pon las dos puntas en su lugar.",
+"Altura del cable",
+"Tensar al más corto",
+"Trazado automático",
+"Tira del cable para apartarlo y de sus extremos para cambiar de agujero. Doble clic en un punto para quitarlo.",
 ];

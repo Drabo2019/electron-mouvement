@@ -5,7 +5,7 @@ import { flip, isSpdt, makePart, type CatPart } from '../core/catalog';
 import CatalogPicker from './CatalogPicker';
 import type { Circuit, Part, Wire } from '../core/circuit';
 import { loosePins } from '../core/steps';
-import { setSupport, COLS, SIZES, SUB, GAP_Y, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeVoltage, holeXY, partPins, onBreadboard, pinAtHole, strip, syncBoard, midX, straddles, isModule, type Size } from '../core/breadboard';
+import { setSupport, holeAt, COLS, SIZES, SUB, GAP_Y, ROWS, autoPlace, autoWire, compare, deriveFromBoard, holeVoltage, holeXY, partPins, onBreadboard, pinAtHole, strip, syncBoard, midX, straddles, isModule, type Size } from '../core/breadboard';
 import { BOARDS, isGnd, SUPPLY } from '../core/boards';
 import { LIB, fmt, icOf, npnOf, parseValue } from '../core/library';
 import { buildNetlist } from '../sim/netlist';
@@ -48,6 +48,16 @@ function jumperPath(a: [number, number], b: [number, number], y: number): string
   const r = Math.max(0, Math.min(70, Math.abs(b[0] - a[0]) / 2, Math.abs(y - a[1]), Math.abs(y - b[1])));
   return `M${a}V${y - sa * r}Q${a[0]},${y} ${a[0] + sx * r},${y}H${b[0] - sx * r}Q${b[0]},${y} ${b[0]},${y - sb * r}V${b[1]}`;
 }
+// Fil façonné à la main : courbe souple qui passe par chacun de ses points.
+type XY = [number, number];
+function smoothPath(p: XY[]): string {
+  return p.slice(1).reduce((d, b, i) => { const a = p[i], o = p[i - 1] ?? a, q = p[i + 2] ?? b; return `${d}C${a[0] + (b[0] - o[0]) / 6},${a[1] + (b[1] - o[1]) / 6} ${b[0] - (q[0] - a[0]) / 6},${b[1] - (q[1] - a[1]) / 6} ${b}`; }, `M${p[0]}`);
+}
+// rang où insérer un nouveau point : entre les deux voisins du tronçon le plus proche
+function insertAt(p: XY[], x: number, y: number): number {
+  const dist = ([ax, ay]: XY, [bx, by]: XY) => { const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1))); return Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)); };
+  let best = 1; for (let i = 2; i < p.length; i++) if (dist(p[i - 1], p[i]) < dist(p[best - 1], p[best])) best = i; return best;
+}
 const TDIVS = [0.0001, 0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 0.5];
 const VDIVS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10];
 const ILIMS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 3];
@@ -89,6 +99,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
   const [panel, setPanel] = useState(false), [tab, setTab] = useState('scope'), [big, setBig] = useState(false);
   const [on, setOn] = useState(false); const [msgs, setMsgs] = useState<string[] | null>(null); const undo = useRef<Circuit[]>([]);
   const svg = useRef<SVGSVGElement>(null); const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
+  const wdrag = useRef<{ id: number; i: number; pts: XY[]; from: XY; moved: boolean } | null>(null);
   const B: Bench = (circuit.bench as Bench | undefined) ?? {}; const setB = (q: Partial<Bench>) => setCircuit({ ...circuit, bench: { ...B, ...q } });
   const anyInst = !!(B.psu || B.dmm || B.scope || B.gen || B.sa || B.ir); const size: Size = B.size ?? 'half', sub = B.sub ?? 'bb';
   const commit = (c: Circuit) => { undo.current = [...undo.current.slice(-49), circuit]; setCircuit(c); setMsgs(null); };
@@ -136,6 +147,30 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
   };
   const down = (e: React.PointerEvent, p: Part) => { e.stopPropagation(); if (on && p.type === 'button') return press(p.id); if (on && isSpdt(p)) return setCircuit({ ...circuit, parts: circuit.parts.map(x => x.id === p.id ? flip(x) : x) }); setSel({ k: 'part', id: p.id }); if (isModule(p)) return; const [px, py] = toLocal(e); const at = p.views.breadboard!.at; undo.current = [...undo.current.slice(-49), circuit]; drag.current = { id: p.id, dx: px - at[0], dy: py - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId); };
   const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [px, py] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, at: [Math.round((px - d.dx) / 100) * 100, straddles(p) ? GAP_Y : nearRow(py - d.dy)] as [number, number] } } } : p) }); };
+  // ─ fils manipulables : tirer le fil ajoute un point, tirer un bout le rebranche dans un autre trou ─
+  const setWire = (id: number, f: (w: Wire) => Wire) => setCircuit({ ...circuit, wires: circuit.wires.map(w => w.id === id ? f(w) : w) });
+  const grabWire = (id: number, x: number, y: number, at?: number, from: XY = [0, 0]) => {
+    const w = circuit.wires.find(w => w.id === id); if (!w) return; const pts = [...w.points] as XY[];
+    let i = at ?? pts.findIndex(([px, py]) => Math.hypot(px - x, py - y) < 60);
+    if (i < 0) { i = insertAt(pts, x, y); pts.splice(i, 0, [Math.round(x), Math.round(y)]); }
+    wdrag.current = { id, i, pts, from, moved: false };
+  };
+  const moveWire = (x: number, y: number) => {
+    const d = wdrag.current; if (!d) return; const end = d.i === 0 || d.i === d.pts.length - 1;
+    let p: XY = [Math.round(x), Math.round(y)];
+    if (end) { // un bout ne se pose que dans un trou ou sur la broche d'une carte
+      const h = holeAt(x, y), q = circuit.parts.filter(isModule).flatMap(partPins).find(q => Math.hypot(q.x - x, q.y - y) < 50), other = d.pts[d.i ? 0 : d.pts.length - 1];
+      const s: XY | null = h ? holeXY(h) : q ? [q.x, q.y] : null; if (!s || (s[0] === other[0] && s[1] === other[1])) return; p = s;
+    }
+    if (p[0] === d.pts[d.i][0] && p[1] === d.pts[d.i][1]) return;
+    if (!d.moved) { d.moved = true; undo.current = [...undo.current.slice(-49), circuit]; setMsgs(null); }
+    d.pts[d.i] = p; const points = [...d.pts];
+    setWire(d.id, w => ({ ...w, points, gen: end ? undefined : w.gen })); // rebranché à la main : le fil n'est plus recalculé
+  };
+  const dropWire = () => { wdrag.current = null; };
+  const removePoint = (id: number, i: number) => { const w = circuit.wires.find(w => w.id === id); if (w && i > 0 && i < w.points.length - 1) commit({ ...circuit, wires: circuit.wires.map(o => o === w ? { ...w, points: w.points.filter((_, k) => k !== i) } : o) }); };
+  const reshape = (w: Wire, straight: boolean) => { const a = w.points[0], b = w.points[w.points.length - 1];
+    commit({ ...circuit, wires: circuit.wires.map(o => o.id === w.id ? { ...o, lift: straight ? 0.3 : undefined, points: straight ? [a, [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)], b] : [a, b] } : o) }); };
   const holes = useMemo(() => { const l: string[] = []; for (const [r] of ROWS) for (let c = 0; c < SIZES[size]; c++) l.push(`${c}:${r}`); return l; }, [size]);
   const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined; const sd = selPart && LIB[selPart.type];
   const selWire = sel?.k === 'wire' ? circuit.wires.find(w => w.id === sel.id) : undefined;
@@ -168,7 +203,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
       const pins = circuit.parts.filter(isModule).flatMap(partPins).filter(q => [a, b].some(([x, y]) => q.x === x && q.y === y)).map(q => q.pin);
       const auto = [ra, rb].some(r => r === 'T+' || r === 'B+') || pins.some(n => n in SUPPLY) ? RED : [ra, rb].some(r => r === 'T-' || r === 'B-') || pins.some(isGnd) ? BLK : JC[k++ % JC.length];
       const y = lane(a[1], b[1]); const n = used.get(y) ?? 0; used.set(y, n + 1);
-      return { w, a, b, col: w.color ?? auto, d: jumperPath(a, b, y + ((n % 5) - 2) * 26) };
+      return { w, a, b, col: w.color ?? auto, d: w.points.length > 2 ? smoothPath(w.points) : jumperPath(a, b, y + ((n % 5) - 2) * 26) };
     });
   }, [circuit.wires, circuit.parts]);
 
@@ -279,12 +314,12 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
     </div>
     <aside className="left"><Palette t={t} add={add} q={pq} setQ={setPq} /><CatalogPicker t={t} add={addCat} q={pq} setQ={setPq} openProject={openProject} run={run} /></aside>
     <div className="work">
-    {d3 ? <Suspense fallback={<p className="hint" style={{ padding: 16 }}>3D…</p>}><Lab3D lang={lang} circuit={circuit} res={on ? res : null} screens={screens} panels={panels} cords={cords} wires={jumpers.map(j => ({ id: j.w.id, col: j.col, a: j.a, b: j.b }))} sel={sel} pend={pend} aiming={!!probing || !!pend} guide={guide?.holes ?? []} pressed={pressed} pos={B.ipos ?? {}} holeName={holeLabel}
+    {d3 ? <Suspense fallback={<p className="hint" style={{ padding: 16 }}>3D…</p>}><Lab3D lang={lang} circuit={circuit} res={on ? res : null} screens={screens} panels={panels} cords={cords} wires={jumpers.map(j => ({ id: j.w.id, col: j.col, a: j.a, b: j.b, via: j.w.points.slice(1, -1), lift: j.w.lift }))} onWireGrab={grabWire} onWireMove={moveWire} onWireDrop={dropWire} onWirePoint={removePoint} sel={sel} pend={pend} aiming={!!probing || !!pend} guide={guide?.holes ?? []} pressed={pressed} pos={B.ipos ?? {}} holeName={holeLabel}
       onHole={clickHole} onWire={id => { setSel({ k: 'wire', id }); setProbing(null); }} onBackground={() => { setSel(null); setPend(null); setProbing(null); }} onPos={ipos => setB({ ipos })}
       onPart={p => { if (on && p.type === 'button') { press(p.id); return 'done'; } if (on && isSpdt(p)) { setCircuit({ ...circuit, parts: circuit.parts.map(x => x.id === p.id ? flip(x) : x) }); return 'done'; } setSel({ k: 'part', id: p.id }); return 'drag'; }}
       onDragStart={() => { undo.current = [...undo.current.slice(-49), circuit]; }}
       onMovePart={(id, x, y) => setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? { ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, at: [Math.round(x / 100) * 100, straddles(p) ? GAP_Y : nearRow(y)] as [number, number] } } } : p) })} /></Suspense>
-    : <><svg ref={svg} className="canvas bbcanvas" viewBox={zm.viewBox} onPointerMove={e => { move(e); if (!drag.current) zm.pan(e); }} onPointerUp={() => { drag.current = null; zm.end(); }} onPointerDown={e => { setSel(null); setPend(null); setProbing(null); zm.start(e); }} onContextMenu={e => e.preventDefault()} role="img" aria-label={t.view_breadboard}>
+    : <><svg ref={svg} className="canvas bbcanvas" viewBox={zm.viewBox} onPointerMove={e => { const d = wdrag.current; if (d) { if (e.buttons && (d.moved || Math.hypot(e.clientX - d.from[0], e.clientY - d.from[1]) > 4)) { svg.current!.setPointerCapture(e.pointerId); const [px, py] = toLocal(e); moveWire(px, py); } return; } move(e); if (!drag.current) zm.pan(e); }} onPointerUp={() => { drag.current = null; dropWire(); zm.end(); }} onPointerDown={e => { setSel(null); setPend(null); setProbing(null); zm.start(e); }} onContextMenu={e => e.preventDefault()} role="img" aria-label={t.view_breadboard}>
       <defs><linearGradient id="desk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--desk-a)" /><stop offset="1" stopColor="var(--desk-b)" /></linearGradient>
         <pattern id="deskgrid" width={200} height={200} patternUnits="userSpaceOnUse"><path d="M200 0H0V200" fill="none" stroke="var(--desk-line)" strokeWidth={3} /></pattern></defs>
       <rect x={-6000} y={-6000} width={12000} height={12000} fill="url(#desk)" /><rect x={-6000} y={-6000} width={12000} height={12000} fill="url(#deskgrid)" />
@@ -332,12 +367,14 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
             <text x={30} y={20} textAnchor="middle" fontSize={76} fontWeight={800} fill="#fff">{p.props.voltage}</text><text x={-20} y={190} textAnchor="middle" fontSize={44} fontWeight={700} fill="var(--text)">{p.label}</text></g>}
         </g>; })}
       {jumpers.map(({ w, a, b, col, d }) => { const s = sel?.k === 'wire' && sel.id === w.id;
-        return <g key={w.id} onPointerDown={e => { e.stopPropagation(); setSel({ k: 'wire', id: w.id }); setProbing(null); }} style={{ cursor: 'pointer' }}>
+        return <g key={w.id} onPointerDown={e => { e.stopPropagation(); setSel({ k: 'wire', id: w.id }); setProbing(null); const [px, py] = toLocal(e); grabWire(w.id, px, py, undefined, [e.clientX, e.clientY]); }} style={{ cursor: 'grab' }}>
           <path d={d} fill="none" stroke="transparent" strokeWidth={70} />
           <path d={d} fill="none" stroke="#000" opacity={0.3} strokeWidth={28} strokeLinecap="round" strokeLinejoin="round" transform="translate(9 13)" />
           <path d={d} fill="none" stroke={s ? 'var(--primary)' : 'rgba(0,0,0,.55)'} strokeWidth={s ? 34 : 26} strokeLinecap="round" strokeLinejoin="round" />
           <path d={d} fill="none" stroke={col} strokeWidth={19} strokeLinecap="round" strokeLinejoin="round" /><path d={d} fill="none" stroke="#fff" opacity={0.32} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" transform="translate(-3 -4)" />
           {[a, b].map((q, i) => <g key={i}><rect x={q[0] - 17} y={q[1] - 17} width={34} height={34} rx={8} fill="#111" stroke={col} strokeWidth={6} /><circle cx={q[0]} cy={q[1]} r={7} fill="#9ba1ab" /></g>)}</g>; })}
+      {selWire?.view === 'breadboard' && selWire.points.map(([px, py], i) => <circle key={i} cx={px} cy={py} r={34} fill="#fff" fillOpacity={0.55} stroke="var(--primary)" strokeWidth={10} style={{ cursor: 'move' }}
+        onPointerDown={e => { e.stopPropagation(); grabWire(selWire.id, px, py, i, [e.clientX, e.clientY]); }} onDoubleClick={() => removePoint(selWire.id, i)} />)}
       {guide?.holes.map(h => { const [x2, y2] = holeXY(h); return <circle key={h} cx={x2} cy={y2} r={44} fill="none" stroke="var(--primary)" strokeWidth={14} pointerEvents="none"><animate attributeName="r" values="34;62;34" dur="1.2s" repeatCount="indefinite" /></circle>; })}
       {B.gen && B.genHole && <Cable from={JACK.gen} to={holeXY(B.genHole)} color="#2fa84f" onClear={() => setB({ genHole: undefined })} />}
       {visibleProbes.map(k => { const h = probeHole(k); return h ? <Cable key={k} from={jackOf[k]} to={holeXY(h)} color={cableCol[k]} onClear={() => setB({ [k]: undefined })} /> : null; })}
@@ -380,7 +417,10 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
       {icOf(selPart) && <p style={{ margin: '6px 0 0' }}>{icOf(selPart)!.names.map((n, i) => `${i + 1} ${n}`).join(' · ')}</p>}</div>}
     {selWire && <div className="card"><div className="row" style={{ marginBottom: 6 }}><strong style={{ flex: 1 }}>{x.wire_color}</strong><button onClick={del}>🗑 {t.ed_delete}</button></div>
       <ColorPicker x={x} swatches={WIRE_COLORS} value={jumpers.find(j => j.w.id === selWire.id)?.col ?? '#f08a24'} onChange={c => commit({ ...circuit, wires: circuit.wires.map(w => w.id === selWire.id ? { ...w, color: c } : w) })} />
-      {selWire.color && <button style={{ marginTop: 6 }} onClick={() => commit({ ...circuit, wires: circuit.wires.map(w => w.id === selWire.id ? { ...w, color: undefined } : w) })}>↺ {x.col_auto}</button>}</div>}
+      {selWire.color && <button style={{ marginTop: 6 }} onClick={() => commit({ ...circuit, wires: circuit.wires.map(w => w.id === selWire.id ? { ...w, color: undefined } : w) })}>↺ {x.col_auto}</button>}
+      {d3 && <label>{L('Hauteur du fil', 'Wire height')}<input type="range" min={0.3} max={3} step={0.1} value={selWire.lift ?? 1} onPointerDown={() => { undo.current = [...undo.current.slice(-49), circuit]; }} onChange={e => setWire(selWire.id, w => ({ ...w, lift: +e.target.value }))} /></label>}
+      <div className="row" style={{ marginTop: 6, gap: 6 }}><button onClick={() => reshape(selWire, true)}>{L('Tendre au plus court', 'Shortest, straight')}</button><button disabled={selWire.points.length < 3 && selWire.lift === undefined} onClick={() => reshape(selWire, false)}>{L('Tracé automatique', 'Automatic route')}</button></div>
+      <p className="hint" style={{ margin: '6px 0 0' }}>{L('Tirez le fil pour l’écarter, ses bouts pour changer de trou. Double-clic sur un point : le retirer.', 'Drag the wire to pull it aside, its ends to change hole. Double-click a point to remove it.')}</p></div>}
     {on && res && <div className="card" role="status">{circuit.parts.some(p => p.type === 'button') && <p style={{ margin: '0 0 6px' }}>{t.sim_press}</p>}{circuit.parts.filter(p => SENSORS[p.type]?.inputs.length && !(sel?.k === 'part' && sel.id === p.id)).map(p => <SensorFields key={p.id} part={p} patch={f => setCircuit({ ...circuit, parts: circuit.parts.map(q => q.id === p.id ? f(q) : q) })} />)}{circuit.parts.filter(p => p.type === 'potentiometer').map(q => <Knob key={q.id} p={q} turn={pos => setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === q.id ? { ...p, props: { ...p.props, pos } } : p) })} />)}{res.warnings.map((w, i) => <p key={i} className="warn">⚠ {tr(w)}</p>)}<p style={{ margin: 0 }}>{Object.entries(res.sol.iElem).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></div>}
     {!sel && <Project t={t} circuit={circuit} setCircuit={setCircuit} />}
     <p className="hint">{sub === 'cu' ? L('Plaque cuivrée : chaque plot est isolé, il faut un fil pour relier deux pattes ; les rails − forment le plan de masse. Le même montage doit fonctionner comme sur la plaque à bandes : la différence est en CEM (boutons « Carte CEM » et « Analyse »).', 'Copper board: every pad is isolated, so two legs need a wire to be joined; the − rails form the ground plane. The same circuit must work as on the strip breadboard: the difference is in EMC (the “EMC map” and “Analysis” buttons).') : t.bb_note}</p>

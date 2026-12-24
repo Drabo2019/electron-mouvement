@@ -19,7 +19,8 @@ export interface Panel { key: string; x: number; w: number; node: ReactElement; 
 export interface Cord { key: string; from: string; to: string; color: string; clear?: () => void } // from : « appareil:prise »
 
 interface Props {
-  lang: string; circuit: Circuit; res: SimResult | null; screens?: Record<number, Screen>; panels: Panel[]; cords: Cord[]; wires: { id: number; col: string; a: number[]; b: number[] }[];
+  lang: string; circuit: Circuit; res: SimResult | null; screens?: Record<number, Screen>; panels: Panel[]; cords: Cord[]; wires: { id: number; col: string; a: number[]; b: number[]; via: number[][]; lift?: number }[];
+  onWireGrab: (id: number, x: number, y: number, at?: number) => void; onWireMove: (x: number, y: number) => void; onWireDrop: () => void; onWirePoint: (id: number, i: number) => void;
   sel: { k: 'part' | 'wire'; id: number } | null; pend: string | null; aiming: boolean; // une pointe ou un fil attend son trou : composants et fils ne sont plus des cibles
   guide: string[]; pressed: ReadonlySet<number>; pos: Record<string, [number, number]>;
   onHole: (hole: string) => void; onPart: (p: Part) => 'drag' | 'done'; onMovePart: (id: number, x: number, y: number) => void; onDragStart: () => void;
@@ -120,7 +121,7 @@ export default function Lab3D(props: Props) {
     }
     wires.forEach((q, i) => {
       const a = at(q.a[0], q.a[1]), b = at(q.b[0], q.b[1]), h = holeAt(q.a[0], q.a[1]), v = mode === 'volt' && h && volts ? volts(h) : undefined;
-      const built = buildWire(a, b, mode === 'volt' ? (v === undefined ? '#6b7280' : heat(v, vmax)) : q.col, sel?.k === 'wire' && sel.id === q.id, (i % 4) * 0.22);
+      const built = buildWire(a, b, mode === 'volt' ? (v === undefined ? '#6b7280' : heat(v, vmax)) : q.col, sel?.k === 'wire' && sel.id === q.id, (i % 4) * 0.22, q.via.map(p => at(p[0], p[1])), q.lift ?? 1);
       built.group.userData.wireId = q.id; w.parts.add(built.group);
       const cur = currents?.get(q.id);
       if (cur !== undefined && Math.abs(cur) > 1e-6) { const dots = Array.from({ length: Math.max(2, Math.round(built.curve.getLength() / 1.2)) }, (_, k, ) => { const d = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe14d })); d.userData.t = k; d.raycast = () => {}; return d; });
@@ -170,7 +171,7 @@ export default function Lab3D(props: Props) {
   // ─ souris et doigts ─
   useEffect(() => {
     const s = st.current, w = world.current; if (!s) return; const el = s.renderer.domElement;
-    type Drag = { k: 'part'; id: number; off: V; moved: boolean } | { k: 'device'; key: string; off: V; moved: boolean } | { k: 'knob'; turn: (n: number) => Hot['turn']; y: number; hot: string; key: string; moved: boolean; x: number };
+    type Drag = { k: 'part'; id: number; off: V; moved: boolean } | { k: 'device'; key: string; off: V; moved: boolean } | { k: 'wire'; y: number; moved: boolean } | { k: 'knob'; turn: (n: number) => Hot['turn']; y: number; hot: string; key: string; moved: boolean; x: number };
     let drag: Drag | null = null, down: [number, number] | null = null; const hover = new THREE.Group(); s.scene.add(hover);
     const ray = (e: PointerEvent) => { const r = el.getBoundingClientRect(), rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), s.camera); return rc; };
     const onPlane = (e: PointerEvent, y: number) => ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
@@ -184,7 +185,7 @@ export default function Lab3D(props: Props) {
           if (!h) { const q = d.group.worldToLocal(hit.point.clone()), u = q.x * S + p.w / 2, v = BENCH_H - q.y * S; if (q.z > -0.1) h = p.hots.filter(h => Math.hypot(h.u - u, h.v - v) <= h.r * 1.25).sort((a, b) => a.r - b.r)[0]; }
           return { k: 'device' as const, key, hot: h, point: hit.point }; }
         const cord = find(hit.object, 'cord') as string | undefined; if (cord) return { k: 'cord' as const, key: cord };
-        const wire = find(hit.object, 'wireId') as number | undefined; if (wire !== undefined) return { k: 'wire' as const, id: wire };
+        const wire = find(hit.object, 'wireId') as number | undefined; if (wire !== undefined) return { k: 'wire' as const, id: wire, pt: find(hit.object, 'pt') as number | undefined, point: hit.point };
         const id = find(hit.object, 'partId') as number | undefined; // le repère 0 V n'est pas un composant : on vise le trou qu'il marque
         if (id !== undefined && now.current.circuit.parts.find(p => p.id === id)?.type !== 'ground') return { k: 'part' as const, id };
       }
@@ -197,6 +198,9 @@ export default function Lab3D(props: Props) {
       if (t.k === 'device') {
         if (t.hot?.turn) drag = { k: 'knob', turn: () => undefined, hot: t.hot.name, key: t.key, y: e.clientY, x: e.clientX, moved: false };
         else if (!t.hot) { const d = w.devices.get(t.key)!, p = pin(onPlane(e, t.point.y))!; drag = { k: 'device', key: t.key, off: new THREE.Vector3(p.x - d.group.position.x, t.point.y, p.z - d.group.position.z), moved: false }; }
+        s.controls.enabled = false;
+      } else if (t.k === 'wire') {
+        const p = pin(onPlane(e, t.point.y)); if (p) { q.onWireGrab(t.id, p.x * 100, p.z * 100, t.pt); drag = { k: 'wire', y: t.point.y, moved: false }; }
         s.controls.enabled = false;
       } else if (t.k === 'part') {
         const part = q.circuit.parts.find(p => p.id === t.id)!;
@@ -220,6 +224,7 @@ export default function Lab3D(props: Props) {
       if (drag) {
         if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) drag.moved = true; if (!drag.moved) return;
         if (drag.k === 'knob') { const n = Math.trunc((drag.y - e.clientY + (e.clientX - drag.x)) / 6); if (n) { drag.y = e.clientY; drag.x = e.clientX; const d = drag; w.devices.get(d.key)?.panel.hots.find(h => h.name === d.hot)?.turn?.(n); } return; }
+        if (drag.k === 'wire') { const p = onPlane(e, drag.y); if (p) now.current.onWireMove(p.x * 100, p.z * 100); return; }
         const p = onPlane(e, drag.off.y); if (!p) return;
         if (drag.k === 'device') { const d = w.devices.get(drag.key)!; d.group.position.set(p.x - drag.off.x, d.group.position.y, p.z - drag.off.z); s.render(); }
         else { if (!(drag as { started?: boolean }).started) { (drag as { started?: boolean }).started = true; now.current.onDragStart(); } now.current.onMovePart(drag.id, (p.x - drag.off.x) * 100, (p.z - drag.off.z) * 100); }
@@ -238,6 +243,7 @@ export default function Lab3D(props: Props) {
       const d = drag, from = down; drag = null; down = null; s.controls.enabled = true; if (!from) return;
       const click = Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 5, q = now.current;
       if (d?.k === 'device' && d.moved) { const g = w.devices.get(d.key)!.group; q.onPos({ ...q.pos, [d.key]: [+g.position.x.toFixed(2), +g.position.z.toFixed(2)] }); return; }
+      if (d?.k === 'wire') q.onWireDrop();
       if (d?.moved || !click) return;
       const t = what(e); if (!t) { q.onBackground(); return; }
       if (t.k === 'hole') q.onHole(t.hole);
@@ -246,10 +252,12 @@ export default function Lab3D(props: Props) {
       else if (t.k === 'device' && t.hot) { if (t.hot.click) t.hot.click(); else if (t.hot.turn && d?.k === 'knob') { const dev = w.devices.get(t.key)!; const c = local(dev.panel, t.hot.u, t.hot.v).add(dev.group.position).project(s.camera); const r = el.getBoundingClientRect(); t.hot.turn(e.clientX > (c.x + 1) / 2 * r.width + r.left ? 1 : -1); } }
       else if (t.k === 'part') { const p = q.circuit.parts.find(p => p.id === t.id); if (p && isModule(p)) { const v = onPlane(e, 0.5); const near = v && partPins(p).find(x => Math.hypot(x.x / 100 - v.x, x.y / 100 - v.z) < 0.7); if (near?.hole) q.onHole(near.hole); } }
     };
+    const dbl = (e: MouseEvent) => { const t = what(e as PointerEvent); if (t?.k === 'wire' && t.pt !== undefined) now.current.onWirePoint(t.id, t.pt); };
+    el.addEventListener('dblclick', dbl);
     const leave = () => { clearHover(); if (tip.current) tip.current.style.display = 'none'; s.render(); };
     // capture : la pièce saisie doit désactiver la rotation avant qu'OrbitControls ne la commence
     el.addEventListener('pointerdown', pdown, true); el.addEventListener('pointermove', pmove); el.addEventListener('pointerup', pup); el.addEventListener('pointercancel', pup); el.addEventListener('pointerleave', leave);
-    return () => { el.removeEventListener('pointerdown', pdown, true); el.removeEventListener('pointermove', pmove); el.removeEventListener('pointerup', pup); el.removeEventListener('pointercancel', pup); el.removeEventListener('pointerleave', leave); clearHover(); s.scene.remove(hover); };
+    return () => { el.removeEventListener('dblclick', dbl); el.removeEventListener('pointerdown', pdown, true); el.removeEventListener('pointermove', pmove); el.removeEventListener('pointerup', pup); el.removeEventListener('pointercancel', pup); el.removeEventListener('pointerleave', leave); clearHover(); s.scene.remove(hover); };
   }, [ready]);
 
   if (err) return <div className="v3d"><p className="err" style={{ padding: 16 }}>WebGL : {err}</p></div>;
