@@ -69,7 +69,6 @@ export default function Lab3D(props: Props) {
   };
 
   useEffect(() => { const s = st.current, w = world.current; if (!s) return; w.board.children.forEach(dispose); w.board.clear(); w.board.add(buildBoard(mode === 'xray')); s.render(); }, [ready, size, mode === 'xray']);
-  useEffect(() => { if (world.current.devices.size) frame('iso'); }, [size]);
 
   // ─ appareils ─ (la face avant est redessinée seulement quand son contenu change)
   useEffect(() => {
@@ -137,6 +136,9 @@ export default function Lab3D(props: Props) {
     if (mode === 'pins') for (const p of circuit.parts) if (!isModule(p)) for (const q of partPins(p)) if (q.hole) { const t = tag(`${p.label}.${q.pin} · ${now.current.holeName(q.hole)}`, 0.45, '#23262d', '#f4f2e8'); t.position.copy(at(q.x, q.y, 3.4)); w.parts.add(t); }
     s.render();
   }, [ready, sig]);
+
+  // cadrage à l'ouverture et au changement de plaque (après la construction : avec ou sans appareils)
+  useEffect(() => { if (ready) frame('iso'); }, [ready, size]);
 
   // luminosité des LED et rotation des moteurs : à chaque image de la simulation, sans rien reconstruire
   useEffect(() => {
