@@ -7,8 +7,7 @@ const en = (() => {
   const wire = 'To connect two pins, tap the first one, then the second.';
   const add = 'The “＋ parts” button at the top opens the drawer; “</> Code” goes back to the program.';
   const m: Record<string, MissionL> = {
-    led: { goal: 'Build from scratch the first circuit of every electronics enthusiast.', steps: [
-      ['Add a battery (drawer: “Power”).'], ['Add a resistor. It will limit the current.'], ['Add an LED.'], ['Add the ground: the 0 V reference.'],
+    led: { goal: 'The parts are already placed: wire them into the first circuit of every electronics enthusiast.', steps: [
       ['Connect the battery’s − to the ground.', wire], ['Connect the battery’s + to the resistor.', wire], ['Connect the resistor’s other lead to the LED’s anode (A).', wire], ['Connect the LED’s cathode (K) to the ground.', wire],
       ['The LED must receive between 3 and 25 mA.', 'Check that the current really flows through the resistor and that its value is between 300 Ω and 2 kΩ.']],
       quiz: { q: 'You replace the 1 kΩ resistor with 10 kΩ. The LED…', options: ['shines less brightly', 'shines more brightly', 'stays the same'], why: 'The current is about (9 V − 2 V) / R: ten times the resistance, ten times less current.' } },
@@ -77,8 +76,7 @@ const de = (() => {
   const wire = 'Um zwei Pins zu verbinden, tippen Sie erst den ersten, dann den zweiten an.';
   const add = 'Die Schaltfläche „＋ Bauteile“ oben öffnet die Schublade; „</> Code“ führt zurück zum Programm.';
   const m: Record<string, MissionL> = {
-    led: { goal: 'Bauen Sie von Grund auf die erste Schaltung jedes Elektronikers.', steps: [
-      ['Fügen Sie eine Batterie hinzu (Schublade: „Versorgung“).'], ['Fügen Sie einen Widerstand hinzu. Er begrenzt den Strom.'], ['Fügen Sie eine LED hinzu.'], ['Fügen Sie die Masse hinzu: die 0-V-Referenz.'],
+    led: { goal: 'Die Bauteile liegen schon bereit: Verdrahten Sie sie zur ersten Schaltung jedes Elektronikers.', steps: [
       ['Verbinden Sie den − der Batterie mit der Masse.', wire], ['Verbinden Sie den + der Batterie mit dem Widerstand.', wire], ['Verbinden Sie das andere Bein des Widerstands mit der Anode (A) der LED.', wire], ['Verbinden Sie die Kathode (K) der LED mit der Masse.', wire],
       ['Die LED muss zwischen 3 und 25 mA erhalten.', 'Prüfen Sie, ob der Strom wirklich durch den Widerstand fließt und sein Wert zwischen 300 Ω und 2 kΩ liegt.']],
       quiz: { q: 'Sie ersetzen den 1-kΩ-Widerstand durch 10 kΩ. Die LED…', options: ['leuchtet schwächer', 'leuchtet stärker', 'bleibt gleich'], why: 'Der Strom beträgt etwa (9 V − 2 V) / R: zehnmal mehr Widerstand, zehnmal weniger Strom.' } },
@@ -147,8 +145,7 @@ const ar = (() => {
   const wire = 'لتوصيل طرفين، المس الأول ثم الثاني.';
   const add = 'يفتح الزر «＋ قطع» في الأعلى الدرج؛ و«</> الشيفرة» يعيدك إلى البرنامج.';
   const m: Record<string, MissionL> = {
-    led: { goal: 'ابنِ من الصفر أول دارة لكل مهتم بالإلكترونيات.', steps: [
-      ['أضف بطارية (الدرج: «الطاقة»).'], ['أضف مقاومة. ستحدّ من التيار.'], ['أضف LED.'], ['أضف الأرضي: مرجع الصفر فولت.'],
+    led: { goal: 'القطع موضوعة بالفعل: وصّلها لتبني أول دارة لكل مهتم بالإلكترونيات.', steps: [
       ['صِل قطب − البطارية بالأرضي.', wire], ['صِل قطب + البطارية بالمقاومة.', wire], ['صِل الطرف الآخر للمقاومة بمصعد (A) الـ LED.', wire], ['صِل مهبط (K) الـ LED بالأرضي.', wire],
       ['يجب أن يتلقى الـ LED بين 3 و25 مللي أمبير.', 'تحقق من أن التيار يمر فعلًا عبر المقاومة وأن قيمتها بين 300 Ω و2 kΩ.']],
       quiz: { q: 'استبدلت المقاومة 1 kΩ بمقاومة 10 kΩ. يصبح الـ LED…', options: ['أخفت إضاءة', 'أشد إضاءة', 'دون تغيير'], why: 'التيار يساوي تقريبًا (9 V − 2 V) / R: مقاومة أكبر عشر مرات، تيار أقل عشر مرات.' } },
@@ -218,7 +215,7 @@ export const MORE_L: Record<string, Record<string, MissionL>> = { en, de, ar, es
 export const MORE_START: Record<string, Record<string, Start>> = {
   es: esStart,
   en: {
-    led: ['Mission: light an LED'],
+    led: ['Mission: light an LED', '9 V battery, 1 kΩ resistor, LED and ground are placed. They still need wiring.'],
     button: ['Mission: control the LED', 'The LED is always on. Add a button to control it.'],
     breadboard: ['Mission: the breadboard', '9 V battery, resistor, LED: to be built on the board.'],
     pcb: ['Mission: the printed circuit board', '9 V battery, resistor, LED: to be turned into a board.'],
@@ -231,7 +228,7 @@ export const MORE_START: Record<string, Record<string, Start>> = {
     servo: ['Mission: the servo motor', 'The potentiometer is already connected to A0.', 'The servo motor (D6) follows the potentiometer (A0).'],
   },
   de: {
-    led: ['Mission: eine LED zum Leuchten bringen'],
+    led: ['Mission: eine LED zum Leuchten bringen', '9-V-Batterie, 1-kΩ-Widerstand, LED und Masse liegen bereit. Sie müssen noch verdrahtet werden.'],
     button: ['Mission: die LED steuern', 'Die LED leuchtet dauerhaft. Fügen Sie einen Taster hinzu, um sie zu steuern.'],
     breadboard: ['Mission: das Steckbrett', '9-V-Batterie, Widerstand, LED: auf dem Brett aufzubauen.'],
     pcb: ['Mission: die Leiterplatte', '9-V-Batterie, Widerstand, LED: in eine Platine zu verwandeln.'],
@@ -244,7 +241,7 @@ export const MORE_START: Record<string, Record<string, Start>> = {
     servo: ['Mission: der Servomotor', 'Das Potentiometer ist bereits an A0 angeschlossen.', 'Der Servomotor (D6) folgt dem Potentiometer (A0).'],
   },
   ar: {
-    led: ['مهمة: إضاءة LED'],
+    led: ['مهمة: إضاءة LED', 'البطارية 9 فولت والمقاومة 1 kΩ والـ LED والأرضي موضوعة. يبقى توصيلها.'],
     button: ['مهمة: التحكم في الـ LED', 'الـ LED مضاءة باستمرار. أضف زرًا للتحكم فيها.'],
     breadboard: ['مهمة: لوحة التجارب', 'بطارية 9 V ومقاومة وLED: لتركيبها على اللوحة.'],
     pcb: ['مهمة: اللوحة المطبوعة', 'بطارية 9 V ومقاومة وLED: لتحويلها إلى لوحة.'],

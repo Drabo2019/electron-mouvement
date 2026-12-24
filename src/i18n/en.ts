@@ -73,6 +73,8 @@ export default {
   bb_check: "Check vs schematic",
   bb_ok: "The board matches the schematic.",
   bb_wired: "Wires added from the schematic.",
+  bb_next: "Next wire: join hole {a} to hole {b}.", bb_do: "Place it for me",
+  bb_nowire: "Nothing to add from the schematic: it does not connect these pins yet. Place the wires by hand (tap one hole, then another).",
   bb_hint: "Tap a second hole to place the wire",
   bb_note: "Strips a–e and f–j of each column are connected; the + and − rails run the full length. The simulator uses what is actually wired on the board.",
   pcb_soon: "The PCB view does not exist yet: it will come after the breadboard.",

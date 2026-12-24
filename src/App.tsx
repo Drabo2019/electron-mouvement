@@ -118,17 +118,18 @@ export default function App() {
   const openFile = async (f?: File) => { if (!f) return; try { await importText(await f.text(), f.name); } catch (e) { setError((e as Error).message || t.err_file); } };
   const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([serialize(circuit)], { type: 'application/json' })); a.download = (circuit.title || 'circuit') + '.dez'; a.click(); URL.revokeObjectURL(a.href); };
   const example = async (k: string) => {
-    setReport([]); setError('');
+    setReport([]); setError(''); if (view === 'enclosure') setView('schematic'); // sinon on reste dans la vue ouverte (plaque, carte)
     if (k === 'led') load(sample);
     else if (k === '555') load((await import('./core/sample555')).sample555());
     else if (k === 'relay') load((await import('./core/sampleRelay')).sampleRelay());
-    else if (k === 'esp32') { load((await import('./core/sampleEsp32')).sampleEsp32()); setView('schematic'); }
-    else if ((AOP_IDS as readonly string[]).includes(k)) { load((await import('./core/sampleOpamp')).sampleOpamp(k as AopId)); setView('schematic'); }
+    else if (k === 'esp32') { load((await import('./core/sampleEsp32')).sampleEsp32()); }
+    else if ((AOP_IDS as readonly string[]).includes(k)) { load((await import('./core/sampleOpamp')).sampleOpamp(k as AopId)); }
     else if (k === 'new') load({ format: 'electronmouvement', version: 1, title: t.new_circuit, parts: [], wires: [], nextId: 1 });
   };
   const startMission = async (id: string) => {
     const m = (await import('./core/missions')).MISSIONS.find(x => x.id === id); if (!m) return; const { localStart } = await import('./core/missionsL');
-    setReport([]); setError(''); load(localStart(m.start(), m.id, lang), m.id); setView(m.view);
+    setReport([]); setError(''); const c = localStart(m.start(), m.id, lang); load(c, m.id);
+    if (!(view === 'breadboard' && m.view === 'schematic' && !c.wires.length)) setView(m.view); // montage à câbler de zéro : faisable sur la plaque, on y reste
   };
   // boutons du Guide : ouvrir un montage, une mission, un projet ou un salon
   const openGuide = (kind: 'example' | 'mission' | 'project' | 'breadboard' | 'learn', id = '') => {

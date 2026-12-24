@@ -390,4 +390,5 @@ export default [
 "{} : fremu (simamisha)",
 "{} : usawa + simamisha",
 "hali",
+"Bodi ya shaba: kila kisiwa kimetengwa, miguu miwili inahitaji waya kuunganishwa; reli za − huunda bapa la ardhi. Mzunguko uleule lazima ufanye kazi kama kwenye ubao wa vipande: tofauti iko kwenye EMC (vitufe vya ramani ya EMC na uchambuzi).",
 ];

@@ -390,4 +390,5 @@ export default [
 "{} : trama (stop)",
 "{} : paridad + stop",
 "modo",
+"Placa de cobre: cada isla está aislada, hace falta un cable para unir dos patas; los raíles − forman el plano de masa. El mismo montaje debe funcionar como en la placa de tiras: la diferencia está en la CEM (botones «Mapa CEM» y «Análisis»).",
 ];

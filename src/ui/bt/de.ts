@@ -390,4 +390,5 @@ export default [
 "{} : Rahmen (Stopp)",
 "{} : Parität + Stopp",
 "Modus",
+"Kupferplatine: Jedes Lötfeld ist isoliert, zwei Beinchen brauchen eine Drahtbrücke; die −Schienen bilden die Massefläche. Dieselbe Schaltung muss wie auf dem Streifen-Steckbrett funktionieren: der Unterschied zeigt sich in der EMV (Schaltflächen „EMV-Karte“ und „Analyse“).",
 ];

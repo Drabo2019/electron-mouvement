@@ -44,8 +44,7 @@ const pt = (() => {
   const wire = 'Para ligar dois pinos, toque no primeiro e depois no segundo.';
   const add = 'O botão “＋ peças”, no topo, abre a gaveta; “</> Código” volta ao programa.';
   const m: Record<string, MissionL> = {
-    led: { goal: 'Construa do zero o primeiro circuito de qualquer eletrónico.', steps: [
-      ['Adicione uma pilha (gaveta: “Alimentação”).'], ['Adicione uma resistência. Ela vai limitar a corrente.'], ['Adicione um LED.'], ['Adicione a massa: o 0 V de referência.'],
+    led: { goal: 'As peças já estão colocadas: ligue-as para fazer o primeiro circuito de qualquer eletrónico.', steps: [
       ['Ligue o − da pilha à massa.', wire], ['Ligue o + da pilha à resistência.', wire], ['Ligue o outro terminal da resistência ao ânodo (A) do LED.', wire], ['Ligue o cátodo (K) do LED à massa.', wire],
       ['O LED deve receber entre 3 e 25 mA.', 'Verifique se a corrente passa mesmo pela resistência e se o seu valor está entre 300 Ω e 2 kΩ.']],
       quiz: { q: 'Substitui a resistência de 1 kΩ por 10 kΩ. O LED…', options: ['brilha menos', 'brilha mais', 'não muda'], why: 'A corrente vale cerca de (9 V − 2 V) / R: dez vezes mais resistência, dez vezes menos corrente.' } },
@@ -114,8 +113,7 @@ const sw = (() => {
   const wire = 'Kuunganisha pini mbili, gusa ya kwanza kisha ya pili.';
   const add = 'Kitufe cha “＋ vipuri” juu hufungua droo; “</> Msimbo” hurudi kwenye programu.';
   const m: Record<string, MissionL> = {
-    led: { goal: 'Jenga kuanzia mwanzo mzunguko wa kwanza wa kila mhandisi wa elektroniki.', steps: [
-      ['Ongeza betri (droo: “Nishati”).'], ['Ongeza kipingamizi. Kitapunguza mkondo.'], ['Ongeza LED.'], ['Ongeza ardhi: marejeo ya 0 V.'],
+    led: { goal: 'Vipuri tayari vimewekwa: viunganishe ili kujenga mzunguko wa kwanza wa kila mhandisi wa elektroniki.', steps: [
       ['Unganisha − ya betri na ardhi.', wire], ['Unganisha + ya betri na kipingamizi.', wire], ['Unganisha mguu mwingine wa kipingamizi na anodi (A) ya LED.', wire], ['Unganisha katodi (K) ya LED na ardhi.', wire],
       ['LED inapaswa kupata mA 3 hadi 25.', 'Hakikisha mkondo unapita kwenye kipingamizi, na thamani yake iko kati ya 300 Ω na 2 kΩ.']],
       quiz: { q: 'Unabadilisha kipingamizi cha 1 kΩ kuwa 10 kΩ. LED…', options: ['huwaka hafifu zaidi', 'huwaka kwa nguvu zaidi', 'haibadiliki'], why: 'Mkondo ni takriban (9 V − 2 V) / R: upinzani mara kumi, mkondo mara kumi pungufu.' } },
@@ -188,7 +186,7 @@ type Start = [string, string?, string?];
 const START: Record<string, Record<string, Start>> = {
   ...MORE_START,
   pt: {
-    led: ['Missão: acender um LED'],
+    led: ['Missão: acender um LED', 'Pilha de 9 V, resistência de 1 kΩ, LED e massa estão colocados. Falta ligá-los.'],
     button: ['Missão: comandar o LED', 'O LED está sempre aceso. Adicione um botão para o comandar.'],
     breadboard: ['Missão: a placa de ensaio', 'Pilha de 9 V, resistência, LED: a montar na placa.'],
     pcb: ['Missão: a placa impressa', 'Pilha de 9 V, resistência, LED: a transformar em placa.'],
@@ -201,7 +199,7 @@ const START: Record<string, Record<string, Start>> = {
     servo: ['Missão: o servomotor', 'O potenciómetro já está ligado a A0.', 'O servomotor (D6) acompanha o potenciómetro (A0).'],
   },
   sw: {
-    led: ['Misheni: washa LED'],
+    led: ['Misheni: washa LED', 'Betri ya 9 V, kipingamizi cha 1 kΩ, LED na ardhi vimewekwa. Bado kuviunganisha.'],
     button: ['Misheni: dhibiti LED', 'LED imewaka kila wakati. Ongeza kitufe cha kuidhibiti.'],
     breadboard: ['Misheni: ubao wa majaribio', 'Betri ya 9 V, kipingamizi, LED: vya kuwekwa kwenye ubao.'],
     pcb: ['Misheni: bodi iliyochapishwa', 'Betri ya 9 V, kipingamizi, LED: vya kugeuzwa kuwa bodi.'],

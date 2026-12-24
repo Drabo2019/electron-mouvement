@@ -43,6 +43,8 @@ export default {
   view_breadboard: 'Placa de pruebas', view_schematic: 'Esquema', view_pcb: 'PCB',
   bb_place: 'Colocar automáticamente', bb_wire: 'Cablear automáticamente', bb_check: 'Comparar con el esquema',
   bb_ok: 'La placa coincide con el esquema.', bb_wired: 'Cables añadidos a partir del esquema.',
+  bb_next: "Siguiente cable: une el agujero {a} con el agujero {b}.", bb_do: "Ponlo por mí",
+  bb_nowire: "No hay nada que añadir desde el esquema: todavía no une estas patillas. Coloca los cables a mano (toca un agujero y luego otro).",
   bb_hint: 'Toca un segundo agujero para colocar el cable',
   bb_note: 'Las tiras a–e y f–j de cada columna están conectadas; los carriles + y − recorren toda la placa. El simulador usa lo que está realmente cableado en la placa.',
   pcb_soon: 'La vista PCB todavía no existe: llegará después de la placa de pruebas.',

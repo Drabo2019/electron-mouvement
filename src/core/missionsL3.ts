@@ -5,8 +5,7 @@ type Start = [string, string?, string?];
 const wire = 'Para conectar dos pines, toca el primero y luego el segundo.';
 const add = 'El botón «＋ piezas» de arriba abre el cajón; «</> Código» vuelve al programa.';
 export const es: Record<string, MissionL> = {
-  led: { goal: 'Construye desde cero el primer circuito de todo aficionado a la electrónica.', steps: [
-    ['Añade una batería (cajón: «Alimentación»).'], ['Añade una resistencia. Limitará la corriente.'], ['Añade un LED.'], ['Añade la masa: la referencia de 0 V.'],
+  led: { goal: 'Las piezas ya están colocadas: conéctalas para montar el primer circuito de todo aficionado a la electrónica.', steps: [
     ['Conecta el − de la batería a la masa.', wire], ['Conecta el + de la batería a la resistencia.', wire], ['Conecta el otro terminal de la resistencia al ánodo (A) del LED.', wire], ['Conecta el cátodo (K) del LED a la masa.', wire],
     ['El LED debe recibir entre 3 y 25 mA.', 'Comprueba que la corriente circula realmente por la resistencia y que su valor está entre 300 Ω y 2 kΩ.']],
     quiz: { q: 'Cambias la resistencia de 1 kΩ por una de 10 kΩ. El LED…', options: ['brilla menos', 'brilla más', 'se queda igual'], why: 'La corriente es de unos (9 V − 2 V) / R: con diez veces más resistencia, diez veces menos corriente.' } },
@@ -69,7 +68,7 @@ export const es: Record<string, MissionL> = {
     quiz: { q: 'Un servomotor grande debe alimentarse…', options: ['con una fuente aparte, uniendo las masas', 'desde un pin de salida de la placa', 'sin masa común'], why: 'La placa no puede suministrar su corriente. La masa común da a la señal su referencia.' } },
 };
 export const esStart: Record<string, Start> = {
-  led: ['Misión: encender un LED'],
+  led: ['Misión: encender un LED', 'La batería de 9 V, la resistencia de 1 kΩ, el LED y la masa están colocados. Falta conectarlos.'],
   button: ['Misión: controlar el LED', 'El LED está siempre encendido. Añade un pulsador para controlarlo.'],
   breadboard: ['Misión: la placa de pruebas', 'Batería de 9 V, resistencia, LED: para montar en la placa.'],
   pcb: ['Misión: la placa de circuito impreso', 'Batería de 9 V, resistencia, LED: para convertir en una placa.'],

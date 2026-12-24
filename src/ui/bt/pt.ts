@@ -390,4 +390,5 @@ export default [
 "{} : quadro (stop)",
 "{} : paridade + stop",
 "modo",
+"Placa de cobre: cada ilha está isolada, é preciso um fio para ligar duas patas; as calhas − formam o plano de massa. O mesmo circuito deve funcionar como na placa de tiras: a diferença está na CEM (botões «Mapa CEM» e «Análise»).",
 ];

@@ -15,7 +15,7 @@ import { buzzing, optoOf } from '../sim/discrete';
 import { isSpdt } from './catalog';
 
 export interface MStep { text: string; help?: string; done: (c: Circuit) => boolean }
-export interface Mission {
+export interface Mission { links?: [string, string][]; 
   id: string; title: string; goal: string; view: View; start: () => Circuit; steps: MStep[];
   quiz: { q: string; options: string[]; answer: number; why: string };
 }
@@ -33,7 +33,6 @@ export function ledMa(c: Circuit, pressed: boolean): number {
   try { return (simulate(c, new Set(pressed ? of(c, 'button').map(p => p.id) : [])).sol.iElem[led.label] ?? 0) * 1000; } catch { return 0; }
 }
 const lit = (ma: number) => ma >= 3 && ma <= 25;
-const empty = (title: string): Circuit => ({ format: 'electronmouvement', version: 1, title, parts: [], wires: [], nextId: 1 });
 const from = (title: string, notes: string) => (): Circuit => ({ ...structuredClone(sample), title, notes });
 const placed = (view: 'breadboard' | 'pcb', fits: (p: Part) => boolean) => (c: Circuit) => c.parts.some(fits) && c.parts.every(p => !fits(p) || !!p.views[view]);
 const wire = 'Pour relier deux broches, touchez la première puis la seconde.';
@@ -366,13 +365,11 @@ const waters = once(c => {
 
 export const MISSIONS: Mission[] = [
   {
-    id: 'led', title: TITLES.led, goal: 'Construisez de zéro le premier circuit de tout électronicien.', view: 'schematic',
-    start: () => empty('Mission : allumer une LED'),
+    id: 'led', links: [['VCC1.-', 'GND1.G'], ['VCC1.+', 'R1.1'], ['R1.2', 'LED1.A'], ['LED1.K', 'GND1.G']], title: TITLES.led, goal: 'Les pièces sont posées : reliez-les pour réaliser le premier circuit de tout électronicien.', view: 'schematic',
+    start: () => build('Mission : allumer une LED', 'Pile 9 V, résistance 1 kΩ, LED et masse sont posées. Il reste à les relier.', [
+      ['battery', 'VCC1', '9V', 0, 400], ['resistor', 'R1', '1k', 400, 200], ['led', 'LED1', 'Red', 1000, 200], ['ground', 'GND1', '', 1200, 700],
+    ], []),
     steps: [
-      { text: 'Ajoutez une pile (tiroir : « Pile / source »).', done: has('battery') },
-      { text: 'Ajoutez une résistance. Elle limitera le courant.', done: has('resistor') },
-      { text: 'Ajoutez une LED.', done: has('led') },
-      { text: 'Ajoutez la masse : le 0 V de référence.', done: has('ground') },
       { text: 'Reliez le − de la pile à la masse.', help: wire, done: c => linked(c, [of(c, 'battery'), ['-']], [of(c, 'ground'), ['G']]) },
       { text: 'Reliez le + de la pile à la résistance.', help: wire, done: c => linked(c, [of(c, 'battery'), ['+']], [of(c, 'resistor'), ['1', '2']]) },
       { text: 'Reliez l\'autre patte de la résistance à l\'anode (A) de la LED.', help: wire, done: c => linked(c, [of(c, 'resistor'), ['1', '2']], [of(c, 'led'), ['A']]) },

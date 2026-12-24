@@ -1,7 +1,8 @@
 // Éléments communs de l'établi : tiroir de pièces, prochaine étape, fiche du montage, zoom et raccourcis.
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
-import type { Circuit, View } from '../core/circuit';
-import { LIB } from '../core/library';
+import type { Circuit, Part, View } from '../core/circuit';
+import { flip, isSpdt } from '../core/catalog';
+import { COILS, ICS, LIB, NPNS, potPos } from '../core/library';
 import { nextStep, type Act } from '../core/steps';
 import { clampK, pinch } from '../core/zoom';
 import { detectLang, type Dict } from '../i18n';
@@ -24,6 +25,24 @@ export function Palette({ t, add, q: q0, setQ: setQ0 }: { t: Dict; add: (type: s
     <div className="tiles">{types.map(k => { const d = LIB[k]; return <button key={k} onClick={() => add(k)}>
       <svg viewBox={`${(CENTER[k] ?? 0) - 260} -125 520 250`} aria-hidden="true"><PartArt p={{ id: 0, type: k, label: '', props: d.prop ? { [d.prop]: d.def } : {}, views: {} }} glow={k === 'led' ? 0.7 : 0} /></svg>
       <span>{t.part_names[k] ?? d.name}</span></button>; })}</div>
+  </>;
+}
+
+const COLORS = ['Red', 'Green', 'Yellow', 'Orange', 'Blue', 'White'];
+// Curseur d'un potentiomètre.
+export function Knob({ p, turn }: { p: Part; turn: (pos: string) => void }) {
+  return <label className="row">{p.label} <input type="range" min={0} max={100} value={potPos(p)} aria-label={p.label} onChange={e => turn(e.target.value)} style={{ flex: 1 }} /> {potPos(p)} %</label>;
+}
+// Réglages de la pièce choisie (valeur, couleur, modèle, contact), communs au schéma et à la plaque.
+export function PartFields({ t, part, patch }: { t: Dict; part: Part; patch: (f: (p: Part) => Part) => void }) {
+  const d = LIB[part.type]; if (!d) return null;
+  const set = (k: string) => (e: { target: { value: string } }) => patch(p => ({ ...p, props: { ...p.props, [k]: e.target.value } }));
+  const pick = (k: string, list: string[]) => <select value={part.props[k] ?? d.def} onChange={set(k)}>{list.map(v => <option key={v}>{v}</option>)}</select>;
+  return <>
+    {d.prop && <div><label>{t.ed_value}</label>{part.type === 'led' ? pick('color', COLORS) : part.type === 'relay' ? pick('coil', Object.keys(COILS)) : part.type === 'npn' ? pick('model', Object.keys(NPNS))
+      : part.type === 'dip8' ? pick('model', [...new Set([d.def, ...Object.keys(ICS), part.props.model ?? d.def])]) : <input aria-label={t.ed_value} value={part.props[d.prop] ?? ''} onChange={set(d.prop)} />}</div>}
+    {part.type === 'button' && <select aria-label="NO / NC" value={part.props.contact ?? 'NO'} onChange={set('contact')}><option>NO</option><option>NC</option></select>}
+    {isSpdt(part) && <select aria-label="1 / 2" value={part.props.pos ?? '1'} onChange={() => patch(flip)}><option value="1">COM → 1</option><option value="2">COM → 2</option></select>}
   </>;
 }
 

@@ -73,6 +73,8 @@ export default {
   bb_check: "Vérifier / schéma",
   bb_ok: "La plaque correspond au schéma.",
   bb_wired: "Fils ajoutés d'après le schéma.",
+  bb_next: "Prochain fil : reliez le trou {a} au trou {b}.", bb_do: "Posez-le pour moi",
+  bb_nowire: "Rien à ajouter d'après le schéma : il ne relie pas encore ces broches. Posez les fils à la main (touchez un trou, puis un autre).",
   bb_hint: "Touchez un 2e trou pour poser le fil",
   bb_note: "Les bandes a–e et f–j de chaque colonne sont reliées ; les rails + et − le sont sur toute la longueur. Le simulateur utilise ce qui est réellement câblé sur la plaque.",
   pcb_soon: "La vue circuit imprimé n'existe pas encore : elle viendra après la plaque d'essai.",

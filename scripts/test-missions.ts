@@ -1,6 +1,9 @@
 // Chaque mission : pas réussie au départ, réussissable étape par étape avec les gestes de l'application.
 import assert from 'node:assert/strict';
-import { autoPlace as bbPlace, autoWire } from '../src/core/breadboard';
+import { autoPlace as bbPlace, autoWire, holeXY, partPins } from '../src/core/breadboard';
+import { sync } from '../src/core/sync';
+import { compare } from '../src/core/breadboard';
+import { nextWire, target } from '../src/core/guide';
 import { addPart, connect, type Circuit } from '../src/core/circuit';
 import { MISSIONS, ledMa, progress } from '../src/core/missions';
 import { autoPlace, autoRoute, boardOf, fitBoard } from '../src/core/pcb';
@@ -14,16 +17,12 @@ for (const m of MISSIONS) {
 
 // 1. de zéro
 const led = get('led'); let c: Circuit = led.start(); const at = (n: number) => assert.equal(progress(led, c), n, `LED étape ${n}`);
-c = addPart(c, 'battery', 'VCC1', { voltage: '9V' }); at(1);
-c = addPart(c, 'resistor', 'R1', { resistance: '1k' }); at(2);
-c = addPart(c, 'led', 'LED1', { color: 'Red' }); at(3);
-c = addPart(c, 'ground', 'GND1'); at(4);
-c = connect(c, 'VCC1.-', 'GND1.G'); at(5);
-c = connect(c, 'VCC1.+', 'R1.1'); at(6);
-c = connect(c, 'R1.2', 'LED1.A'); at(7);
-c = connect(c, 'LED1.K', 'GND1.G'); at(9);
+c = connect(c, 'VCC1.-', 'GND1.G'); at(1);
+c = connect(c, 'VCC1.+', 'R1.1'); at(2);
+c = connect(c, 'R1.2', 'LED1.A'); at(3);
+c = connect(c, 'LED1.K', 'GND1.G'); at(5);
 // court-circuit de la résistance : la LED grillerait, l'étape finale refuse
-assert.equal(progress(led, connect(c, 'R1.1', 'R1.2')), 8);
+assert.equal(progress(led, connect(c, 'R1.1', 'R1.2')), 4);
 
 // 2. bouton en série
 const btn = get('button'); let b = btn.start();
@@ -469,3 +468,20 @@ step(mcM, mcProg('>'), 4);
 const s = btn.start(); s.parts[0].props.voltage = '1V';
 assert.equal(btn.start().parts[0].props.voltage, '9V');
 console.log('tests missions OK');
+
+// la mission LED se réussit aussi entièrement sur la plaque (fils posés trou à trou)
+{ let c = sync(led.start(), 'schematic'); const hole = (ref: string) => { const [lab, pin] = ref.split('.'); const q = partPins(c.parts.find(x => x.label === lab)!).find(x => x.pin === pin)!;
+    return holeXY(q.hole!.endsWith('-') ? q.hole! : q.hole!.replace(/:a$/, ':c')); };
+  for (const [a, b] of [['VCC1.-', 'GND1.G'], ['VCC1.+', 'R1.1'], ['R1.2', 'LED1.A'], ['LED1.K', 'GND1.G']])
+    c = sync({ ...c, nextId: c.nextId + 1, wires: [...c.wires, { id: c.nextId, view: 'breadboard', points: [hole(a), hole(b)] }] }, 'breadboard');
+  assert.equal(progress(led, c), 5, 'LED sur la plaque'); }
+
+// le guide fil par fil mène au bout de la mission LED, sans court-circuit
+{ let c = sync(led.start(), 'schematic'), n = 0;
+  for (let w = nextWire(c, 'led'); w && n < 8; w = nextWire(c, 'led'), n++) { c = sync(w.circuit, 'breadboard'); assert.equal(progress(led, c), [1, 2, 3, 5][n], 'fil ' + n); }
+  assert.equal(n, 4); assert.equal(progress(led, c), 5); assert.deepEqual(compare(target(c, 'led')), []); }
+// et s'adapte si la résistance est prise dans l'autre sens
+{ let c = sync(led.start(), 'schematic'); const hole = (lab: string, pin: string) => holeXY(partPins(c.parts.find(x => x.label === lab)!).find(x => x.pin === pin)!.hole!.replace(/:a$/, ':c'));
+  c = sync({ ...c, nextId: c.nextId + 1, wires: [...c.wires, { id: c.nextId, view: 'breadboard', points: [hole('VCC1', '+'), hole('R1', '2')] }] }, 'breadboard');
+  for (let w = nextWire(c, 'led'), n = 0; w && n < 8; w = nextWire(c, 'led'), n++) c = sync(w.circuit, 'breadboard');
+  assert.equal(progress(led, c), 5); }

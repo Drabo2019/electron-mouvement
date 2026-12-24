@@ -32,7 +32,9 @@ export function nextStep(c: Circuit, view: View): Step {
   if (view === 'breadboard') {
     if (c.parts.some(p => onBreadboard(p) && !p.views.breadboard)) return { k: 'step_place', act: 'place' };
     const diff = compare(c);
-    return diff.length ? { k: 'step_wire', detail: diff[0], act: 'wire' } : { k: 'step_ok_bb', act: 'sim' };
+    if (diff.length) return { k: 'step_wire', detail: diff[0], act: 'wire' };
+    const free = loosePins(c); // la plaque peut suivre fidèlement un schéma incomplet
+    return free.length ? { k: 'step_pins', detail: free.slice(0, 6).join(', ') + (free.length > 6 ? '…' : '') } : { k: 'step_ok_bb', act: 'sim' };
   }
   if (c.parts.some(p => hasFoot(p) && !p.views.pcb)) return { k: 'step_place', act: 'place' };
   const rats = ratsnest(c).length; if (rats) return { k: 'step_route', detail: String(rats), act: 'route' };

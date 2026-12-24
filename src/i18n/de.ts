@@ -54,6 +54,8 @@ const de: typeof en = {
   bb_check: "Mit Schaltplan vergleichen",
   bb_ok: "Das Steckbrett entspricht dem Schaltplan.",
   bb_wired: "Drähte nach dem Schaltplan hinzugefügt.",
+  bb_next: "Nächster Draht: Verbinden Sie Loch {a} mit Loch {b}.", bb_do: "Für mich setzen",
+  bb_nowire: "Der Schaltplan liefert keine Drähte: Diese Pins sind dort noch nicht verbunden. Setzen Sie die Drähte von Hand (erst ein Loch antippen, dann ein zweites).",
   bb_hint: "Zweites Loch antippen, um den Draht zu setzen",
   bb_note: "Die Streifen a–e und f–j jeder Spalte sind verbunden; die +/−-Schienen laufen über die ganze Länge. Der Simulator verwendet die tatsächlich gesteckte Verdrahtung.",
   pcb_soon: "Die Leiterplattenansicht gibt es noch nicht: sie folgt nach dem Steckbrett.",

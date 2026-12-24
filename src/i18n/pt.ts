@@ -76,6 +76,8 @@ export default {
   bb_check: 'Comparar com o esquema',
   bb_ok: 'A placa corresponde ao esquema.',
   bb_wired: 'Fios adicionados a partir do esquema.',
+  bb_next: "Próximo fio: ligue o furo {a} ao furo {b}.", bb_do: "Colocar por mim",
+  bb_nowire: "Nada a adicionar a partir do esquema: ele ainda não liga estes pinos. Coloque os fios à mão (toque num furo e depois noutro).",
   bb_hint: 'Toque num segundo furo para colocar o fio',
   bb_note: 'As tiras a–e e f–j de cada coluna estão ligadas; os carris + e − percorrem todo o comprimento. O simulador usa o que está realmente ligado na placa.',
   pcb_soon: 'A vista PCB ainda não existe: virá depois da placa de ensaio.',

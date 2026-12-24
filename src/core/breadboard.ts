@@ -166,6 +166,18 @@ export function autoWire(c: Circuit): { circuit: Circuit; warnings: string[] } {
   return { circuit: { ...c, wires, nextId: id }, warnings };
 }
 
+// Changer de support : les fils d'un support ne valent pas sur l'autre (sur cuivre, les trous d'une colonne ne sont plus reliés).
+// Si la plaque correspondait au schéma, elle est recâblée ; sinon (montage en cours) ses fils sont seulement retirés.
+export function setSupport(c: Circuit, sub: Sub): Circuit {
+  const done = compare(c).length === 0; // lit aussi la taille et le support actuels
+  const wires = c.wires.filter(w => w.view !== 'breadboard').map(w => w.gen === 'bb' ? { ...w, gen: undefined } : w); // les liaisons faites sur la plaque restent au schéma
+  const bare: Circuit = { ...c, wires, bench: { ...(c.bench as object | undefined), sub } };
+  if (!done) return bare;
+  const same = autoWire(bare).circuit; if (!compare(same).length) return same;
+  // les positions ne conviennent pas à ce support (deux pattes sur une même bande) : on replace
+  return autoWire(autoPlace({ ...bare, parts: bare.parts.map(p => ({ ...p, views: { ...p.views, breadboard: undefined } })) }).circuit).circuit;
+}
+
 // Plaque → schéma : toute liaison réalisée sur la plaque (fils, rails, bandes) mais absente du schéma devient un fil de schéma (gen « bb »).
 // Les fils « bb » précédents sont recalculés ; les fils tracés à la main dans le schéma ne sont jamais touchés.
 export function linkFromBoard(c: Circuit): Circuit { syncBoard(c);

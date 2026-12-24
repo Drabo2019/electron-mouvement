@@ -570,4 +570,5 @@ export default [
 "{} : framing (stop)",
 "{} : parity + stop",
 "mode",
+"Copper board: every pad is isolated, so two legs need a wire to be joined; the − rails form the ground plane. The same circuit must work as on the strip breadboard: the difference is in EMC (the “EMC map” and “Analysis” buttons).",
 ];

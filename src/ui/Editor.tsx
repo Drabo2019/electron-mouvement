@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { BOARDS, boardPins } from '../core/boards';
 import type { Circuit, Part, Wire } from '../core/circuit';
-import { COILS, ICS, LIB, NPNS, canonPin, coilOf, fmt, icOf, pinPos, potPos, spot } from '../core/library';
+import { LIB, canonPin, coilOf, fmt, icOf, pinPos, potPos, spot } from '../core/library';
 import CodePanel from './CodePanel';
 import CatalogPicker from './CatalogPicker';
 import { catSym, SYM3_TAGS } from './catSym';
@@ -11,7 +11,7 @@ import { opampOf } from '../sim/opamp';
 import { regOf } from '../sim/regulator';
 import { gateOf } from '../sim/gates';
 import { makePart, pinName, register, type CatPart } from '../core/catalog';
-import { NextStep, Palette, Project, useKeys, useZoom } from './bench';
+import { Knob, NextStep, Palette, PartFields, Project, useKeys, useZoom } from './bench';
 import { useBeep, usePress, useSim } from './useSim';
 import { buzzing } from '../sim/discrete';
 import { buildNetlist, toSpice } from '../sim/netlist';
@@ -21,7 +21,6 @@ import { tr } from '../core/errLang';
 
 type Sel = { k: 'part' | 'wire'; id: number } | null;
 const snap = (n: number) => Math.round(n / 100) * 100;
-const COLORS = ['Red', 'Green', 'Yellow', 'Orange', 'Blue', 'White'];
 // bas du dessin d'une carte (mils) : elle s'allonge avec le nombre de broches
 const boardBottom = (type: string) => (Math.max(BOARDS[type].left.length, BOARDS[type].right.length) - 6) * 100 + 160;
 
@@ -135,7 +134,7 @@ export default function Editor({ t, circuit, setCircuit, iec, openProject, run }
   const beeping = res?.r ? buzzing(circuit.parts, res.r.pinV) : [];
   useBeep(Object.values(res?.buzz ?? {})[0] ?? (beeping.length ? 2300 : 0));
   const turn = (id: number, pos: string) => setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? { ...p, props: { ...p.props, pos } } : p) }); // sans entrée dans « annuler » : le curseur bouge en continu
-  const knob = (p: Part) => <label key={p.id} className="row">{p.label} <input type="range" min={0} max={100} value={potPos(p)} aria-label={p.label} onChange={e => turn(p.id, e.target.value)} style={{ flex: 1 }} /> {potPos(p)} %</label>;
+  const knob = (p: Part) => <Knob key={p.id} p={p} turn={pos => turn(p.id, pos)} />;
   const toLocal = (e: React.PointerEvent) => { const s = svg.current!; const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM()!.inverse()); return [q.x, q.y]; };
 
   const add = (type: string) => {
@@ -192,6 +191,7 @@ export default function Editor({ t, circuit, setCircuit, iec, openProject, run }
       <defs><pattern id="g" width={100} height={100} patternUnits="userSpaceOnUse"><circle cx={0} cy={0} r={5} fill="var(--line)" /></pattern></defs>
       <rect x={-5000} y={-5000} width={10000} height={10000} fill="url(#g)" />
       <Sheet box={frozen.current ?? vb} circuit={circuit} />
+      {!circuit.parts.length && (() => { const [x, y, w, h] = (frozen.current ?? vb).split(' ').map(Number); return <foreignObject x={x + w * 0.2} y={y + h * 0.25} width={w * 0.6} height={h * 0.4} pointerEvents="none"><p style={{ fontSize: w / 40, textAlign: 'center', color: 'var(--muted)', margin: 0 }}>← {t.step_add}</p></foreignObject>; })()}
       {circuit.wires.filter(w => w.view === 'schematic').map(w => { const pts = wirePts(w).map(p => p.join(',')).join(' '); const s = sel?.k === 'wire' && sel.id === w.id; return <g key={w.id} onPointerDown={e => { e.stopPropagation(); setSel({ k: 'wire', id: w.id }); }}>
         <polyline points={pts} fill="none" stroke="transparent" strokeWidth={90} /><polyline points={pts} fill="none" stroke={s ? 'var(--primary)' : 'var(--wire)'} strokeWidth={s ? 16 : 11} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={w.gen === 'bb' ? '45 30' : undefined} /></g>; })}
       {[...junctions].map(([k]) => { const [jx, jy] = k.split(',').map(Number); return <circle key={k} cx={jx} cy={jy} r={26} fill="var(--wire)" pointerEvents="none" />; })}
@@ -215,13 +215,7 @@ export default function Editor({ t, circuit, setCircuit, iec, openProject, run }
     <NextStep t={t} circuit={circuit} view="schematic" run={a => a === 'sim' ? setOn(true) : add(a)} />
     {selPart && sd && <div className="card"><div className="row">
       <div><label>{t.ed_label}</label><input value={selPart.label} onChange={e => patchPart(selPart.id, p => ({ ...p, label: e.target.value }))} /></div>
-      {sd.prop && <div><label>{t.ed_value}</label>{selPart.type === 'led' ? <select value={selPart.props.color} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, color: e.target.value } }))}>{COLORS.map(c => <option key={c}>{c}</option>)}</select>
-        : selPart.type === 'relay' ? <select value={selPart.props.coil} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, coil: e.target.value } }))}>{Object.keys(COILS).map(m => <option key={m}>{m}</option>)}</select>
-        : selPart.type === 'npn' ? <select value={selPart.props.model} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, model: e.target.value } }))}>{Object.keys(NPNS).map(m => <option key={m}>{m}</option>)}</select>
-        : selPart.type === 'dip8' ? <select value={selPart.props.model} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, model: e.target.value } }))}>{[...new Set([sd.def, ...Object.keys(ICS), selPart.props.model ?? sd.def])].map(m => <option key={m}>{m}</option>)}</select>
-        : <input value={selPart.props[sd.prop] ?? ''} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, [sd.prop]: e.target.value } }))} />}</div>}
-      {selPart.type === 'button' && <select aria-label="NO / NC" value={selPart.props.contact ?? 'NO'} onChange={e => patchPart(selPart.id, p => ({ ...p, props: { ...p.props, contact: e.target.value } }))}><option>NO</option><option>NC</option></select>}
-      {isSpdt(selPart) && <select aria-label="1 / 2" value={selPart.props.pos ?? '1'} onChange={() => patchPart(selPart.id, flip)}><option value="1">COM → 1</option><option value="2">COM → 2</option></select>}
+      <PartFields t={t} part={selPart} patch={f => patchPart(selPart.id, f)} />
       <button onClick={rotate}>⟳ {t.ed_rotate}</button>
       <button onClick={del}>🗑 {t.ed_delete}</button></div>{sd.kind === 'P' && <p>{!simulated(selPart) && t.cat_part_note} {selPart.props.title}</p>}{selPart.type === 'potentiometer' && !on && knob(selPart)}</div>}
     {sel?.k === 'wire' && <div className="card"><button onClick={del}>🗑 {t.ed_delete}</button></div>}

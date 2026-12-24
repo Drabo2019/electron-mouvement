@@ -76,6 +76,8 @@ export default {
   bb_check: 'Linganisha na mchoro',
   bb_ok: 'Ubao unalingana na mchoro.',
   bb_wired: 'Waya zimeongezwa kutoka kwenye mchoro.',
+  bb_next: "Waya unaofuata: unganisha tundu {a} na tundu {b}.", bb_do: "Niwekee",
+  bb_nowire: "Hakuna cha kuongeza kutoka kwenye mchoro: bado hauunganishi pini hizi. Weka waya kwa mkono (gusa tundu moja, kisha lingine).",
   bb_hint: 'Gusa tundu la pili kuweka waya',
   bb_note: 'Vipande a–e na f–j vya kila safu vimeunganishwa; reli za + na − hupita urefu wote. Kiigaji hutumia kilichounganishwa kweli kwenye ubao.',
   pcb_soon: 'Mwonekano wa PCB bado haupo: utakuja baada ya ubao wa majaribio.',
