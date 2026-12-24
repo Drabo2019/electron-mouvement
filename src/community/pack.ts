@@ -17,6 +17,7 @@ export async function makePack(c: Circuit, i: PublishInput): Promise<ProjectPack
   if (!i.title.trim() || !i.author.trim()) throw new Error('titre et auteur requis');
   if (!c.parts.length) throw new Error('circuit vide');
   const circuit = JSON.parse(JSON.stringify(c)) as Circuit; // copie ; ne contient jamais de clé API
+  delete circuit.notebook; // le brouillon est personnel : il n'est pas publié
   const body = JSON.stringify({ circuit, readme: i.readme });
   return { kind: 'em-project', v: 1, readme: i.readme, circuit,
     meta: { title: i.title.trim(), author: i.author.trim(), license: i.license, lang: i.lang, level: i.level, tags: i.tags.slice(0, 8), aiAssisted: i.aiAssisted, created: new Date().toISOString(), sha256: await sha(body) } };

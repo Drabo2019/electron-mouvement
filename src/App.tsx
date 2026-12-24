@@ -10,6 +10,8 @@ import { xt } from './ui/xt';
 import Brand from './ui/Brand';
 import Salon, { type SalonId } from './ui/Salon';
 import { aiText } from './ui/aiText';
+import { nbText } from './ui/notebookText';
+import type { Notebook as Book } from './core/notebook';
 import { configured as accounts, finishSignIn } from './account/cloud';
 import { DOCS_LABEL, PRIVACY_LABEL } from './ui/docsLabels';
 import { LEARN_LABEL, PROJECTS_LABEL } from './learn/labels';
@@ -34,6 +36,7 @@ const LearnPanel = lazy(() => import('./ui/LearnPanel'));
 const ProjectsPanel = lazy(() => import('./ui/ProjectsPanel'));
 const AccountPanel = lazy(() => import('./ui/AccountPanel'));
 const IotStudio = lazy(() => import('./ui/IotStudio'));
+const Notebook = lazy(() => import('./ui/Notebook'));
 type Tab = 'home' | 'view' | 'boards' | 'hw' | 'ai' | 'community' | 'modules' | 'docs' | 'about' | 'learn' | 'projects' | 'iot';
 const store = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* */ } return null; };
 // Appareil modeste : économie de données demandée, 2 Go de mémoire ou moins, ou 2 cœurs ou moins. Le choix de l'utilisateur (bouton ⚡) l'emporte.
@@ -53,7 +56,10 @@ export default function App() {
   const [autoSync, setAutoSync] = useState(store('electronmouvement.sync') !== '0');
   const [mission, setMission] = useState(store('electronmouvement.mission') || '');
   const syncFor = (m: string) => autoSync && m !== 'breadboard' && m !== 'pcb'; const syncNow = syncFor(mission);
-  const setCircuit = (c: Circuit, from: View = 'schematic') => setRaw(syncNow ? sync(c, from) : c);
+  // le cahier appartient au projet, pas à l'historique du montage : annuler un fil ne doit pas effacer des notes
+  const keepBook = (c: Circuit) => (cur: Circuit): Circuit => ({ ...c, notebook: cur.notebook });
+  const setCircuit = (c: Circuit, from: View = 'schematic') => setRaw(keepBook(syncNow ? sync(c, from) : c));
+  const [book, setBook] = useState(false);
   useEffect(() => { store('electronmouvement.sync', autoSync ? '1' : '0'); }, [autoSync]);
   useEffect(() => { if (syncNow) setRaw(c => sync(c, 'schematic')); }, [syncNow]);
   const [prev, setPrev] = useState<Circuit | null>(() => { try { return parseDez(store('electronmouvement.prev')!); } catch { return null; } });
@@ -163,6 +169,7 @@ export default function App() {
       <select aria-label={t.lang} value={lang} onChange={e => setLang(e.target.value as Lang)} style={{ width: 'auto' }}>{Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       <select aria-label={t.sym} value={sym} onChange={e => setSym(e.target.value)} style={{ width: 'auto' }}><option value="iec">CEI</option><option value="ansi">ANSI</option></select>
       <button aria-label={t.theme} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>◐</button>
+      <button aria-pressed={book} title={nbText(lang).title} onClick={() => setBook(!book)}>📓 {nbText(lang).title}</button>
       <button aria-pressed={lite} title={t.lite} onClick={() => { store('electronmouvement.lite', lite ? '0' : '1'); setLite(!lite); }}>{lite ? '⚡✓' : '⚡'}</button>
     </header>
     <nav role="tablist">{tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</nav>
@@ -198,13 +205,14 @@ export default function App() {
       <Suspense fallback={<p>…</p>}>
         {tab === 'hw' && <HardwarePanel t={t} circuit={circuit} />}
         {tab === 'ai' && <AiPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} open={openGuide} />}
-        {tab === 'community' && <CommunityPanel t={t} lang={lang} circuit={circuit} setCircuit={setCircuit} />}
+        {tab === 'community' && <CommunityPanel t={t} lang={lang} circuit={circuit} setCircuit={c => load(c)} />}
       </Suspense>
-      {tab === 'iot' && <Suspense fallback={<p>…</p>}><IotStudio lang={lang} circuit={circuit} setCircuit={setRaw} go={setTab} onSimulate={c => { setReport([]); setError(''); load(c); setView('schematic'); setTab('view'); }} /></Suspense>}
+      {tab === 'iot' && <Suspense fallback={<p>…</p>}><IotStudio lang={lang} circuit={circuit} setCircuit={c => setRaw(keepBook(c))} go={setTab} onSimulate={c => { setReport([]); setError(''); load(c); setView('schematic'); setTab('view'); }} /></Suspense>}
       {tab === 'docs' && <Suspense fallback={<p>…</p>}><DocsPanel lang={lang} /></Suspense>}
       {tab === 'modules' && <Suspense fallback={<p>…</p>}><ModulesPanel t={t} /></Suspense>}
       {tab === 'about' && <div className="card"><p>{t.about_text}</p><p style={{ color: 'var(--muted)' }}>MIT License — Électron Mouvement 0.1.0</p><p><a href={`privacy.html#${lang}`} target="_blank" rel="noreferrer">{PRIVACY_LABEL[lang]}</a></p><p><a href="licences.txt" target="_blank" rel="noreferrer">avr8js · rp2040js · pico-bootrom · MicroPython : licences</a></p></div>}
     </main>
+    {book && <Suspense fallback={null}><Notebook key={loaded} lang={lang} title={circuit.title} book={circuit.notebook as Book | undefined} onChange={b => setRaw(c => ({ ...c, notebook: b }))} onClose={() => setBook(false)} /></Suspense>}
     {tab !== 'ai' && tab !== 'home' && helper !== 'open' && <button className="p aifab" onClick={() => setHelper('open')}>✨ {aiText(lang).ask_ai}</button>}
     {tab !== 'ai' && helper !== 'no' && <aside className="aidrawer" hidden={helper !== 'open'} aria-label={t.tab_ai}>
       <div className="row" style={{ justifyContent: 'space-between' }}><strong>✨ {t.tab_ai}</strong><button onClick={() => setHelper('hidden')}>✕ {aiText(lang).close}</button></div>
