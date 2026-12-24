@@ -1,5 +1,8 @@
 // Plaque et composants en volume. Unité : un pas de plaque (100 mils, 2,54 mm) ; le dessus de la plaque est à y = 0.
 import * as THREE from 'three';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import BoardArt, { boardLook, type Feat } from '../BoardArt';
 import type { Part, Circuit } from '../../core/circuit';
 import { COLS, ROWS, SUB, holeXY, isModule, partPins } from '../../core/breadboard';
 import { BOARDS } from '../../core/boards';
@@ -146,15 +149,48 @@ export function buildPart(p: Part, pressed: boolean): PartView {
   name(1.9); return view;
 }
 
+// circuit imprimé d'une carte : le même dessin qu'en 2D, rendu une fois par modèle
+const skins = new Map<string, { canvas: HTMLCanvasElement; done: Promise<void> }>();
+function skin(type: string) {
+  let s = skins.get(type); if (s) return s;
+  const b = boardLook(type), canvas = document.createElement('canvas'); canvas.width = 680; canvas.height = b.bottom - b.top;
+  const svg = renderToStaticMarkup(createElement('svg', { xmlns: 'http://www.w3.org/2000/svg', width: canvas.width, height: canvas.height, viewBox: `-340 ${b.top} 680 ${canvas.height}` }, createElement(BoardArt, { type, flat: true })));
+  const img = new Image(), done = new Promise<void>(ok => { img.onload = () => { canvas.getContext('2d')!.drawImage(img, 0, 0); ok(); }; });
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  skins.set(type, s = { canvas, done }); return s;
+}
+
+// élément monté sur une carte, en volume ; (0, 0) au niveau du circuit imprimé
+function feature(q: Feat): THREE.Group {
+  const g = new THREE.Group(), w = q.w / 100, d = q.h / 100, steel = metal(0xc5cad3), dark = std(0x1d1f25, { roughness: 0.42 });
+  const mark = (text: string, y: number, size: number, color: string) => { const t = flat(text, size, color); t.position.y = y; if (d > w * 1.3) t.rotation.z = -Math.PI / 2; g.add(t); };
+  const pins = (n: number, turn: boolean) => { for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const u = ((i + 0.5) / n - 0.5) * (turn ? w : d), v = s * ((turn ? d : w) / 2 + 0.1); g.add(box(turn ? w / n / 2 : 0.24, 0.08, turn ? 0.24 : d / n / 2, steel, turn ? u : v, 0.12, turn ? v : u)); } };
+  if (q.k === 'chip') { const h = q.h > 300 ? 1.2 : 0.35; pins(q.h > 300 ? 14 : 4, false); g.add(box(w, h, d, dark, 0, h / 2 + 0.08, 0), cyl(0.11, 0.02, std(0x8b93a1), -w / 2 + 0.26, h + 0.09, -d / 2 + 0.26, 12)); if (q.t) mark(q.t, h + 0.1, q.h > 300 ? 0.6 : 0.36, '#c3c8d2'); }
+  else if (q.k === 'qfp') { pins(9, false); pins(9, true); g.add(box(w, 0.32, d, dark, 0, 0.24, 0), cyl(0.12, 0.02, std(0x8b93a1), -w / 2 + 0.3, 0.41, -d / 2 + 0.3, 12)); if (q.t) mark(q.t, 0.42, 0.42, '#c3c8d2'); }
+  else if (q.k === 'can') { g.add(box(w, 0.7, d, steel, 0, 0.35, 0)); if (q.t) mark(q.t, 0.71, 0.5, '#2c313c'); }
+  else if (q.k === 'usb' || q.k === 'usbB') { const h = q.k === 'usb' ? 0.8 : 2.4; g.add(box(w, h, d, steel, 0, h / 2, 0), box(w * 0.7, h * 0.45, 0.06, std(0x0c0e12), 0, h / 2, (q.y < 0 ? -1 : 1) * (d / 2 + 0.02))); }
+  else if (q.k === 'jack') { g.add(box(w, 2.1, d, std(0x17181c, { roughness: 0.35 }), 0, 1.05, 0)); const hole = cyl(w * 0.3, 0.06, std(0x050608), 0, 1.2, -d / 2 - 0.02); hole.rotation.x = Math.PI / 2; g.add(hole); }
+  else if (q.k === 'btn') g.add(box(w, 0.4, d, steel, 0, 0.2, 0), cyl(Math.min(w, d) * 0.3, 0.35, std(q.c ?? 0x262a31), 0, 0.55, 0));
+  else if (q.k === 'xtal') { const r = Math.min(w, d) / 2, len = Math.abs(d - w), o = new THREE.Group(); o.add(box(d > w ? 2 * r : len, 0.55, d > w ? len : 2 * r, steel, 0, 0.3, 0)); for (const s of [-1, 1]) o.add(cyl(r, 0.55, steel, d > w ? 0 : s * len / 2, 0.3, d > w ? s * len / 2 : 0)); g.add(o); if (q.t) mark(q.t, 0.59, 0.32, '#3a404b'); }
+  else if (q.k === 'cap') g.add(cyl(w / 2, 1.3, steel, 0, 0.7, 0), box(w * 0.55, 0.02, 0.1, dark, 0, 1.36, 0));
+  else if (q.k === 'led') { const c = q.c ?? '#ff3b30'; g.add(box(w, 0.14, d, std(0xe8e4d8), 0, 0.07, 0), box(w * 0.7, 0.14, d * 0.5, std(c, { emissive: new THREE.Color(c), emissiveIntensity: 0.25, roughness: 0.2 }), 0, 0.19, 0)); }
+  else { g.add(box(w, 0.35, d, dark, 0, 0.18, 0)); for (const z of [-0.45, 0, 0.45]) g.add(box(0.14, 1.1, 0.14, metal(0xd4a72c), 0, 0.55, z)); g.add(box(0.6, 0.6, 0.75, std(0xf5c518), 0, 0.65, -0.22)); }
+  g.position.set(q.x / 100, 0, q.y / 100); g.rotation.y = -(q.rot ?? 0) * Math.PI / 180; return g;
+}
+
 // carte programmable posée à côté de la plaque
-export function buildModule(p: Part): THREE.Group {
+export function buildModule(p: Part, redraw: () => void): THREE.Group {
   const g = new THREE.Group(); g.userData.partId = p.id; const pins = partPins(p); if (!pins.length || !isModule(p)) return g;
-  const xs = pins.map(q => q.x / 100), zs = pins.map(q => q.y / 100), cx = p.views.breadboard!.at[0] / 100, z1 = Math.min(...zs) - 1.5, z2 = Math.max(...zs) + 0.9;
-  g.add(box(6.8, 0.4, z2 - z1, std(p.type === 'uno' ? 0x00778b : p.type === 'pico' ? 0x2e7d32 : p.type === 'stm32' ? 0x1e4fa3 : 0x23262d), cx, -0.2, (z1 + z2) / 2));
-  g.add(box(2.4, 0.8, 1.2, metal(), cx, 0.4, z1 + 0.5), box(2.2, 0.35, 2.2, std(0x17191f), cx, 0.18, (z1 + z2) / 2));
-  for (const q of pins) { const x = q.x / 100, z = q.y / 100; g.add(box(0.5, 0.45, 0.5, std(0x111318), x, 0.22, z), box(0.14, 0.2, 0.14, metal(0xc9a227), x, 0.52, z));
-    const t = flat(q.pin, 0.42); t.position.set(x + (x < cx ? 1 : -1), 0.02, z); g.add(t); }
-  const t = tag(`${p.label} · ${BOARDS[p.type]?.name ?? p.type}`, 0.7); t.position.set(cx, 2, z1); g.add(t); void Math.max(...xs); return g;
+  const b = boardLook(p.type), cx = p.views.breadboard!.at[0] / 100, cz = p.views.breadboard!.at[1] / 100, z1 = cz + b.top / 100, H = (b.bottom - b.top) / 100;
+  const s = skin(p.type), tex = new THREE.CanvasTexture(s.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; void s.done.then(() => { tex.needsUpdate = true; redraw(); });
+  g.add(box(6.8, 0.38, H, std(b.pcb), cx, -0.22, z1 + H / 2));
+  const top = mesh(new THREE.PlaneGeometry(6.8, H), std(0xffffff, { map: tex, roughness: 0.55 }), new THREE.Vector3(cx, -0.02, z1 + H / 2), false); top.rotation.x = -Math.PI / 2; g.add(top);
+  const parts = new THREE.Group(); parts.position.set(cx, -0.02, cz); parts.add(...b.feats.map(feature)); g.add(parts);
+  const plastic = std(0x111318), gold = metal(0xc9a227);
+  for (const q of pins) { const x = q.x / 100, z = q.y / 100;
+    if (b.female) g.add(box(0.96, 0.5, 0.96, plastic, x, 0.23, z), box(0.36, 0.02, 0.36, std(0x000000), x, 0.49, z));
+    else g.add(box(0.5, 0.22, 0.5, plastic, x, 0.1, z), box(0.16, 0.45, 0.16, gold, x, 0.3, z)); }
+  const t = tag(`${p.label} · ${BOARDS[p.type]?.name ?? p.type}`, 0.7); t.position.set(cx, 3.6, z1); g.add(t); return g;
 }
 
 // pile 9 V (ou coupleur) posée à côté de la plaque : renvoie aussi les départs des deux fils

@@ -110,7 +110,7 @@ export default function Lab3D(props: Props) {
     let nBat = 0;
     for (const p of circuit.parts) {
       if (!p.views.breadboard || !LIB[p.type]) continue;
-      if (isModule(p)) { const g = buildModule(p); if (sel?.k === 'part' && sel.id === p.id) lit(g); w.parts.add(g); continue; }
+      if (isModule(p)) { const g = buildModule(p, s.render); if (sel?.k === 'part' && sel.id === p.id) lit(g); w.parts.add(g); continue; }
       const view = buildPart(p, pressed.has(p.id)); w.views.set(p.id, view); w.parts.add(view.group); if (sel?.k === 'part' && sel.id === p.id) lit(view.group);
       if (p.type === 'battery' && !(psu && p.id === bat?.id)) { // pile à côté de la plaque, avec ses deux fils
         const b = buildBattery(p, (modules.length ? Math.min(...modules.map(q => q.x)) / 100 - 7 : -6.5), 4 + nBat++ * 4.5); w.parts.add(b.group);

@@ -14,6 +14,7 @@ import { dBuAm, hField, si } from '../core/emc';
 import { pick } from './bt';
 import Analysis, { useEmc, type Bench, type ScopeData } from './Analysis';
 import PartArt from './PartArt';
+import BoardArt, { boardLook } from './BoardArt';
 import { Knob, NextStep, Palette, PartFields, Project, useKeys, useZoom } from './bench';
 import { useBeep, usePress, useSim } from './useSim';
 import type { Dict, Lang } from '../i18n';
@@ -142,10 +143,11 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
   const check = () => { const m = compare(target(circuit, mission)); setMsgs(m.length ? m : [t.bb_ok, ...loose()]); };
   const bw = Math.max((COLS - 1) * 100 + 560, B.ir ? 7100 : B.sa ? 5900 : B.gen ? 4300 : anyInst ? 3460 : 0); // les cartes élargissent la vue vers la gauche (et vers le bas pour les plus longues)
   const mods = circuit.parts.filter(p => isModule(p) && p.views.breadboard).flatMap(partPins);
-  const left = Math.min(-260, ...mods.map(q => q.x - 260)), low = Math.max(1850, ...mods.map(q => q.y + 150));
+  const left = Math.min(-260, ...mods.map(q => q.x - 260)), low = Math.max(1850, ...mods.map(q => q.y + 320));
+  const high = mods.length ? 420 : 230; // les cartes dépassent au-dessus de la plaque
   const hasBat = circuit.parts.some(p => p.type === 'battery' && p.views.breadboard && !(B.psu && p.id === bat?.id));
   const batX = mods.length ? left - 80 : -480, viewLeft = hasBat ? Math.min(left, batX - 240) : left;
-  const zm = useZoom(anyInst ? `${viewLeft} -1260 ${bw - 260 - viewLeft} ${low + 1260}` : `${viewLeft} -230 ${bw - 260 - viewLeft} ${low + 230}`, svg, d3);
+  const zm = useZoom(anyInst ? `${viewLeft} -1260 ${bw - 260 - viewLeft} ${low + 1260}` : `${viewLeft} ${-high} ${bw - 260 - viewLeft} ${low + high}`, svg, d3);
   const back = () => { const c = undo.current.pop(); if (c) setCircuit(c); setMsgs(null); };
   const canRotate = !!selPart?.views.breadboard && !isModule(selPart) && selPart.type !== 'ground' && selPart.type !== 'button' && selPart.type !== 'relay' && sd?.kind !== 'T';
   const rotate = () => { if (selPart && canRotate) patch(selPart.id, p => ({ ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, rot: p.views.breadboard!.rot ? 0 : sd!.kind === 'X' || sd!.kind === 'Q' || (sd!.kind === 'P' && Object.keys(sd!.pins).length >= 3) ? 180 : 90 } } })); };
@@ -290,12 +292,12 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
       {B.ir && B.irov !== false && heat && heat.url && <image href={heat.url} x={heat.area.x0} y={heat.area.y0} width={heat.area.x1 - heat.area.x0} height={heat.area.y1 - heat.area.y0} preserveAspectRatio="none" opacity={0.72} pointerEvents="none" style={{ imageRendering: heat.smooth ? 'auto' : 'pixelated' }} />}
       {map && <g pointerEvents="none">{map.cells.filter(q => q.db > map.max - 40).map(q => { const k = Math.min(1, (q.db - (map.max - 40)) / 40); return <rect key={`${q.x}:${q.y}`} x={q.x - 50} y={q.y - 50} width={100} height={100} fill={`hsl(${240 - 240 * k} 90% 50%)`} opacity={0.18 + 0.5 * k} />; })}</g>}
       {(B.sa || B.map) && B.nf && <g pointerEvents="none"><circle cx={B.nf[0]} cy={B.nf[1]} r={70} fill="none" stroke="#4fd8ff" strokeWidth={10} /><path d={`M${B.nf[0] - 100} ${B.nf[1]}H${B.nf[0] + 100}M${B.nf[0]} ${B.nf[1] - 100}V${B.nf[1] + 100}`} stroke="#4fd8ff" strokeWidth={6} /></g>}
-      {circuit.parts.filter(isModule).map(p => { const v = p.views.breadboard; if (!v) return null; const pins = partPins(p), ys = pins.map(q => q.y), top = Math.min(...ys) - 150, b = BOARDS[p.type]; const s = sel?.k === 'part' && sel.id === p.id;
+      {circuit.parts.filter(isModule).map(p => { const v = p.views.breadboard; if (!v) return null; const pins = partPins(p), look = boardLook(p.type), top = v.at[1] + look.top, b = BOARDS[p.type]; const s = sel?.k === 'part' && sel.id === p.id;
         return <g key={p.id}>
-          <g onPointerDown={e => down(e, p)} style={{ cursor: 'pointer' }}><rect x={v.at[0] - 340} y={top} width={680} height={Math.max(...ys) - top + 90} rx={36} fill={p.type === 'uno' ? '#00778b' : p.type === 'pico' ? '#2e7d32' : p.type === 'stm32' ? '#1e4fa3' : '#23262d'} stroke={s ? 'var(--primary)' : 'rgba(0,0,0,.5)'} strokeWidth={s ? 16 : 8} />
-            <text x={v.at[0]} y={top + 70} textAnchor="middle" fontSize={48} fontWeight={700} fill="#fff">{p.label}</text><text x={v.at[0]} y={top - 30} textAnchor="middle" fontSize={40} fill="var(--text)">{b.name}</text></g>
-          {pins.map(q => { const l = q.x < v.at[0]; return <g key={q.pin} onPointerDown={e => { e.stopPropagation(); clickHole(q.hole!); }} style={{ cursor: 'crosshair' }}><circle cx={q.x} cy={q.y} r={46} fill="transparent" /><rect x={q.x - 22} y={q.y - 22} width={44} height={44} rx={6} fill="#c9a227" /><circle cx={q.x} cy={q.y} r={11} fill="#111" />
-            <text x={q.x + (l ? 45 : -45)} y={q.y + 13} textAnchor={l ? 'start' : 'end'} fontSize={38} fill="#fff">{q.pin}</text>{pend === q.hole && <circle cx={q.x} cy={q.y} r={40} fill="none" stroke="var(--primary)" strokeWidth={10} />}</g>; })}
+          <g onPointerDown={e => down(e, p)} style={{ cursor: 'pointer' }}><g transform={`translate(${v.at[0]} ${v.at[1]})`}><BoardArt type={p.type} /></g>
+            {s && <rect x={v.at[0] - 340} y={top} width={680} height={look.bottom - look.top} rx={28} fill="none" stroke="var(--primary)" strokeWidth={16} />}
+            <text x={v.at[0]} y={top - 30} textAnchor="middle" fontSize={44} fontWeight={700} fill="var(--text)">{p.label} · {b.name}</text></g>
+          {pins.map(q => <g key={q.pin} onPointerDown={e => { e.stopPropagation(); clickHole(q.hole!); }} style={{ cursor: 'crosshair' }}><circle cx={q.x} cy={q.y} r={46} fill="transparent" />{pend === q.hole && <circle cx={q.x} cy={q.y} r={40} fill="none" stroke="var(--primary)" strokeWidth={10} />}</g>)}
         </g>; })}
       {circuit.parts.map(p => { const v = p.views.breadboard; if (!v || !LIB[p.type] || isModule(p) || p.type === 'battery') return null;
         // la masse n'est pas un composant : sur une vraie plaque, c'est seulement le repère « 0 V » d'une bande

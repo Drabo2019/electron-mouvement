@@ -2,6 +2,7 @@
 // (code couleur des résistances, repère de l'ergot des LED, encoche des circuits intégrés).
 import type { Part } from '../core/circuit';
 import { LIB, parseValue } from '../core/library';
+import BoardArt, { boardLook } from './BoardArt';
 
 const BAND = ['#111111', '#7c3f00', '#d62839', '#f57c00', '#fbc02d', '#2e7d32', '#1565c0', '#7b1fa2', '#757575', '#f5f5f5'];
 const GOLD = '#c9a227', SILVER = '#b8bcc4';
@@ -77,7 +78,7 @@ export default function PartArt({ p, glow }: { p: Part; glow: number }) {
     case 'buzzer': return <g>{legs}<circle r={104} fill="#1c1f26" {...s} /><circle r={78} fill="none" stroke="rgba(255,255,255,.1)" strokeWidth={6} /><circle r={20} fill="#8b93a1" stroke="none" /><text x={-62} y={-30} textAnchor="middle" fontSize={50} fill="#fff" stroke="none">+</text></g>;
     case 'servo': return <g>{[-100, 0, 100].map((x, i) => <rect key={x} x={x - 8} y={60} width={16} height={46} rx={4} fill={['#7a4a22', '#d62839', '#f5a524'][i]} stroke="none" />)}<rect x={-150} y={-84} width={300} height={150} rx={14} fill="#1d4ed8" {...s} /><Shade x={-150} y={-84} w={300} h={150} r={14} /><circle cx={60} cy={-36} r={32} fill="#eee" {...s} /><path d="M60-36H-90" stroke="#eee" strokeWidth={20} strokeLinecap="round" />{['G', 'V', 'S'].map((k, i) => <text key={k} x={(i - 1) * 100} y={46} textAnchor="middle" fontSize={38} fill="#fff" stroke="none">{k}</text>)}</g>;
     case 'ground': return <g {...s} fill="none"><path d="M0-80V0M-90 0H90M-55 40H55M-22 80H22" stroke="var(--text)" strokeWidth={8} /></g>;
-    case 'esp32': case 'uno': case 'pico': case 'stm32': case 'pic': return <g><rect x={-200} y={-100} width={400} height={200} rx={16} fill={p.type === 'uno' ? '#00778b' : p.type === 'pico' ? '#2e7d32' : p.type === 'stm32' ? '#1e4fa3' : '#222'} {...s} /><rect x={-90} y={-55} width={180} height={110} rx={8} fill="#9aa4b2" {...s} /><path d="M-180-80H180M-180 80H180" stroke="#d4a72c" strokeWidth={16} strokeDasharray="14 22" /></g>;
+    case 'esp32': case 'uno': case 'pico': case 'stm32': case 'pic': { const b = boardLook(p.type); return <g transform={`rotate(-90) scale(.3) translate(0 ${-(b.top + b.bottom) / 2})`}><BoardArt type={p.type} /></g>; }
     default: return <circle r={45} fill="var(--accent)" {...s} />;
   }
 }
