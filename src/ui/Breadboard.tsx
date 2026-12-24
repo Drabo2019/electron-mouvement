@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { MissionCtx } from './missionContext';
 import { nextWire, target } from '../core/guide';
 import { flip, isSpdt, makePart, type CatPart } from '../core/catalog';
@@ -18,8 +18,15 @@ import { Knob, NextStep, Palette, PartFields, Project, useKeys, useZoom } from '
 import { useBeep, usePress, useSim } from './useSim';
 import type { Dict, Lang } from '../i18n';
 import ColorPicker from './ColorPicker';
-import { Cable, DMM_MODES, Dmm, GenBody, IrBody, JACK, Psu, SaBody, Scope, shape, type DmmMode } from './Instruments';
+import { Cable, DMM_MODES, Dmm, GenBody, IrBody, JACK, Psu, SaBody, Scope, shape, angle, PSU, DMM, SCOPE, GEN, SA, IR, BENCH_Y0, type DmmMode } from './Instruments';
+import type { Cord, Hot, Panel } from './Lab3D';
 import { useHeat } from './Thermal';
+import BuildList, { pinTag } from './BuildList';
+import { counts, detent, limitedVolts } from '../core/measure';
+import { boardParts } from '../core/mcu';
+import { simulate } from '../sim';
+import { SHUNT, withAmmeter } from '../core/flow';
+const Lab3D = lazy(() => import('./Lab3D'));
 import { powers, solutions } from '../core/thermal';
 import { xt } from './xt';
 import { tr } from '../core/errLang';
@@ -39,6 +46,9 @@ function jumperPath(a: [number, number], b: [number, number], y: number): string
   return `M${a}V${y - sa * r}Q${a[0]},${y} ${a[0] + sx * r},${y}H${b[0] - sx * r}Q${b[0]},${y} ${b[0]},${y - sb * r}V${b[1]}`;
 }
 const TDIVS = [0.0001, 0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 0.5];
+const VDIVS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10];
+const ILIMS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 3];
+const FREQS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6];
 const WIRE_COLORS = ['#d62839', '#23262d', ...JC];
 const nearRow = (y: number) => { const r = ROWS.reduce((a, b) => Math.abs(b[1] - y) < Math.abs(a[1] - y) ? b : a); return Math.abs(r[1] - y) <= 150 ? r[1] : Math.round(y / 100) * 100; };
 
@@ -82,7 +92,24 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
   const toLocal = (e: React.PointerEvent) => { const s = svg.current!; const pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM()!.inverse()); return [q.x, q.y]; };
   const wired = useMemo(() => deriveFromBoard(circuit), [circuit]);
   const [pressed, press] = usePress();
-  const res = useSim(on, wired, pressed)?.r ?? null;
+  // alimentation de laboratoire : au-delà de la limite de courant, sa tension baisse (montages sans carte ni NE555)
+  const bat = circuit.parts.find(p => p.type === 'battery');
+  const [d3, setD3] = useState(() => localStorage.getItem('bb3d') !== '0');
+  const setDim = (v: boolean) => { localStorage.setItem('bb3d', v ? '1' : '0'); setD3(v); };
+  // ampèremètre : en position A⎓, les deux pointes ferment le circuit à travers 0,1 Ω
+  const metered = useMemo(() => B.dmm && B.dmode === 'dca' ? withAmmeter(wired, circuit, B.red, B.black) : null, [wired, B.dmm, B.dmode, B.red, B.black]);
+  const measured = metered ?? wired;
+  const supply = useMemo(() => {
+    const set = bat ? parseValue(bat.props.voltage, 0) : 0;
+    const idle = { c: measured, set, volts: set, cc: false };
+    if (!on || !B.psu || !bat || boardParts(measured).length || measured.parts.some(p => p.type === 'dip8')) return idle;
+    const at = (v: number): Circuit => ({ ...measured, parts: measured.parts.map(p => p.id === bat.id ? { ...p, props: { ...p.props, voltage: String(v) } } : p) });
+    try {
+      const l = limitedVolts(set, B.ilim ?? 1, v => { const s = simulate(at(v), pressed).sol; return Math.abs(s.iSrc[bat.label] ?? 0); });
+      return l.cc ? { c: at(l.volts), set, volts: l.volts, cc: true } : idle;
+    } catch { return idle; }
+  }, [on, B.psu, B.ilim, measured, pressed]);
+  const res = useSim(on, supply.c, pressed)?.r ?? null;
   const unplaced = circuit.parts.filter(p => onBreadboard(p) && !p.views.breadboard).length;
 
   const add = (type: string) => {
@@ -116,7 +143,9 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
   const bw = Math.max((COLS - 1) * 100 + 560, B.ir ? 7100 : B.sa ? 5900 : B.gen ? 4300 : anyInst ? 3460 : 0); // les cartes élargissent la vue vers la gauche (et vers le bas pour les plus longues)
   const mods = circuit.parts.filter(p => isModule(p) && p.views.breadboard).flatMap(partPins);
   const left = Math.min(-260, ...mods.map(q => q.x - 260)), low = Math.max(1850, ...mods.map(q => q.y + 150));
-  const zm = useZoom(anyInst ? `${left} -1260 ${bw - 260 - left} ${low + 1260}` : `${left} -230 ${bw - 260 - left} ${low + 230}`, svg);
+  const hasBat = circuit.parts.some(p => p.type === 'battery' && p.views.breadboard && !(B.psu && p.id === bat?.id));
+  const batX = mods.length ? left - 80 : -480, viewLeft = hasBat ? Math.min(left, batX - 240) : left;
+  const zm = useZoom(anyInst ? `${viewLeft} -1260 ${bw - 260 - viewLeft} ${low + 1260}` : `${viewLeft} -230 ${bw - 260 - viewLeft} ${low + 230}`, svg, d3);
   const back = () => { const c = undo.current.pop(); if (c) setCircuit(c); setMsgs(null); };
   const canRotate = !!selPart?.views.breadboard && !isModule(selPart) && selPart.type !== 'ground' && selPart.type !== 'button' && selPart.type !== 'relay' && sd?.kind !== 'T';
   const rotate = () => { if (selPart && canRotate) patch(selPart.id, p => ({ ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, rot: p.views.breadboard!.rot ? 0 : sd!.kind === 'X' || sd!.kind === 'Q' || (sd!.kind === 'P' && Object.keys(sd!.pins).length >= 3) ? 180 : 90 } } })); };
@@ -140,11 +169,10 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
   }, [circuit.wires, circuit.parts]);
 
   // ─ instruments ─
-  const bat = circuit.parts.find(p => p.type === 'battery');
   const hv = (h?: string) => h && res ? holeVoltage(circuit, h, res.pinV) : undefined;
   const tdiv = B.tdiv ?? 0.001, dmode: DmmMode = B.dmode ?? 'dcv';
   const genSpec: (Gen & { hole: string }) | undefined = B.gen && B.genHole ? { wave: B.wave ?? 'sine', f: B.gf ?? 1000, amp: B.gamp ?? 2, off: B.goff ?? 0, tr: B.tr ?? 20e-9, hole: B.genHole } : undefined;
-  const nlBase = useMemo(() => { try { return buildNetlist(wired); } catch { return null; } }, [wired]);
+  const nlBase = useMemo(() => { try { return buildNetlist(supply.c); } catch { return null; } }, [supply.c]);
   const nodeOf = (h?: string) => { const k = h ? pinAtHole(circuit, h) : null; return k && nlBase ? nlBase.pinNode.get(k) : undefined; };
   // montage + générateur + charge des sondes (une sonde ×1 pèse 1 MΩ et ~110 pF : sur un point à haute impédance, elle change le signal)
   const nlRun = useMemo(() => {
@@ -172,15 +200,15 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
   }, [on, B.scope, B.ch1, B.ch2, tdiv, nlRun, B.trig, B.tlev, B.v1, B.v2, B.cp1, B.cp2, B.x1, B.x2]);
   // multimètre : tension continue d'après la simulation en cours ; alternatif, ohms, continuité et diode d'après le montage
   const dmmOut = useMemo((): { v: string; u: string; s: string; beep?: boolean } => {
-    const ud = (a: string) => { const [v, ...u] = a.split(' '); return { v, u: u.join(' ') }; };
     if (!B.dmm) return { v: '----', u: 'V', s: 'OFF' };
     const a = nodeOf(B.red), b = nodeOf(B.black), ok = a !== undefined && b !== undefined && nlBase;
-    if (dmode === 'dcv') { const d = hv(B.red) !== undefined && hv(B.black) !== undefined ? hv(B.red)! - hv(B.black)! : undefined; return d === undefined ? { v: '----', u: 'V', s: on ? 'DC' : 'OFF' } : Math.abs(d) < 1 ? { v: (d * 1000).toFixed(1), u: 'mV', s: 'DC' } : { v: d.toFixed(3), u: 'V', s: 'DC' }; }
+    if (dmode === 'dcv') { const d = hv(B.red) !== undefined && hv(B.black) !== undefined ? hv(B.red)! - hv(B.black)! : undefined; return d === undefined ? { v: '----', u: 'V', s: on ? 'DC' : 'OFF' } : { ...counts(d, 'V'), s: 'DC' }; }
+    if (dmode === 'dca') { const i = res?.sol.iElem[SHUNT]; return i === undefined ? { v: '----', u: 'A', s: on ? 'DC mA' : 'OFF' } : Math.abs(i) > 10 ? { v: 'OL', u: 'A', s: '⚠ FUSE' } : { ...counts(i, 'A'), s: 'DC' }; }
     if (!ok) return { v: '----', u: dmode === 'acv' ? 'V' : 'Ω', s: dmode === 'acv' ? 'AC' : 'OFF' };
     try {
-      if (dmode === 'acv') { if (!on || !nlRun) return { v: '----', u: 'V', s: 'AC' }; const cap = capture(nlRun, genSpec ? 10 / genSpec.f : tdiv * 10, 500, genSpec || nlRun.timers.length ? 250 : 0); const d = cap.v.map(r => r[a!] - r[b!]); const m = d.reduce((x, y) => x + y, 0) / d.length; const r = Math.sqrt(d.reduce((x, y) => x + (y - m) ** 2, 0) / d.length); const q = ud(si(r, 'V')); return { v: q.v, u: q.u, s: 'AC TRMS' }; }
+      if (dmode === 'acv') { if (!on || !nlRun) return { v: '----', u: 'V', s: 'AC' }; const cap = capture(nlRun, genSpec ? 10 / genSpec.f : tdiv * 10, 500, genSpec || nlRun.timers.length ? 250 : 0); const d = cap.v.map(r => r[a!] - r[b!]); const m = d.reduce((x, y) => x + y, 0) / d.length; const r = Math.sqrt(d.reduce((x, y) => x + (y - m) ** 2, 0) / d.length); return { ...counts(r, 'V'), s: 'AC TRMS' }; }
       if (dmode === 'diode') { const d = diodeTest(nlBase!, a!, b!); return d > 2.9 ? { v: 'OL', u: 'V', s: '▷|' } : { v: d.toFixed(3), u: 'V', s: '▷|' }; }
-      const r = resistance(nlBase!, a!, b!); const live = on ? '⚠ OFF!' : ''; const q = ud(si(r, 'Ω'));
+      const r = resistance(nlBase!, a!, b!); const live = on ? '⚠ OFF!' : ''; const q = counts(r, 'Ω');
       return dmode === 'cont' ? { v: r < 1e5 ? r.toFixed(r < 100 ? 1 : 0) : 'OL', u: 'Ω', s: '•)) ' + live, beep: r < 30 } : r > 1e8 ? { v: 'OL', u: 'Ω', s: 'Ω ' + live } : { v: q.v, u: q.u, s: 'Ω ' + live };
     } catch { return { v: 'Err', u: '', s: '' }; }
   }, [B.dmm, B.red, B.black, dmode, on, res, nlBase, nlRun, tdiv]);
@@ -202,6 +230,35 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
   const Sel = <K extends keyof Bench>(label: string, k: K, opts: [Bench[K], string][], dflt: Bench[K]) => <label>{label}<select value={String(B[k] ?? dflt)} onChange={e => setB({ [k]: opts.find(o => String(o[0]) === e.target.value)![0] } as Partial<Bench>)}>{opts.map(([v, n]) => <option key={String(v)} value={String(v)}>{n}</option>)}</select></label>;
   const Nm = (label: string, k: 'gf' | 'gamp' | 'goff', dflt: number, step: number) => <label>{label}<input type="number" step={step} value={B[k] ?? dflt} onChange={e => { const v = +e.target.value; if (isFinite(v)) setB({ [k]: v }); }} /></label>;
 
+  // ─ appareils : le même dessin sert à la plaque 2D (SVG) et de face avant en 3D ; « hots » : boutons et prises ─
+  const hot = (x: number, name: string, X: number, Y: number, r: number, rest: Partial<Hot>): Hot => ({ name, u: X - x, v: Y - BENCH_Y0, r, ...rest });
+  const jack = (x: number, name: string, j: keyof typeof JACK, click?: () => void) => hot(x, name, JACK[j][0], JACK[j][1], 55, { click });
+  const knob = (x: number, name: string, u: number, v: number, r: number, frac: number, turn: (n: number) => void): Hot => ({ name, u, v, r, a: angle(frac), turn });
+  const panels: Panel[] = [];
+  const setVolts = (n: number) => { if (bat) patch(bat.id, p => ({ ...p, props: { ...p.props, voltage: `${Math.max(0, Math.min(30, Math.round((supply.set + n * 0.1) * 10) / 10))}V` } })); };
+  const setLimit = (n: number) => setB({ ilim: detent(ILIMS, B.ilim ?? 1, n) });
+  const setTdiv = (n: number) => setB({ tdiv: detent(TDIVS, tdiv, n) });
+  const setVdiv = (i: 1 | 2, n: number) => setB({ [`v${i}`]: detent(VDIVS, scope.tr[i - 1].vdiv, n) });
+  const setFreq = (n: number) => setB({ gf: detent(FREQS, B.gf ?? 1000, n) });
+  const setAmp = (n: number) => setB({ gamp: Math.max(0, Math.min(10, (B.gamp ?? 2) + n * 0.1)) });
+  const nextWave = () => setB({ wave: ({ sine: 'square', square: 'tri', tri: 'sine' } as const)[B.wave ?? 'sine'] });
+  if (B.psu) panels.push({ key: 'psu', x: PSU.x, w: PSU.w, node: <Psu volts={bat ? supply.volts.toFixed(2) : '--.--'} amps={Math.abs(res?.sol.iSrc?.[bat?.label ?? ''] ?? res?.sol.iElem[bat?.label ?? ''] ?? 0).toFixed(3)} on={on && !!bat} set={supply.set} limit={B.ilim ?? 1} cc={supply.cc}
+        onVolts={bat ? setVolts : undefined} onLimit={setLimit} />, hots: [knob(PSU.x, 'VOLTAGE', 640, 230, 70, supply.set / 30, setVolts), knob(PSU.x, 'CURRENT', 640, 470, 52, Math.log10((B.ilim ?? 1) / 0.001) / Math.log10(3000), setLimit)] });
+  if (B.dmm) panels.push({ key: 'dmm', x: DMM.x, w: DMM.w, node: <Dmm reading={dmmOut.v} unit={dmmOut.u} state={dmmOut.s} mode={dmode} red={B.red} black={B.black} onJack={k => setProbing(k as 'red' | 'black')} onMode={m => setB({ dmode: m ?? DMM_MODES[(DMM_MODES.indexOf(dmode) + 1) % DMM_MODES.length] })} />, hots: [jack(DMM.x, 'V Ω', 'dmmRed', () => setProbing('red')), jack(DMM.x, 'COM', 'dmmBlack', () => setProbing('black')),
+    ...DMM_MODES.map((m, i) => { const a = (-100 + i * 40) * Math.PI / 180; return { name: m.toUpperCase(), u: DMM.w / 2 + Math.sin(a) * 152, v: 500 - Math.cos(a) * 152, r: 36, click: () => setB({ dmode: m }) }; }),
+    { name: 'MODE', u: DMM.w / 2, v: 500, r: 100, click: () => setB({ dmode: DMM_MODES[(DMM_MODES.indexOf(dmode) + 1) % DMM_MODES.length] }) }] });
+  if (B.scope) panels.push({ key: 'scope', x: SCOPE.x, w: SCOPE.w, node: <Scope t={scope.t} traces={scope.tr} trig={scope.trig} tdiv={tdiv} ch1={B.ch1} ch2={B.ch2} running={on} onJack={k => setProbing(k as 'ch1' | 'ch2')} onTdiv={setTdiv} onVdiv={setVdiv} />, hots: [jack(SCOPE.x, 'CH1', 'ch1', () => setProbing('ch1')), jack(SCOPE.x, 'CH2', 'ch2', () => setProbing('ch2')),
+    knob(SCOPE.x, 'SEC/DIV', 1050, 200, 70, Math.log10(tdiv / 0.0001) / Math.log10(5000), setTdiv), knob(SCOPE.x, 'CH1 VOLTS/DIV', 1050, 420, 52, Math.log10(scope.tr[0].vdiv / 0.001) / 4, n => setVdiv(1, n)), knob(SCOPE.x, 'CH2 VOLTS/DIV', 1190, 420, 52, Math.log10(scope.tr[1].vdiv / 0.001) / 4, n => setVdiv(2, n))] });
+  if (B.gen) panels.push({ key: 'gen', x: GEN.x, w: GEN.w, node: <GenBody wave={B.wave ?? 'sine'} f={si(B.gf ?? 1000, 'Hz')} amp={`${+((B.gamp ?? 2) * 2).toFixed(1)} Vpp`} on={!!genSpec && on} hole={B.genHole} onJack={() => setProbing('gen')} onFreq={setFreq} onAmp={setAmp} onWave={nextWave} />, hots: [jack(GEN.x, 'OUT', 'gen', () => setProbing('gen')), { name: 'WAVE', u: 190, v: 190, r: 110, click: nextWave },
+    knob(GEN.x, 'FREQ', 200, 500, 56, Math.log10(B.gf ?? 1000) / 6, setFreq), knob(GEN.x, 'AMPL', 600, 500, 56, (B.gamp ?? 2) / 10, setAmp)] });
+  if (B.sa) panels.push({ key: 'sa', x: SA.x, w: SA.w, node: <SaBody pts={saPts} on={on && saPts.length > 0} label={L('Analyseur CEM · voir 🔬 Analyse', 'EMC analyzer · see 🔬 Analysis')} />, hots: [{ name: 'ANALYZER', u: 510, v: 380, r: 260, click: () => { setPanel(true); setTab('sa'); } }] });
+  if (B.ir) panels.push({ key: 'ir', x: IR.x, w: IR.w, node: <IrBody url={heat?.url ?? ''} on={!!heat} tmax={heat?.field.max} hot={heat?.rep[0]?.part.label} smooth={heat?.smooth} label={L('Caméra thermique · voir 🔬 Analyse', 'Thermal camera · see 🔬 Analysis')} />, hots: [{ name: 'THERMAL', u: 450, v: 380, r: 260, click: () => { setPanel(true); setTab('ir'); } }] });
+  if (B.psu) panels.at(0)!.hots.push(jack(PSU.x, '+', 'psuPlus'), jack(PSU.x, '−', 'psuMinus'));
+  const PROBE_FROM = { red: 'dmm:V Ω', black: 'dmm:COM', ch1: 'scope:CH1', ch2: 'scope:CH2' } as const;
+  const cords: Cord[] = [...visibleProbes.flatMap(k => B[k] ? [{ key: k, from: PROBE_FROM[k], to: B[k]!, color: cableCol[k], clear: () => setB({ [k]: undefined }) }] : []),
+    ...(B.gen && B.genHole ? [{ key: 'gen', from: 'gen:OUT', to: B.genHole, color: '#2fa84f', clear: () => setB({ genHole: undefined }) }] : []),
+    ...(B.psu && bat?.views.breadboard ? partPins(bat).flatMap(q => q.hole ? [{ key: 'psu' + q.pin, from: q.pin === '+' ? 'psu:+' : 'psu:−', to: q.hole, color: q.pin === '+' ? RED : BLK }] : []) : [])];
+
   return <div className="bench">
     <div className="tools">
       <button className={on ? 'p' : 'run'} aria-pressed={on} onClick={() => setOn(!on)}>{on ? '■' : '▶'} {t.ed_run}</button>
@@ -209,6 +266,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
       <button onClick={place} disabled={!unplaced}>{t.bb_place}{unplaced ? ` (${unplaced})` : ''}</button>
       <button onClick={wire}>{t.bb_wire}</button>
       <button onClick={check}>{t.bb_check}</button>
+      <div className="seg" role="group" aria-label="2D / 3D"><button aria-pressed={d3} onClick={() => setDim(true)}>3D</button><button aria-pressed={!d3} onClick={() => setDim(false)}>2D</button></div>
       <label className="tsel">{L('Plaque', 'Board')}<select aria-label={L('Taille de la plaque', 'Board size')} value={size} onChange={e => setB({ size: e.target.value as Size })}>{([['mini', L('Mini · 170 points', 'Mini · 170 points')], ['half', L('Demi · 400 points', 'Half · 400 points')], ['full', L('Complète · 830 points', 'Full · 830 points')], ['xl', L('Géante · 1660 points', 'Giant · 1660 points')]] as const).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
       <div className="seg" role="group" aria-label={L('Support', 'Support')}><button aria-pressed={sub === 'bb'} title={L('Plaque à bandes sans soudure', 'Solderless strip breadboard')} onClick={() => sub !== 'bb' && commit(setSupport(circuit, 'bb'))}>{L('À bandes', 'Strip')}</button><button aria-pressed={sub === 'cu'} title={L('Plaque cuivrée sans soudure : plan de masse, pattes courtes', 'Solderless copper-clad board: ground plane, short leads')} onClick={() => sub !== 'cu' && commit(setSupport(circuit, 'cu'))}>{L('Cuivrée', 'Copper')}</button></div>
       <div className="seg" role="group" aria-label={x.inst_title}><button aria-pressed={!!B.psu} onClick={() => toggle('psu')}>⚡ {x.inst_psu}</button><button aria-pressed={!!B.dmm} onClick={() => toggle('dmm')}>🔌 {x.inst_dmm}</button><button aria-pressed={!!B.scope} onClick={() => toggle('scope')}>📈 {x.inst_scope}</button><button aria-pressed={!!B.gen} onClick={() => toggle('gen')}>〰 {L('Générateur', 'Generator')}</button><button aria-pressed={!!B.sa} onClick={() => toggle('sa')}>📡 {L('Analyseur', 'Analyzer')}</button><button aria-pressed={!!B.ir} onClick={() => toggle('ir')}>🌡 {L('Caméra thermique', 'Thermal camera')}</button></div>
@@ -217,16 +275,16 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
     </div>
     <aside className="left"><Palette t={t} add={add} q={pq} setQ={setPq} /><CatalogPicker t={t} add={addCat} q={pq} setQ={setPq} openProject={openProject} run={run} /></aside>
     <div className="work">
-    <svg ref={svg} className="canvas bbcanvas" viewBox={zm.viewBox} onPointerMove={e => { move(e); if (!drag.current) zm.pan(e); }} onPointerUp={() => { drag.current = null; zm.end(); }} onPointerDown={e => { setSel(null); setPend(null); setProbing(null); zm.start(e); }} onContextMenu={e => e.preventDefault()} role="img" aria-label={t.view_breadboard}>
+    {d3 ? <Suspense fallback={<p className="hint" style={{ padding: 16 }}>3D…</p>}><Lab3D lang={lang} circuit={circuit} res={on ? res : null} panels={panels} cords={cords} wires={jumpers.map(j => ({ id: j.w.id, col: j.col, a: j.a, b: j.b }))} sel={sel} pend={pend} aiming={!!probing || !!pend} guide={guide?.holes ?? []} pressed={pressed} pos={B.ipos ?? {}} holeName={holeLabel}
+      onHole={clickHole} onWire={id => { setSel({ k: 'wire', id }); setProbing(null); }} onBackground={() => { setSel(null); setPend(null); setProbing(null); }} onPos={ipos => setB({ ipos })}
+      onPart={p => { if (on && p.type === 'button') { press(p.id); return 'done'; } if (on && isSpdt(p)) { setCircuit({ ...circuit, parts: circuit.parts.map(x => x.id === p.id ? flip(x) : x) }); return 'done'; } setSel({ k: 'part', id: p.id }); return 'drag'; }}
+      onDragStart={() => { undo.current = [...undo.current.slice(-49), circuit]; }}
+      onMovePart={(id, x, y) => setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === id ? { ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, at: [Math.round(x / 100) * 100, straddles(p) ? GAP_Y : nearRow(y)] as [number, number] } } } : p) })} /></Suspense>
+    : <><svg ref={svg} className="canvas bbcanvas" viewBox={zm.viewBox} onPointerMove={e => { move(e); if (!drag.current) zm.pan(e); }} onPointerUp={() => { drag.current = null; zm.end(); }} onPointerDown={e => { setSel(null); setPend(null); setProbing(null); zm.start(e); }} onContextMenu={e => e.preventDefault()} role="img" aria-label={t.view_breadboard}>
       <defs><linearGradient id="desk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--desk-a)" /><stop offset="1" stopColor="var(--desk-b)" /></linearGradient>
         <pattern id="deskgrid" width={200} height={200} patternUnits="userSpaceOnUse"><path d="M200 0H0V200" fill="none" stroke="var(--desk-line)" strokeWidth={3} /></pattern></defs>
       <rect x={-6000} y={-6000} width={12000} height={12000} fill="url(#desk)" /><rect x={-6000} y={-6000} width={12000} height={12000} fill="url(#deskgrid)" />
-      {B.psu && <Psu volts={bat ? parseValue(bat.props.voltage, 0).toFixed(2) : '--.--'} amps={Math.abs(res?.sol.iSrc?.[bat?.label ?? ''] ?? res?.sol.iElem[bat?.label ?? ''] ?? 0).toFixed(3)} on={on && !!bat} />}
-      {B.dmm && <Dmm reading={dmmOut.v} unit={dmmOut.u} state={dmmOut.s} mode={dmode} red={B.red} black={B.black} onJack={k => setProbing(k as 'red' | 'black')} onMode={() => setB({ dmode: DMM_MODES[(DMM_MODES.indexOf(dmode) + 1) % DMM_MODES.length] })} />}
-      {B.scope && <Scope t={scope.t} traces={scope.tr} trig={scope.trig} tdiv={tdiv} ch1={B.ch1} ch2={B.ch2} running={on} onJack={k => setProbing(k as 'ch1' | 'ch2')} />}
-      {B.gen && <GenBody wave={B.wave ?? 'sine'} f={si(B.gf ?? 1000, 'Hz')} amp={`${(B.gamp ?? 2) * 2} Vpp`} on={!!genSpec && on} hole={B.genHole} onJack={() => setProbing('gen')} />}
-      {B.sa && <SaBody pts={saPts} on={on && saPts.length > 0} label={L('Analyseur CEM · voir 🔬 Analyse', 'EMC analyzer · see 🔬 Analysis')} />}
-      {B.ir && <IrBody url={heat?.url ?? ''} on={!!heat} tmax={heat?.field.max} hot={heat?.rep[0]?.part.label} smooth={heat?.smooth} label={L('Caméra thermique · voir 🔬 Analyse', 'Thermal camera · see 🔬 Analysis')} />}
+      {panels.map(p => <g key={p.key}>{p.node}</g>)}
       <BoardBody cols={COLS} cu={SUB === 'cu'} />
       {holes.map(h => { const [hx, hy] = holeXY(h); return <g key={h} onPointerDown={e => { e.stopPropagation(); clickHole(h); }} style={{ cursor: 'crosshair' }}><circle cx={hx} cy={hy} r={46} fill="transparent" /><use href={SUB === 'cu' ? '#cuhole' : '#bbhole'} x={hx} y={hy} />{pend === h && <circle cx={hx} cy={hy} r={34} fill="none" stroke="var(--primary)" strokeWidth={10} />}</g>; })}
       {B.ir && B.irov !== false && heat && heat.url && <image href={heat.url} x={heat.area.x0} y={heat.area.y0} width={heat.area.x1 - heat.area.x0} height={heat.area.y1 - heat.area.y0} preserveAspectRatio="none" opacity={0.72} pointerEvents="none" style={{ imageRendering: heat.smooth ? 'auto' : 'pixelated' }} />}
@@ -239,7 +297,9 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
           {pins.map(q => { const l = q.x < v.at[0]; return <g key={q.pin} onPointerDown={e => { e.stopPropagation(); clickHole(q.hole!); }} style={{ cursor: 'crosshair' }}><circle cx={q.x} cy={q.y} r={46} fill="transparent" /><rect x={q.x - 22} y={q.y - 22} width={44} height={44} rx={6} fill="#c9a227" /><circle cx={q.x} cy={q.y} r={11} fill="#111" />
             <text x={q.x + (l ? 45 : -45)} y={q.y + 13} textAnchor={l ? 'start' : 'end'} fontSize={38} fill="#fff">{q.pin}</text>{pend === q.hole && <circle cx={q.x} cy={q.y} r={40} fill="none" stroke="var(--primary)" strokeWidth={10} />}</g>; })}
         </g>; })}
-      {circuit.parts.map(p => { const v = p.views.breadboard; if (!v || !LIB[p.type] || isModule(p)) return null; const s = sel?.k === 'part' && sel.id === p.id; const cur = Math.abs(res?.sol.iElem[p.label] ?? 0); const d = LIB[p.type]; const n = Object.keys(d.pins).length, cat = d.kind === 'P'; const multi = d.kind === 'X' || (cat && n >= 4); const sw = p.type === 'button';
+      {circuit.parts.map(p => { const v = p.views.breadboard; if (!v || !LIB[p.type] || isModule(p) || p.type === 'battery') return null;
+        // la masse n'est pas un composant : sur une vraie plaque, c'est seulement le repère « 0 V » d'une bande
+        if (p.type === 'ground') return <g key={p.id} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>{partPins(p).map((q, i) => <g key={i}><circle cx={q.x} cy={q.y} r={30} fill={q.hole ? '#23262d' : 'var(--err)'} stroke={sel?.k === 'part' && sel.id === p.id ? 'var(--primary)' : '#eeebe0'} strokeWidth={8} /><text x={q.x + 45} y={q.y + 14} fontSize={38} fontWeight={700} fill="#23262d" stroke="#eeebe0" strokeWidth={9} paintOrder="stroke">0 V</text></g>)}</g>; const s = sel?.k === 'part' && sel.id === p.id; const cur = Math.abs(res?.sol.iElem[p.label] ?? 0); const d = LIB[p.type]; const n = Object.keys(d.pins).length, cat = d.kind === 'P'; const multi = d.kind === 'X' || (cat && n >= 4); const sw = p.type === 'button';
         const cx = midX(p), wide = cat && n >= 4 ? Math.ceil(n / 2) * 100 + 60 : 0, upright = !!v.rot && d.kind !== 'Q' && !(cat && n >= 3);
         const lab = { fill: '#23262d', stroke: '#eeebe0', strokeWidth: 9, paintOrder: 'stroke' as const, fontWeight: 700, pointerEvents: 'none' as const };
         return <g key={p.id}>
@@ -250,7 +310,22 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
           : multi ? <text x={v.at[0] + cx} y={v.at[1] + 14} textAnchor="middle" fontSize={40} fill="#fff" fontWeight={700} pointerEvents="none">{p.label}{p.type === 'dip8' ? ' ' + (p.props.model ?? '') : cat ? ' ' + (p.props.pn ?? '').slice(0, Math.max(6, n)) : ''}</text>
           : <text x={v.at[0]} y={v.at[1] - (upright ? 0 : 118)} dx={upright ? 110 : 0} textAnchor={upright ? 'start' : 'middle'} fontSize={44} {...lab}>{p.label}{cat ? ' ' + (p.props.value ?? p.props.pn ?? '') : d.prop && p.type !== 'led' ? ' ' + (p.props[d.prop] ?? '') : ''}</text>}
           {partPins(p).map((q, i) => <g key={i} pointerEvents="none"><circle cx={q.x} cy={q.y} r={q.hole ? 15 : 28} fill={q.hole ? '#aab0ba' : 'var(--err)'} stroke={q.hole ? '#5d6470' : 'var(--bg)'} strokeWidth={q.hole ? 5 : 6} />
+            {pinTag(p.type, q.pin) && <text x={q.x} y={q.y - 34} textAnchor="middle" fontSize={34} fontWeight={800} fill="#23262d" stroke="#eeebe0" strokeWidth={8} paintOrder="stroke">{pinTag(p.type, q.pin)}</text>}
             {res && p.type !== 'ground' && res.pinV[`${p.id}.${q.pin}`] !== undefined && <text x={q.x} y={q.y + 84} textAnchor="middle" fontSize={38} fill="#8a5a00" stroke="#eeebe0" strokeWidth={8} paintOrder="stroke" fontWeight={700}>{fmt(res.pinV[`${p.id}.${q.pin}`], 'V')}</text>}</g>)}
+        </g>; })}
+      {/* pile : posée à côté de la plaque avec ses deux fils ; alimentation affichée : les fils partent de ses bornes */}
+      {circuit.parts.filter(p => p.type === 'battery' && p.views.breadboard).map((p, n) => { const pins = partPins(p), fromPsu = !!B.psu && p.id === bat?.id; const s = sel?.k === 'part' && sel.id === p.id;
+        const bx = batX, by = 420 + n * 560;
+        return <g key={p.id} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>
+          {pins.map((q, i) => { const red = q.pin === '+', from = fromPsu ? JACK[red ? 'psuPlus' : 'psuMinus'] : [bx + 170, by + (red ? -60 : 60)]; const col = red ? RED : BLK;
+            const path = fromPsu ? `M${from[0]} ${from[1] + 40}C${from[0]} ${from[1] + 420} ${q.x} ${q.y - 420} ${q.x} ${q.y}` : `M${from}C${from[0] + 260},${from[1]} ${q.x - 60},${q.y - 260} ${q.x},${q.y}`;
+            return <g key={q.pin}><path d={path} fill="none" stroke="#111" strokeWidth={24} strokeLinecap="round" /><path d={path} fill="none" stroke={col} strokeWidth={16} strokeLinecap="round" />
+              <circle cx={q.x} cy={q.y} r={24} fill={q.hole ? col : 'var(--err)'} stroke="#111" strokeWidth={8} />
+              <text x={q.x + 34} y={q.y - 24} fontSize={40} fontWeight={800} fill="#23262d" stroke="#eeebe0" strokeWidth={9} paintOrder="stroke">{red ? '+' : '−'}</text></g>; })}
+          {!fromPsu && <g transform={`translate(${bx} ${by})`}>
+            <rect x={-190} y={-130} width={340} height={260} rx={24} fill="#2b3340" stroke={s ? 'var(--primary)' : 'rgba(0,0,0,.55)'} strokeWidth={s ? 14 : 8} /><rect x={-190} y={-130} width={110} height={260} rx={24} fill="#c9a227" />
+            <circle cx={170} cy={-60} r={30} fill="#cfd3da" stroke="#555" strokeWidth={6} /><circle cx={170} cy={60} r={38} fill="#8b929e" stroke="#555" strokeWidth={6} />
+            <text x={30} y={20} textAnchor="middle" fontSize={76} fontWeight={800} fill="#fff">{p.props.voltage}</text><text x={-20} y={190} textAnchor="middle" fontSize={44} fontWeight={700} fill="var(--text)">{p.label}</text></g>}
         </g>; })}
       {jumpers.map(({ w, a, b, col, d }) => { const s = sel?.k === 'wire' && sel.id === w.id;
         return <g key={w.id} onPointerDown={e => { e.stopPropagation(); setSel({ k: 'wire', id: w.id }); setProbing(null); }} style={{ cursor: 'pointer' }}>
@@ -263,23 +338,25 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
       {B.gen && B.genHole && <Cable from={JACK.gen} to={holeXY(B.genHole)} color="#2fa84f" onClear={() => setB({ genHole: undefined })} />}
       {visibleProbes.map(k => { const h = probeHole(k); return h ? <Cable key={k} from={jackOf[k]} to={holeXY(h)} color={cableCol[k]} onClear={() => setB({ [k]: undefined })} /> : null; })}
     </svg>
-    {zm.bar(t)}
+    {zm.bar(t)}</>}
     {panel && <Analysis lang={lang} circuit={circuit} B={B} setB={setB} sc={scope} emc={emc} nl={nlRun} tab={tab} setTab={setTab} big={big} setBig={setBig} onClose={() => setPanel(false)} pick={() => setProbing('nf')} on={on} heat={heat} onProp={(id, k, v) => patch(id, p => ({ ...p, props: { ...p.props, [k]: v } }))} />}</div>
     <aside className="right">
     {guide && <div className="card next" role="status"><p>👉 {t.bb_next.replace('{a}', `${holeLabel(guide.holes[0])} (${guide.pins[0]})`).replace('{b}', `${holeLabel(guide.holes[1])} (${guide.pins[1]})`)}</p><button className="p" onClick={() => commit(guide.circuit)}>{t.bb_do}</button></div>}
     {msgs && <div ref={msgBox} className="card" role="status">{msgs.map((m, i) => <p key={i} className={m === t.bb_ok || m === t.bb_wired ? '' : 'warn'} style={{ margin: '2px 0' }}>{m === t.bb_ok || m === t.bb_wired ? '✓ ' : '⚠ '}{tr(m)}</p>)}</div>}
     <NextStep t={t} circuit={circuit} view="breadboard" run={a => a === 'sim' ? setOn(true) : a === 'place' ? place() : wire()} />
+    <BuildList lang={lang} circuit={circuit} wires={jumpers.map(j => ({ id: j.w.id, col: j.col, a: j.a, b: j.b }))} label={holeLabel} />
     {anyInst && <div className="card inst"><strong>{x.inst_title}</strong>
       {B.psu && <label>{x.inst_psu} · {bat?.label ?? '—'}{bat ? <input aria-label={x.inst_psu} value={bat.props.voltage ?? ''} onChange={e => patch(bat.id, p => ({ ...p, props: { ...p.props, voltage: e.target.value } }))} /> : <span className="hint"> {x.inst_nobat}</span>}</label>}
       {B.dmm && <><p style={{ margin: '6px 0 0' }}>{x.inst_dmm} : <b dir="ltr">{dmmOut.v} {dmmOut.u}</b> <span className="hint">{dmmOut.s}</span><br /><span className="hint">{x.probe_red} {B.red ? holeLabel(B.red) : '—'} · {x.probe_black} {B.black ? holeLabel(B.black) : '—'}</span></p>
-        {Sel(L('Fonction (ou cliquez le sélecteur)', 'Function (or click the dial)'), 'dmode', [['dcv', L('Tension continue V⎓', 'DC voltage V⎓')], ['acv', L('Tension alternative V~ (eff. vrai)', 'AC voltage V~ (true rms)')], ['ohm', L('Résistance Ω (hors tension)', 'Resistance Ω (power off)')], ['cont', L('Continuité •))', 'Continuity •))')], ['diode', L('Test de diode ▷|', 'Diode test ▷|')]], 'dcv')}</>}
+        {Sel(L('Fonction (ou cliquez le sélecteur)', 'Function (or click the dial)'), 'dmode', [['dcv', L('Tension continue V⎓', 'DC voltage V⎓')], ['dca', L('Courant continu A⎓', 'DC current A⎓')], ['acv', L('Tension alternative V~ (eff. vrai)', 'AC voltage V~ (true rms)')], ['ohm', L('Résistance Ω (hors tension)', 'Resistance Ω (power off)')], ['cont', L('Continuité •))', 'Continuity •))')], ['diode', L('Test de diode ▷|', 'Diode test ▷|')]], 'dcv')}</>}
       {B.scope && <>{Sel(x.inst_tdiv, 'tdiv', TDIVS.map(v => [v, fmt(v, 's')] as [number, string]), 0.001)}
         {[1, 2].map(i => { const k = (n: string) => n + i, R = B as Record<string, unknown>; return <div key={i} className="row" style={{ alignItems: 'end', gap: 4, flexWrap: 'wrap' }}><b style={{ color: i === 1 ? '#c9a400' : '#1593b5' }}>CH{i}</b>
-          <select aria-label={`CH${i} V/div`} value={(R[k('v')] as number | undefined) ?? 0} onChange={e => setB({ [k('v')]: +e.target.value || undefined } as unknown as Partial<Bench>)}><option value={0}>auto</option>{[0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10].map(v => <option key={v} value={v}>{fmt(v, 'V')}/div</option>)}</select>
+          <select aria-label={`CH${i} V/div`} value={(R[k('v')] as number | undefined) ?? 0} onChange={e => setB({ [k('v')]: +e.target.value || undefined } as unknown as Partial<Bench>)}><option value={0}>auto</option>{VDIVS.map(v => <option key={v} value={v}>{fmt(v, 'V')}/div</option>)}</select>
           <select aria-label={`CH${i} ${L('couplage', 'coupling')}`} value={(R[k('cp')] as string | undefined) ?? 'dc'} onChange={e => setB({ [k('cp')]: e.target.value } as unknown as Partial<Bench>)}><option value="dc">DC</option><option value="ac">AC</option><option value="gnd">GND</option></select>
           <select aria-label={`CH${i} ${L('sonde', 'probe')}`} value={R[k('x')] ? 'x10' : 'x1'} onChange={e => setB({ [k('x')]: e.target.value === 'x10' } as unknown as Partial<Bench>)}><option value="x1">×1 · 1 MΩ</option><option value="x10">×10 · 10 MΩ</option></select></div>; })}
         {Sel(L('Déclenchement', 'Trigger'), 'trig', [['auto', 'Auto · CH1'], ['ch2', 'CH2'], ['off', L('Libre', 'Free-run')]], 'auto')}
         <p className="hint" style={{ margin: '4px 0 0' }}>CH1 {B.ch1 ? holeLabel(B.ch1) : '—'} · CH2 {B.ch2 ? holeLabel(B.ch2) : '—'}{scope.err ? ` · ${scope.err}` : ''}</p></>}
+      {B.dmm && dmode === 'dca' && <p className="hint" style={{ margin: '4px 0 0' }}>{L('Courant : retirez un fil du circuit et posez les deux pointes à sa place.', 'Current: remove a wire from the circuit and put both probes in its place.')}</p>}
       {B.gen && <>{Sel(L('Générateur : forme', 'Generator: waveform'), 'wave', [['sine', L('Sinus', 'Sine')], ['square', L('Carré', 'Square')], ['tri', L('Triangle', 'Triangle')]], 'sine')}
         {Nm(L('Fréquence (Hz)', 'Frequency (Hz)'), 'gf', 1000, 100)}{Nm(L('Amplitude crête (V)', 'Peak amplitude (V)'), 'gamp', 2, 0.5)}{Nm(L('Décalage (V)', 'Offset (V)'), 'goff', 0, 0.5)}
         <p className="hint" style={{ margin: '4px 0 0' }}>{B.genHole ? `OUT → ${holeLabel(B.genHole)}` : L('Touchez OUT ▸ puis un trou relié à un composant.', 'Tap OUT ▸ then a hole joined to a component.')}</p></>}

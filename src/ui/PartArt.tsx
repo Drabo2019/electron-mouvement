@@ -20,6 +20,12 @@ export function bands(value: string | undefined): string[] {
 const Leg = ({ d }: { d: string }) => <g fill="none" strokeLinecap="round"><path d={d} stroke="#5d6470" strokeWidth={15} /><path d={d} stroke="#d5d9e0" strokeWidth={9} /><path d={d} stroke="#fff" strokeWidth={3} opacity={0.7} transform="translate(0 -2)" /></g>;
 const Shade = ({ x, y, w, h, r = 0 }: { x: number; y: number; w: number; h: number; r?: number }) => <><rect x={x} y={y} width={w} height={h * 0.45} rx={r} fill="#fff" opacity={0.28} /><rect x={x} y={y + h * 0.62} width={w} height={h * 0.38} rx={r} fill="#000" opacity={0.18} /></>;
 
+// code des céramiques : deux chiffres puis le nombre de zéros, en picofarads (100 nF = 104)
+export function capCode(farads: number): string {
+  const pF = Math.round(farads * 1e12); if (pF < 100) return String(pF);
+  const e = Math.floor(Math.log10(pF)) - 1; return `${Math.round(pF / 10 ** e)}${e}`;
+}
+
 // Pièces du catalogue : forme d'après le symbole pour les discrets, boîtier TO à 3 pattes, sinon boîtier DIP (broche 1 repérée).
 // Mêmes positions de broches que sur la plaque (core/breadboard.ts).
 const BODY: Record<string, string> = { res: '#dcc08a', ldr: '#d9a15a', ntc: '#3f4a3f', ptc: '#e0a53a', mov: '#2457a8', cap: '#e0a53a', capp: '#1d3a6e', ind: '#2f6b4f', bead: '#3a3d45', fuse: '#dfe5ea', xtal: '#c9ced6', dio: '#1c1f26', sch: '#1c1f26', zen: '#b5482f', tvs: '#1c1f26', diac: '#3a6ea5', pd: '#2a3550', led: '#ff5a4a' };
@@ -44,15 +50,16 @@ export default function PartArt({ p, glow }: { p: Part; glow: number }) {
     case 'resistor': { const [a, b, c, d] = bands(p.props.resistance); return <g>{legs}
       <path d="M-128-26C-150-26-150 26-128 26H128C150 26 150-26 128-26Z" fill="#dcc08a" {...s} /><rect x={-110} y={-40} width={220} height={80} rx={34} fill="#e6cc96" {...s} />
       {[[-62, a], [-22, b], [18, c], [76, d]].map(([x, col], i) => <rect key={i} x={x as number} y={-40} width={i === 3 ? 12 : 16} height={80} fill={col as string} />)}<Shade x={-110} y={-40} w={220} h={80} r={34} /></g>; }
-    case 'capacitor': { const big = parseValue(p.props.capacitance, 1e-7) >= 1e-6; return big
-      ? <g>{legs}<rect x={-95} y={-62} width={190} height={124} rx={22} fill="#1d3a6e" {...s} /><rect x={-95} y={-62} width={52} height={124} rx={22} fill="#c9ced6" /><rect x={-60} y={-62} width={17} height={124} fill="#c9ced6" />{[-36, 0, 36].map(y => <rect key={y} x={-84} y={y - 5} width={24} height={10} rx={4} fill="#1d3a6e" />)}<Shade x={-95} y={-62} w={190} h={124} r={22} />
-        <text x={30} y={14} textAnchor="middle" fontSize={44} fontWeight={700} fill="#dbe6ff" stroke="none">{p.props.capacitance}</text></g>
-      : <g>{legs}<rect x={-62} y={-72} width={124} height={144} rx={30} fill="#e0a53a" {...s} /><Shade x={-62} y={-72} w={124} h={144} r={30} /><text x={0} y={14} textAnchor="middle" fontSize={40} fontWeight={700} fill="#5a3a00" stroke="none">{p.props.capacitance}</text></g>; }
+    // Condensateur chimique vu de dessus : cylindre, bande « − » du côté de la broche 2. Céramique : disque avec son code à 3 chiffres.
+    case 'capacitor': { const C = parseValue(p.props.capacitance, 1e-7); return C >= 1e-6
+      ? <g>{legs}<circle r={96} fill="#17181d" {...s} /><path d="M48-83A96 96 0 0 1 48 83Z" fill="#c9ced6" stroke="none" />{[-30, 30].map(y => <rect key={y} x={60} y={y - 5} width={24} height={10} fill="#17181d" stroke="none" />)}
+        <circle r={66} fill="#aeb4be" stroke="none" transform="translate(-14 0)" /><path d="M-62 0H34M-14-48V48" stroke="#6b727e" strokeWidth={7} /><text y={132} textAnchor="middle" fontSize={40} fontWeight={700} fill="#23262d" stroke="#eeebe0" strokeWidth={8} paintOrder="stroke">{p.props.capacitance}</text></g>
+      : <g>{legs}<ellipse rx={92} ry={66} fill="#d98a2b" {...s} /><ellipse cx={-20} cy={-28} rx={46} ry={18} fill="#fff" opacity={0.3} /><text y={16} textAnchor="middle" fontSize={46} fontWeight={800} fill="#3d2200" stroke="none">{capCode(C)}</text></g>; }
+    // LED vue de dessus : le méplat de la collerette marque la cathode (K, patte courte), du côté de la broche 2.
     case 'led': { const col = ledColor(p.props.color); const on = glow > 0.05; return <g><Leg d="M-200 0H-40" /><Leg d="M200 0H40" />
       {on && <circle r={150} fill={col} opacity={Math.min(0.5, glow * 0.5)} stroke="none" />}
-      <circle r={92} fill="#d9dde3" {...s} /><path d="M92-30A97 97 0 0 1 92 30" fill="none" /><rect x={74} y={-60} width={34} height={120} fill="#eef0f4" opacity={0.0} />
-      <circle r={74} fill={col} opacity={on ? 1 : 0.62} {...s} /><circle r={74} fill="url(#ledshine)" stroke="none" /><ellipse cx={-26} cy={-30} rx={26} ry={16} fill="#fff" opacity={on ? 0.85 : 0.5} transform="rotate(-35 -26 -30)" stroke="none" />
-      <path d="M92-48V48" stroke="rgba(0,0,0,.5)" strokeWidth={6} />
+      <path d="M64-66A92 92 0 1 0 64 66Z" fill="#d9dde3" {...s} />
+      <circle r={66} fill={col} opacity={on ? 1 : 0.62} {...s} /><circle r={66} fill="url(#ledshine)" stroke="none" /><ellipse cx={-24} cy={-28} rx={24} ry={15} fill="#fff" opacity={on ? 0.85 : 0.5} transform="rotate(-35 -24 -28)" stroke="none" />
       <defs><radialGradient id="ledshine" cx="40%" cy="38%" r="70%"><stop offset="0" stopColor="#fff" stopOpacity={0.55} /><stop offset="0.5" stopColor="#fff" stopOpacity={0} /><stop offset="1" stopColor="#000" stopOpacity={0.35} /></radialGradient></defs></g>; }
     case 'diode': return <g>{legs}<rect x={-110} y={-38} width={220} height={76} rx={16} fill="#1c1f26" {...s} /><rect x={58} y={-38} width={24} height={76} fill="#cfd3da" /><Shade x={-110} y={-38} w={220} h={76} r={16} /></g>;
     case 'battery': return <g><Leg d="M-200 0H-150" /><Leg d="M200 0H150" /><rect x={-150} y={-62} width={300} height={124} rx={18} fill="#2b3340" {...s} /><rect x={-150} y={-62} width={150} height={124} rx={18} fill="#c83b3b" /><rect x={-20} y={-62} width={20} height={124} fill="#c83b3b" />

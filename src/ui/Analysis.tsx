@@ -15,7 +15,7 @@ import ThermalTab, { type Heat } from './Thermal';
 import type { PalId } from '../core/thermal';
 
 export interface Bench {
-  psu?: boolean; dmm?: boolean; scope?: boolean; gen?: boolean; sa?: boolean; map?: boolean; red?: string; black?: string; ch1?: string; ch2?: string; tdiv?: number;
+  ipos?: Record<string, [number, number]>; ilim?: number; psu?: boolean; dmm?: boolean; scope?: boolean; gen?: boolean; sa?: boolean; map?: boolean; red?: string; black?: string; ch1?: string; ch2?: string; tdiv?: number;
   size?: Size; sub?: Sub; dmode?: DmmMode; v1?: number; v2?: number; x1?: boolean; x2?: boolean; cp1?: 'dc' | 'ac' | 'gnd'; cp2?: 'dc' | 'ac' | 'gnd'; trig?: 'auto' | 'ch1' | 'ch2' | 'off'; tlev?: number;
   wave?: Gen['wave']; gf?: number; gamp?: number; goff?: number; genHole?: string; tr?: number; src?: 'lisn' | 'rf' | 'nf'; lim?: string; rbw?: number; det?: 'pk' | 'qp' | 'av'; fmin?: number; fmax?: number; nf?: [number, number]; mapn?: number;
   ir?: boolean; irov?: boolean; ta?: number; air?: 'still' | 'fan' | 'box'; tsec?: number; cam?: string; zoom?: number; ceps?: number; pal?: PalId; rlo?: number; rhi?: number; alarm?: number; spot?: [number, number]; // caméra thermique

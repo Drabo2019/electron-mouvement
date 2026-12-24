@@ -1,0 +1,180 @@
+// Plaque et composants en volume. Unité : un pas de plaque (100 mils, 2,54 mm) ; le dessus de la plaque est à y = 0.
+import * as THREE from 'three';
+import type { Part, Circuit } from '../../core/circuit';
+import { COLS, ROWS, SUB, holeXY, isModule, partPins } from '../../core/breadboard';
+import { BOARDS } from '../../core/boards';
+import { LIB, parseValue, potPos } from '../../core/library';
+import { bands, capCode, ledColor } from '../PartArt';
+
+export type V = THREE.Vector3;
+export const at = (x: number, y: number, h = 0) => new THREE.Vector3(x / 100, h, y / 100); // coordonnées de plaque (mils) → scène
+
+const std = (color: string | number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, ...o });
+const metal = (color = 0xd0d5dd) => std(color, { metalness: 0.9, roughness: 0.28 });
+export function mesh(g: THREE.BufferGeometry, m: THREE.Material, pos?: V, shadow = true) { const o = new THREE.Mesh(g, m); if (pos) o.position.copy(pos); o.castShadow = shadow; o.receiveShadow = true; return o; }
+export const box = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0) => mesh(new THREE.BoxGeometry(w, h, d), m, new THREE.Vector3(x, y, z));
+export const cyl = (r: number, h: number, m: THREE.Material, x = 0, y = 0, z = 0, seg = 28) => mesh(new THREE.CylinderGeometry(r, r, h, seg), m, new THREE.Vector3(x, y, z));
+export const tube = (points: V[], r: number, m: THREE.Material, curve?: THREE.Curve<V>) => mesh(new THREE.TubeGeometry(curve ?? new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.15), 40, r, 8), m);
+
+// texte imprimé sur une petite image : étiquette flottante (sprite) ou marquage à plat
+export function textTexture(text: string, color = '#fff', bg = '#1b2130') {
+  const c = document.createElement('canvas'), g = c.getContext('2d')!; const font = '700 44px system-ui,sans-serif'; g.font = font;
+  c.width = Math.ceil(g.measureText(text).width) + 28; c.height = 60; g.font = font;
+  if (bg) { g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, c.width, c.height, 14); g.fill(); }
+  g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, c.width / 2, 32);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+export function tag(text: string, size = 0.7, color = '#fff', bg = '#1b2130') {
+  const t = textTexture(text, color, bg); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  s.scale.set(size * t.image.width / 60, size, 1); s.renderOrder = 10; s.raycast = () => {}; return s;
+}
+const flat = (text: string, h: number, color = '#fff') => { const t = textTexture(text, color, ''); const m = mesh(new THREE.PlaneGeometry(h * t.image.width / 60, h), new THREE.MeshBasicMaterial({ map: t, transparent: true }), undefined, false); m.rotation.x = -Math.PI / 2; return m; };
+
+// ─── plaque ───
+export function buildBoard(xray: boolean): THREE.Group {
+  const g = new THREE.Group(), cu = SUB === 'cu', W = COLS + 3, D = 19.4, x0 = -2, z0 = -1.7, P = 40; // P : pixels par pas
+  const c = document.createElement('canvas'); c.width = W * P; c.height = Math.round(D * P); const k = c.getContext('2d')!;
+  const X = (col: number) => (col - x0) * P, Z = (mil: number) => (mil / 100 - z0) * P;
+  k.fillStyle = cu ? '#b87636' : '#ecE9dc'; k.fillRect(0, 0, c.width, c.height);
+  if (!cu) { k.fillStyle = '#c9c5b5'; k.fillRect(X(-1.1), Z(752), (COLS + 1.2) * P, 0.96 * P); }
+  for (const [rail, y] of [['+', -62], ['−', 162], ['+', 1438], ['−', 1662]] as const) { k.fillStyle = rail === '+' ? '#d62839' : '#2f6fd1'; k.fillRect(X(-0.6), Z(y) - 3, (COLS + 0.2) * P, 6); }
+  k.textAlign = 'center'; k.textBaseline = 'middle'; k.font = `700 ${P * 0.5}px system-ui,sans-serif`; k.fillStyle = cu ? '#3a2410' : '#6f6b5c';
+  for (const [r, y] of ROWS) for (const col of [-1.35, COLS + 0.35]) k.fillText(r.length === 1 ? r : r[1] === '+' ? '+' : '−', X(col), Z(y));
+  for (let i = 0; i < COLS; i++) if (i === 0 || (i + 1) % 5 === 0) for (const y of [215, 1385]) k.fillText(String(i + 1), X(i), Z(y));
+  for (const [, y] of ROWS) for (let i = 0; i < COLS; i++) {
+    if (cu) { k.fillStyle = '#e6c27a'; k.fillRect(X(i) - P * 0.27, Z(y) - P * 0.27, P * 0.54, P * 0.54); }
+    else { k.fillStyle = '#8f8c80'; k.fillRect(X(i) - P * 0.19, Z(y) - P * 0.19, P * 0.38, P * 0.38); k.fillStyle = '#121317'; k.fillRect(X(i) - P * 0.13, Z(y) - P * 0.13, P * 0.26, P * 0.26); }
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const see = { transparent: xray, opacity: xray ? 0.3 : 1 };
+  const body = box(W, 0.9, D, std(cu ? 0xa8662c : 0xdedac9, see), x0 + W / 2, -0.46, z0 + D / 2); body.castShadow = !xray; g.add(body);
+  const top = mesh(new THREE.PlaneGeometry(W, D), std(0xffffff, { map: tex, roughness: 0.65, transparent: xray, opacity: xray ? 0.55 : 1 }), new THREE.Vector3(x0 + W / 2, 0, z0 + D / 2), false); top.rotation.x = -Math.PI / 2; g.add(top);
+  // rayon X : les lames métalliques cachées sous le plastique (ce qui relie les trous entre eux)
+  if (xray && !cu) { const clip = metal(0xd9b25a);
+    for (let i = 0; i < COLS; i++) for (const z of [5, 11]) g.add(box(0.42, 0.12, 4.5, clip, i, -0.2, z));
+    for (const z of [0, 1, 15, 16]) g.add(box(COLS - 0.6, 0.12, 0.42, clip, (COLS - 1) / 2, -0.2, z)); }
+  return g;
+}
+
+// patte : sort du trou, monte puis rejoint le corps du composant
+const leg = (from: V, to: V, m = metal()) => tube([from.clone().setY(-0.3), from.clone().setY(to.y * 0.75), from.clone().lerp(to, 0.3).setY(to.y), to], 0.09, m);
+
+// corps allongé couché entre deux pattes : renvoie le groupe orienté de la 1re broche vers la 2e
+function axial(a: V, b: V, h: number, len: number) {
+  const mid = a.clone().add(b).multiplyScalar(0.5).setY(h); const dir = b.clone().sub(a).setY(0).normalize();
+  const body = new THREE.Group(); body.position.copy(mid); body.rotation.y = Math.atan2(-dir.z, dir.x);
+  const ends = [mid.clone().addScaledVector(dir, -len / 2), mid.clone().addScaledVector(dir, len / 2)];
+  return { body, legs: [leg(a, ends[0]), leg(b, ends[1])], mid };
+}
+const lying = (r: number, len: number, m: THREE.Material, x = 0) => { const o = cyl(r, len, m, x, 0, 0); o.rotation.z = Math.PI / 2; return o; };
+
+export interface PartView { group: THREE.Group; glow?: (i: number) => void; spin?: THREE.Object3D }
+export function buildPart(p: Part, pressed: boolean): PartView {
+  const g = new THREE.Group(), view: PartView = { group: g }; g.userData.partId = p.id;
+  const d = LIB[p.type], pins = partPins(p); if (!pins.length) return view;
+  const P = pins.map(q => at(q.x, q.y)), n = P.length, black = std(0x1c1f26, { roughness: 0.42 });
+  const centre = P.reduce((s, q) => s.add(q), new THREE.Vector3()).divideScalar(n);
+  const two = (h: number, len: number) => { const q = axial(P[0], P[1], h, len); g.add(...q.legs, q.body); return q; };
+  const name = (y: number) => { const t = tag(p.label, 0.55); t.position.set(centre.x, y, centre.z); g.add(t); };
+
+  if (p.type === 'ground') { g.add(cyl(0.3, 0.12, black, P[0].x, 0.07, P[0].z)); const t = tag('0 V', 0.6); t.position.set(P[0].x, 0.8, P[0].z); g.add(t); return view; }
+  if (p.type === 'battery') { for (const [i, q] of pins.entries()) g.add(cyl(0.26, 0.4, std(q.pin === '+' ? 0xd62839 : 0x1b1d22), P[i].x, 0.22, P[i].z)); return view; }
+
+  if (p.type === 'resistor') {
+    const q = two(0.75, 2.2), tan = std(0xd9bd86, { roughness: 0.55 });
+    q.body.add(lying(0.36, 1.7, tan), lying(0.46, 0.45, tan, -0.72), lying(0.46, 0.45, tan, 0.72));
+    bands(p.props.resistance).forEach((c, i) => q.body.add(lying(i === 0 || i === 3 ? 0.47 : 0.375, i === 3 ? 0.09 : 0.13, std(c, i > 1 && c === '#c9a227' ? { metalness: 0.7, roughness: 0.3 } : {}), [-0.72, -0.3, 0.02, 0.72][i])));
+    name(1.9); return view;
+  }
+  if (p.type === 'diode') { const q = two(0.65, 1.9); q.body.add(lying(0.38, 1.9, black), lying(0.39, 0.22, metal(), 0.6)); name(1.7); return view; }
+  if (p.type === 'capacitor') {
+    const C = parseValue(p.props.capacitance, 1e-7), dir = P[1].clone().sub(P[0]).normalize();
+    g.add(...[0, 1].map(i => leg(P[i], centre.clone().addScaledVector(dir, i ? 0.35 : -0.35).setY(0.9))));
+    const body = new THREE.Group(); body.position.copy(centre); body.rotation.y = Math.atan2(-dir.z, dir.x); g.add(body);
+    if (C >= 1e-6) { // chimique : bande « − » du côté de la 2e broche
+      body.add(cyl(0.9, 2.1, std(0x16171d, { roughness: 0.35 }), 0, 1.85, 0), cyl(0.82, 0.06, metal(), 0, 2.92, 0));
+      const stripe = mesh(new THREE.CylinderGeometry(0.915, 0.915, 2, 20, 1, true, Math.PI / 2 - 0.45, 0.9), std(0xc9ced6, { side: THREE.DoubleSide }), new THREE.Vector3(0, 1.85, 0)); body.add(stripe);
+      const value = flat(p.props.capacitance ?? '', 0.5, '#23262d'); value.position.y = 2.96; body.add(value); name(3.7);
+    } else { const disc = mesh(new THREE.SphereGeometry(0.8, 32, 20), std(0xd98a2b, { roughness: 0.45 }), new THREE.Vector3(0, 1.45, 0)); disc.scale.z = 0.38; body.add(disc);
+      const code = flat(capCode(C), 0.55, '#3d2200'); code.rotation.x = 0; code.position.set(0, 1.45, 0.32); body.add(code); name(2.8); }
+    return view;
+  }
+  if (p.type === 'led') {
+    const col = ledColor(p.props.color), dir = P[1].clone().sub(P[0]).normalize();
+    g.add(...[0, 1].map(i => leg(P[i], centre.clone().addScaledVector(dir, i ? 0.25 : -0.25).setY(1.2))));
+    const lens = std(col, { transparent: true, opacity: 0.8, roughness: 0.15, emissive: new THREE.Color(col), emissiveIntensity: 0 });
+    const body = new THREE.Group(); body.position.copy(centre).setY(1.2); body.rotation.y = Math.atan2(-dir.z, dir.x); g.add(body);
+    const rim = mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.18, 28, 1, false, Math.PI / 2 + 0.65, Math.PI * 2 - 1.3), lens); // méplat : côté cathode
+    body.add(rim, cyl(0.6, 0.8, lens, 0, 0.45, 0), mesh(new THREE.SphereGeometry(0.6, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), lens, new THREE.Vector3(0, 0.85, 0)));
+    const light = new THREE.PointLight(col, 0, 9, 1.6); light.position.y = 1.1; body.add(light);
+    view.glow = i => { lens.emissiveIntensity = i * 2.4; light.intensity = i * 22; }; name(3.1); return view;
+  }
+  if (p.type === 'button') {
+    for (const q of P) g.add(box(0.2, 0.6, 0.2, metal(), q.x, 0.1, q.z));
+    g.add(box(2.4, 0.8, 2.4, std(0x2c313c), centre.x, 0.75, centre.z), cyl(0.95, 0.12, metal(), centre.x, 1.2, centre.z), cyl(0.68, 0.55, std(pressed ? 0xff7a2b : 0x222730), centre.x, pressed ? 1.32 : 1.52, centre.z));
+    name(2.9); return view;
+  }
+  if (p.type === 'potentiometer') {
+    for (const q of P) g.add(box(0.18, 0.7, 0.18, metal(), q.x, 0.15, q.z));
+    g.add(box(2.8, 1.5, 2.2, std(0x1f5bd6), centre.x, 1.15, centre.z - 0.4));
+    const knob = new THREE.Group(); knob.position.set(centre.x, 2.3, centre.z - 0.4); knob.rotation.y = -(potPos(p) / 100 - 0.5) * Math.PI * 1.5;
+    knob.add(cyl(0.8, 0.9, std(0xd9b77e)), box(0.16, 0.06, 0.75, std(0x3a2a00), 0, 0.47, -0.36)); g.add(knob); name(3.7); return view;
+  }
+  if (p.type === 'npn' || (d.kind === 'P' && n === 3)) {
+    for (const q of P) g.add(box(0.16, 1.1, 0.12, metal(), q.x, 0.35, q.z));
+    const shape = new THREE.Shape(); shape.absarc(0, 0, 1.15, 0, Math.PI, false); shape.closePath();
+    const body = mesh(new THREE.ExtrudeGeometry(shape, { depth: 1.7, bevelEnabled: false, curveSegments: 24 }), black); body.rotation.x = -Math.PI / 2; body.scale.y = 0.75; body.position.set(centre.x, 0.9, centre.z + 0.35); g.add(body);
+    const t = flat(p.props.model ?? p.props.pn ?? '', 0.42); t.position.set(centre.x, 2.62, centre.z - 0.05); g.add(t);
+    pins.forEach((q, i) => { const s = tag(q.pin, 0.42, '#23262d', '#f4f2e8'); s.position.set(P[i].x, 0.5, P[i].z + 1); g.add(s); }); name(3.3); return view;
+  }
+  if (p.type === 'dip8' || (d.kind === 'P' && n >= 4)) {
+    const xs = P.map(q => q.x), zs = P.map(q => q.z), x1 = Math.min(...xs), x2 = Math.max(...xs), z1 = Math.min(...zs), z2 = Math.max(...zs);
+    for (const q of P) { const side = q.z > centre.z ? -1 : 1; g.add(box(0.28, 0.85, 0.12, metal(), q.x, 0.3, q.z), box(0.28, 0.12, 0.45, metal(), q.x, 0.72, q.z + side * 0.22)); }
+    const w = x2 - x1 + 0.9, dz = z2 - z1 - 0.35; g.add(box(w, 0.9, dz, black, centre.x, 1, centre.z));
+    g.add(cyl(0.3, 0.02, std(0x0a0b0e), x1 - 0.45, 1.46, centre.z, 20), cyl(0.12, 0.03, std(0x9aa1ae), x1 - 0.05, 1.46, z2 - 0.55, 12));
+    const t = flat(p.props.model ?? p.props.pn ?? p.label, 0.6); t.position.set(centre.x + 0.2, 1.47, centre.z); g.add(t);
+    pins.forEach((q, i) => { const s = tag(q.pin, 0.34, '#23262d', '#f4f2e8'); s.position.set(P[i].x, 0.45, P[i].z + (q.y / 100 > centre.z ? 0.6 : -0.6)); g.add(s); }); name(2.3); return view;
+  }
+  if (p.type === 'relay') { for (const q of P) g.add(box(0.2, 0.7, 0.2, metal(), q.x, 0.2, q.z)); g.add(box(4.9, 2.4, 2, std(0x2563eb), centre.x, 1.7, centre.z)); pins.forEach((q, i) => { const s = tag(q.pin, 0.4); s.position.set(P[i].x, 0.5, P[i].z + 1.4); g.add(s); }); name(3.6); return view; }
+  if (p.type === 'buzzer') { two(0.5, 0.6); g.add(cyl(1.15, 1, black, centre.x, 1.05, centre.z), cyl(0.2, 0.04, std(0x8b93a1), centre.x, 1.57, centre.z)); const plus = flat('+', 0.7); plus.position.set(centre.x - 0.6, 1.57, centre.z); g.add(plus); name(2.6); return view; }
+  if (p.type === 'motor') { two(0.5, 0.8); const body = lying(0.95, 2.1, metal(0xaeb4be)); body.position.set(centre.x, 1.3, centre.z); g.add(body);
+    const spin = new THREE.Group(); spin.position.set(centre.x + 1.4, 1.3, centre.z); const shaft = cyl(0.14, 0.7, metal()); shaft.rotation.z = Math.PI / 2; spin.add(shaft, box(0.15, 1.9, 0.35, std(0xffd54a), 0.35, 0, 0)); g.add(spin); view.spin = spin; name(3.1); return view; }
+  if (p.type === 'servo') { for (const [i, q] of P.entries()) g.add(box(0.18, 0.8, 0.18, std(['#7a4a22', '#d62839', '#f5a524'][i] ?? '#888'), q.x, 0.25, q.z)); g.add(box(3, 1.8, 1.4, std(0x1d4ed8), centre.x, 1.5, centre.z), cyl(0.45, 0.3, std(0xeeeeee), centre.x + 0.7, 2.5, centre.z), box(2.1, 0.15, 0.35, std(0xeeeeee), centre.x - 0.1, 2.7, centre.z)); name(3.6); return view; }
+  if (p.type === 'connector4') { g.add(box(4, 1, 1, black, centre.x, 0.55, centre.z)); for (const q of P) g.add(box(0.2, 1.1, 0.2, metal(0xc9a227), q.x, 0.9, q.z)); name(2.3); return view; }
+  // pièce du catalogue à une ou deux pattes
+  if (n >= 2) { const q = two(0.7, 1.9); q.body.add(lying(0.48, 1.9, std(0x3a414f))); } else g.add(cyl(0.45, 0.9, black, centre.x, 0.45, centre.z));
+  name(1.9); return view;
+}
+
+// carte programmable posée à côté de la plaque
+export function buildModule(p: Part): THREE.Group {
+  const g = new THREE.Group(); g.userData.partId = p.id; const pins = partPins(p); if (!pins.length || !isModule(p)) return g;
+  const xs = pins.map(q => q.x / 100), zs = pins.map(q => q.y / 100), cx = p.views.breadboard!.at[0] / 100, z1 = Math.min(...zs) - 1.5, z2 = Math.max(...zs) + 0.9;
+  g.add(box(6.8, 0.4, z2 - z1, std(p.type === 'uno' ? 0x00778b : p.type === 'pico' ? 0x2e7d32 : p.type === 'stm32' ? 0x1e4fa3 : 0x23262d), cx, -0.2, (z1 + z2) / 2));
+  g.add(box(2.4, 0.8, 1.2, metal(), cx, 0.4, z1 + 0.5), box(2.2, 0.35, 2.2, std(0x17191f), cx, 0.18, (z1 + z2) / 2));
+  for (const q of pins) { const x = q.x / 100, z = q.y / 100; g.add(box(0.5, 0.45, 0.5, std(0x111318), x, 0.22, z), box(0.14, 0.2, 0.14, metal(0xc9a227), x, 0.52, z));
+    const t = flat(q.pin, 0.42); t.position.set(x + (x < cx ? 1 : -1), 0.02, z); g.add(t); }
+  const t = tag(`${p.label} · ${BOARDS[p.type]?.name ?? p.type}`, 0.7); t.position.set(cx, 2, z1); g.add(t); void Math.max(...xs); return g;
+}
+
+// pile 9 V (ou coupleur) posée à côté de la plaque : renvoie aussi les départs des deux fils
+export function buildBattery(p: Part, x: number, z: number): { group: THREE.Group; plus: V; minus: V } {
+  const g = new THREE.Group(); g.userData.partId = p.id;
+  g.add(box(4.6, 2, 3.2, std(0x2b3340, { roughness: 0.35 }), x, 0.1, z), box(1.3, 2.02, 3.22, metal(0xc9a227), x - 1.66, 0.1, z), cyl(0.3, 0.45, metal(), x + 1.5, 1.3, z - 0.7), cyl(0.42, 0.45, metal(0x8b929e), x + 1.5, 1.3, z + 0.7));
+  const t = flat(p.props.voltage ?? '9V', 1.2); t.position.set(x, 1.12, z); g.add(t);
+  return { group: g, plus: new THREE.Vector3(x + 1.5, 1.55, z - 0.7), minus: new THREE.Vector3(x + 1.5, 1.55, z + 0.7) };
+}
+
+// fil volant : monte d'un trou et redescend dans l'autre, plus haut quand il est long
+export function wireCurve(a: V, b: V, lift = 0): THREE.CubicBezierCurve3 {
+  const h = 1.1 + Math.min(3.2, a.distanceTo(b) * 0.14) + lift;
+  return new THREE.CubicBezierCurve3(a.clone().setY(0.55), a.clone().lerp(b, 0.08).setY(h), a.clone().lerp(b, 0.92).setY(h), b.clone().setY(0.55));
+}
+export function buildWire(a: V, b: V, color: string, selected: boolean, lift = 0): { group: THREE.Group; curve: THREE.CubicBezierCurve3 } {
+  const g = new THREE.Group(), curve = wireCurve(a, b, lift), m = std(color, { roughness: 0.35, emissive: new THREE.Color(selected ? '#ffd54a' : '#000'), emissiveIntensity: selected ? 0.55 : 0 });
+  g.add(tube([], 0.17, m, curve));
+  for (const q of [a, b]) g.add(cyl(0.25, 0.6, std(0x16181e), q.x, 0.35, q.z, 12), cyl(0.07, 0.5, metal(), q.x, -0.1, q.z, 8));
+  return { group: g, curve };
+}
+export const holeAtPoint = (h: string, y = 0) => { const [x, z] = holeXY(h); return at(x, z, y); };
+export type { Circuit };

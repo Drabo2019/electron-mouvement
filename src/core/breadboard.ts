@@ -61,7 +61,7 @@ const holeUnder = (c: Circuit, [x, y]: [number, number]) => holeAt(x, y) ?? c.pa
 const jumperEnds = (c: Circuit, w: Wire) => [holeUnder(c, w.points[0]), holeUnder(c, w.points[w.points.length - 1])] as const;
 const bbWires = (c: Circuit) => c.wires.filter(w => w.view === 'breadboard' && w.points.length >= 2);
 
-class U { p = new Map<string, string>(); f(a: string): string { if (!this.p.has(a)) this.p.set(a, a); let r = a; while (this.p.get(r) !== r) r = this.p.get(r)!; this.p.set(a, r); return r; } u(a: string, b: string) { this.p.set(this.f(a), this.f(b)); } }
+export class U { p = new Map<string, string>(); f(a: string): string { if (!this.p.has(a)) this.p.set(a, a); let r = a; while (this.p.get(r) !== r) r = this.p.get(r)!; this.p.set(a, r); return r; } u(a: string, b: string) { this.p.set(this.f(a), this.f(b)); } }
 const keyOf = (id: number, pin: string) => `${id}.${pin}`;
 // les masses d'une carte sont reliées entre elles sur la carte
 const gndKeys = (p: Part) => isModule(p) ? Object.keys(LIB[p.type].pins).filter(isGnd) : [];
@@ -69,7 +69,7 @@ const gndKeys = (p: Part) => isModule(p) ? Object.keys(LIB[p.type].pins).filter(
 function joinInside(c: Circuit, u: U) { for (const p of c.parts) { const g = partPins(p).filter(q => gndKeys(p).includes(q.pin)); for (const q of g.slice(1)) u.u(strip(g[0].hole!), strip(q.hole!)); const first = new Map<string, string>(); for (const q of partPins(p)) if (q.hole) { const o = first.get(q.pin); if (o) u.u(o, strip(q.hole)); else first.set(q.pin, strip(q.hole)); } } }
 
 // Réseaux de la plaque : bandes reliées par les fils, à travers les boîtiers, et masses réunies, comme dans le simulateur.
-function boardUnion(c: Circuit): U {
+export function boardUnion(c: Circuit): U {
   const u = new U();
   for (const w of bbWires(c)) { const [a, b] = jumperEnds(c, w); if (a && b) u.u(strip(a), strip(b)); }
   joinInside(c, u);

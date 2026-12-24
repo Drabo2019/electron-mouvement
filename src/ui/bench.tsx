@@ -59,7 +59,7 @@ export function Project({ t, circuit, setCircuit }: { t: Dict; circuit: Circuit;
 }
 
 // Zoom (boutons, molette, pincement) et déplacement en faisant glisser le fond, par-dessus le cadrage calculé par la vue.
-export function useZoom(base: string, ref: RefObject<SVGSVGElement | null>) {
+export function useZoom(base: string, ref: RefObject<SVGSVGElement | null>, mounted: unknown = true) {
   const [z, setZ] = useState({ k: 1, x: 0, y: 0 }); const from = useRef<[number, number] | null>(null);
   const [bx, by, bw, bh] = base.split(' ').map(Number); const w = bw / z.k, h = bh / z.k;
   const zoom = (f: number) => setZ(s => ({ ...s, k: clampK(s.k * f) }));
@@ -87,8 +87,8 @@ export function useZoom(base: string, ref: RefObject<SVGSVGElement | null>) {
     el.addEventListener('pointerdown', down, true); el.addEventListener('pointermove', move, true);
     window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     return () => { el.removeEventListener('pointerdown', down, true); el.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
-  }, [ref]);
-  useEffect(() => { const el = ref.current; const wheel = (e: WheelEvent) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }; el?.addEventListener('wheel', wheel, { passive: false }); return () => el?.removeEventListener('wheel', wheel); }, [ref]);
+  }, [ref, mounted]);
+  useEffect(() => { const el = ref.current; const wheel = (e: WheelEvent) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }; el?.addEventListener('wheel', wheel, { passive: false }); return () => el?.removeEventListener('wheel', wheel); }, [ref, mounted]);
   return {
     viewBox: `${bx + (bw - w) / 2 + z.x} ${by + (bh - h) / 2 + z.y} ${w} ${h}`,
     start: (e: React.PointerEvent) => { from.current = [e.clientX, e.clientY]; },
