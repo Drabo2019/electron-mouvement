@@ -3,10 +3,12 @@
 // les indices de tableau sont des entiers vérifiés. Un programme importé ne peut donc agir que sur les broches et le moniteur série.
 
 import { trErr } from './errLang';
+import { CONSTANTS, HEADERS, LIBS, type Device, type Obj, type Query, type Screen } from './sensorlibs';
 export class SketchError extends Error { constructor(public line: number, message: string) { const m = `Ligne ${line} : ${message}`; super(trErr ? trErr(m) : m); } }
 export interface Hardware { pinMode(pin: number, mode: number): void; write(pin: number, value: number): void; read(pin: number): number; print(text: string): void; millis(): number;
   analogRead(pin: number): number /* -1 : pas d'entrée analogique */; analogWrite(pin: number, value: number): void; tone(pin: number, hz: number, ms: number): void; noTone(pin: number): void; servo(pin: number, deg: number): void /* -1 : détaché */;
-  pwm(pin: number, duty: number /* 0 à 1 */, hz: number): void /* MicroPython : PWM à fréquence choisie */ }
+  pwm(pin: number, duty: number /* 0 à 1 */, hz: number): void /* MicroPython : PWM à fréquence choisie */
+  device?(q: Query): Device | undefined; show?(id: number, s: Screen): void; pulseIn?(pin: number): number /* µs, 0 : pas d'écho */ }
 export interface Options { intBits?: 16 | 32; constants?: Record<string, number>; pinName?: (pin: number) => string }
 
 // ---------- Mots ----------
@@ -37,7 +39,7 @@ function lex(src: string): Tok[] {
           if (def[2]) throw new SketchError(line, 'les macros avec paramètres ne sont pas encore prises en charge.');
           const body = lex(def[3]).slice(0, -1).flatMap(t => (t.k === 'id' && defines.get(t.v)) || [t]);
           defines.set(def[1], body);
-        } else if (!/^#\s*include\s*[<"](Arduino|Servo|ESP32Servo)\.h[>"]/.test(s)) throw new SketchError(line, 'seule la bibliothèque Servo est prise en charge ; les autres bibliothèques (#include) pas encore.');
+        } else if (!HEADERS.has(/^#\s*include\s*[<"]([^>"]+)[>"]/.exec(s)?.[1] ?? '')) throw new SketchError(line, 'bibliothèque non prise en charge. Disponibles : Servo, Wire et celles des modules capteurs et afficheurs.');
       }
       line += s.split('\n').length - 1; i += s.length; continue;
     }
@@ -93,7 +95,7 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
   function* tick(): Gen<void> { if (++ops >= 400) { ops = 0; yield 1; } } // une boucle sans delay() ne bloque jamais la page
   const lookup = (c: Ctx, name: string): Box | undefined => { for (let i = c.scopes.length - 1; i >= 0; i--) { const b = c.scopes[i].get(name); if (b) return b; } return globals.get(name); };
 
-  const constants = new Map<string, number>(Object.entries({ HIGH: 1, LOW: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, true: 1, false: 0, PI: Math.PI, DEC: 10, HEX: 16, BIN: 2, ...opt.constants }));
+  const constants = new Map<string, number>(Object.entries({ HIGH: 1, LOW: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, true: 1, false: 0, PI: Math.PI, DEC: 10, HEX: 16, BIN: 2, ...CONSTANTS, ...opt.constants }));
   const declared: Map<string, { t: T; array: boolean }>[] = [new Map()]; // types connus à la compilation
   const typeOf = (name: string) => { for (let i = declared.length - 1; i >= 0; i--) { const d = declared[i].get(name); if (d) return d; } };
   const scoped = <R,>(f: () => R): R => { declared.push(new Map()); try { return f(); } finally { declared.pop(); } };
@@ -136,6 +138,8 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
     ['max', [2, 2, 'float', ([x, y]) => Math.max(x, y)]],
     ['constrain', [3, 3, 'float', ([x, a, b]) => Math.min(b, Math.max(a, x))]],
     ['map', [5, 5, 'long', ([x, a, b, c, d], l) => { if (a === b) throw new SketchError(l, 'map() : bornes d\'entrée identiques.'); return Math.trunc((x - a) * (d - c) / (b - a) + c); }]],
+    ['pulseIn', [2, 3, 'long', ([p], l) => Math.round(hw.pulseIn?.(pin(p, l)) ?? 0)]],
+    ['isnan', [1, 1, 'bool', ([x]) => +Number.isNaN(x)]],
     ['random', [1, 2, 'long', ([a, b]) => Math.floor(b === undefined ? Math.random() * a : a + Math.random() * (b - a))]],
   ]);
   const SAME = new Set(['abs', 'min', 'max', 'constrain']); // le type suit celui des arguments
@@ -197,6 +201,36 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
     } };
   }
 
+  // Objets des bibliothèques de modules : déclarés en haut du programme, construits à chaque lancement.
+  const objects = new Map<string, { lib: string; inst: Obj | null }>();
+  const builds: ((c: Ctx) => Gen<void>)[] = [];
+  let beat = { above: false }; // checkForBeat (heartRate.h) : un battement à chaque montée du signal
+  function declareObject(lib: string) {
+    const line = peek().line, def = LIBS[lib];
+    if (!def.headers.some(h => source.includes(h))) throw new SketchError(line, `ajoutez #include <${def.headers[0]}> en haut du programme.`);
+    do {
+      const name = ident(); const args: (Expr | string)[] = [];
+      const arg = () => { eat('&'); const t = peek(); if (t.k === 'id' && objects.has(t.v)) { next(); return t.v; } return expr(); };
+      const list_ = () => { if (!eat(')')) { do args.push(arg()); while (eat(',')); need(')'); } };
+      if (eat('(')) list_(); else if (eat('=')) { if (ident() !== lib) throw new SketchError(line, `« ${lib} » attendu après « = ».`); need('('); list_(); }
+      if (args.length < def.args[0] || args.length > def.args[1]) throw new SketchError(line, `${lib} : nombre d'arguments incorrect.`);
+      const o = { lib, inst: null as Obj | null }; objects.set(name, o);
+      builds.push(function* (c) {
+        const v: V[] = []; for (const a of args) v.push(typeof a === 'string' ? objects.get(a)!.inst as unknown as number : yield* a.run(c));
+        o.inst = def.make(v, { device: q => hw.device?.(q), show: (id, s) => hw.show?.(id, s), millis: () => hw.millis() });
+      });
+    } while (eat(','));
+    need(';');
+  }
+  function method(name: string, line: number): Expr {
+    const o = objects.get(name)!; need('.'); const m = ident(); need('('); const args = list(')');
+    const known = LIBS[o.lib].make([], { device: () => undefined, show: () => {}, millis: () => 0 }).methods; // la liste des méthodes
+    const sig = Object.hasOwn(known, m) ? known[m] : undefined;
+    if (!sig) throw new SketchError(line, `${name}.${m}() n'est pas encore pris en charge.`);
+    if (args.length < sig[0] || args.length > sig[1]) throw new SketchError(line, `${name}.${m}() : nombre d'arguments incorrect.`);
+    return { t: sig[2], run: function* (c) { const v: V[] = []; for (const a of args) v.push(yield* a.run(c)); return o.inst!.methods[m][3](v, args.map(a => a.t)); } };
+  }
+
   function primary(): Expr {
     const t = next(); const line = t.line;
     if (t.k === 'num') { const float = !/^0[xXbB]/.test(t.v) && /[.eE]/.test(t.v); const n = Number(t.v); return lit(float ? 'float' : n > 32767 && intBits === 16 || n > 2147483647 ? 'long' : 'int', n); }
@@ -211,6 +245,13 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
     if (name === 'sizeof') {
       need('('); const e = expr(); need(')');
       return { t: 'int', run: function* (c) { if (!e.array) return 1; const b = yield* e.ref!(c); return (b.v as Box[]).length; } };
+    }
+    if (objects.has(name)) return method(name, line);
+    if (name === 'Wire' && eat('.')) { ident(); need('('); list(')'); return lit('void', 0); } // Wire.begin() : le bus est prêt
+    if (name === 'F') { need('('); const e = expr(); need(')'); return e; } // texte gardé en mémoire flash
+    if (name === 'checkForBeat') {
+      need('('); const e = expr(); need(')');
+      return { t: 'bool', run: function* (c) { const above = +(yield* e.run(c)) > 100700; const rise = above && !beat.above; beat.above = above; return rise ? 1 : 0; } };
     }
     if (name === 'Serial') {
       if (!eat('.')) return lit('bool', 1);
@@ -399,6 +440,7 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
       if (!/#\s*include\s*[<"](ESP32)?Servo\.h[>"]/.test(source)) throw new SketchError(line, 'ajoutez #include <Servo.h> en haut du programme.');
       next(); do servos.set(ident(), { pin: -1, deg: 90 }); while (eat(',')); need(';'); continue;
     }
+    if (peek().k === 'id' && Object.hasOwn(LIBS, peek().v) && peek(1).k === 'id') { declareObject(next().v); continue; }
     if (!startsDecl()) throw new SketchError(line, UNSUPPORTED.has(peek().v) ? `« ${peek().v} » n'est pas encore pris en charge.` : 'déclaration de variable ou de fonction attendue.');
     const spec = typeSpec(); const name = ident();
     if (eat('(')) {
@@ -415,6 +457,8 @@ export function compile(source: string, opt: Options = {}): (hw: Hardware) => Ge
   return function* (hardware: Hardware) {
     hw = hardware; globals.clear(); statics.clear(); ops = 0; for (const s of servos.values()) { s.pin = -1; s.deg = 90; }
     const c: Ctx = { scopes: [], depth: 0 };
+    beat = { above: false };
+    for (const b of builds) yield* b(c);
     for (const s of top) yield* s(c);
     yield* fns.get('setup')!.body!({ scopes: [], depth: 1 });
     for (;;) { yield* tick(); yield* fns.get('loop')!.body!({ scopes: [], depth: 1 }); }

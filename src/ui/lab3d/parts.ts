@@ -8,6 +8,9 @@ import { COLS, ROWS, SUB, holeXY, isModule, partPins } from '../../core/breadboa
 import { BOARDS } from '../../core/boards';
 import { LIB, parseValue, potPos } from '../../core/library';
 import { bands, capCode, ledColor } from '../PartArt';
+import { drawScreen, moduleBox, moduleFeats, pinX } from '../ModuleArt';
+import { SENSORS } from '../../core/sensors';
+import type { Screen } from '../../core/sensorlibs';
 
 export type V = THREE.Vector3;
 export const at = (x: number, y: number, h = 0) => new THREE.Vector3(x / 100, h, y / 100); // coordonnées de plaque (mils) → scène
@@ -71,7 +74,7 @@ function axial(a: V, b: V, h: number, len: number) {
 }
 const lying = (r: number, len: number, m: THREE.Material, x = 0) => { const o = cyl(r, len, m, x, 0, 0); o.rotation.z = Math.PI / 2; return o; };
 
-export interface PartView { group: THREE.Group; glow?: (i: number) => void; spin?: THREE.Object3D }
+export interface PartView { group: THREE.Group; glow?: (i: number) => void; spin?: THREE.Object3D; screen?: (s?: Screen) => void }
 export function buildPart(p: Part, pressed: boolean): PartView {
   const g = new THREE.Group(), view: PartView = { group: g }; g.userData.partId = p.id;
   const d = LIB[p.type], pins = partPins(p); if (!pins.length) return view;
@@ -80,6 +83,7 @@ export function buildPart(p: Part, pressed: boolean): PartView {
   const two = (h: number, len: number) => { const q = axial(P[0], P[1], h, len); g.add(...q.legs, q.body); return q; };
   const name = (y: number) => { const t = tag(p.label, 0.55); t.position.set(centre.x, y, centre.z); g.add(t); };
 
+  if (d.kind === 'N') { sensorModule(p, P, view); name(4); return view; }
   if (p.type === 'ground') { g.add(cyl(0.3, 0.12, black, P[0].x, 0.07, P[0].z)); const t = tag('0 V', 0.6); t.position.set(P[0].x, 0.8, P[0].z); g.add(t); return view; }
   if (p.type === 'battery') { for (const [i, q] of pins.entries()) g.add(cyl(0.26, 0.4, std(q.pin === '+' ? 0xd62839 : 0x1b1d22), P[i].x, 0.22, P[i].z)); return view; }
 
@@ -147,6 +151,29 @@ export function buildPart(p: Part, pressed: boolean): PartView {
   // pièce du catalogue à une ou deux pattes
   if (n >= 2) { const q = two(0.7, 1.9); q.body.add(lying(0.48, 1.9, std(0x3a414f))); } else g.add(cyl(0.45, 0.9, black, centre.x, 0.45, centre.z));
   name(1.9); return view;
+}
+
+// module capteur ou afficheur : sa carte surélevée sur la barrette, ses composants en volume (description de ui/ModuleArt.tsx)
+function sensorModule(p: Part, P: V[], view: PartView) {
+  const s = SENSORS[p.type], g = view.group, b = moduleBox(p.type), H = 0.75;
+  const mid = P.reduce((a, q) => a.add(q), new THREE.Vector3()).divideScalar(P.length);
+  const m = new THREE.Group(); m.position.set(mid.x, H, mid.z); if (p.views.breadboard!.rot) m.rotation.y = Math.PI; g.add(m); // repère : milieu de la barrette
+  for (const q of P) g.add(box(0.22, 1.2, 0.22, metal(0xc9a227), q.x, 0.35, q.z), box(1, 0.45, 0.9, std(0x101115), q.x, 0.5, q.z));
+  m.add(box(b.w / 100, 0.16, b.h / 100, std(s.pcb), 0, 0, (b.y + b.h / 2) / 100));
+  s.pins.forEach((pin, i) => { const x = (pinX(p.type, i) - b.cx) / 100; const t = flat(pin, 0.42); t.rotation.z = Math.PI / 2; t.position.set(x, 0.1, -1.15); m.add(t, cyl(0.22, 0.08, metal(), x, 0.11, 0, 12)); });
+  let layer = 0;
+  for (const f of moduleFeats(p.type, p.props)) {
+    const x = f.x / 100, z = f.y / 100, z0 = 0.08, h = Math.max(0.03, f.z / 100), paint = () => std(f.c, f.c === '#c3c8d0' || f.c === '#c9a227' ? { metalness: 0.8, roughness: 0.3 } : {});
+    const lift = (layer++ % 7) * 0.002; // deux surfaces à la même hauteur scintillent
+    if (f.k === 'box') { m.add(box(f.w / 100, h + lift, f.h / 100, paint(), x, z0 + (h + lift) / 2, z)); if (f.t) { const t = flat(f.t, 0.4, '#c3c8d2'); t.position.set(x, z0 + h + 0.03, z); m.add(t); } }
+    else if (f.k === 'cyl') m.add(cyl(f.w / 200, h + lift, paint(), x, z0 + (h + lift) / 2, z));
+    else if (f.k === 'dome') m.add(mesh(new THREE.SphereGeometry(f.w / 200, 28, 16, 0, Math.PI * 2, 0, Math.PI / 2), std(f.c, { transparent: true, opacity: 0.9, roughness: 0.25 }), new THREE.Vector3(x, z0 + (p.type === 'pir' ? 1.2 : 0.55), z)));
+    else if (f.k === 'text') { const top = Math.max(0, ...moduleFeats(p.type, p.props).filter(o => o.k !== 'text' && Math.abs(o.x - f.x) <= o.w / 2 && Math.abs(o.y - f.y) <= o.h / 2).map(o => o.z / 100)); const t = flat(f.t!, f.h / 80, f.c); t.position.set(x, z0 + top + 0.05, z); m.add(t); }
+    else { const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = Math.round(640 * f.h / f.w);
+      const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+      const face = mesh(new THREE.PlaneGeometry(f.w / 100, f.h / 100), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), new THREE.Vector3(x, z0 + h + 0.04, z), false); face.rotation.x = -Math.PI / 2; m.add(face);
+      view.screen = sc => { drawScreen(canvas.getContext('2d')!, canvas.width, canvas.height, p.type, sc); tex.needsUpdate = true; }; view.screen(); }
+  }
 }
 
 // circuit imprimé d'une carte : le même dessin qu'en 2D, rendu une fois par modèle

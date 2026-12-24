@@ -48,7 +48,7 @@ const arm = (powered: boolean) => {
 assert.deepEqual(Object.values(run(arm(true)).servos), [30]); assert.equal(run(arm(true)).serial, '30');
 assert.deepEqual(Object.values(run(arm(false)).servos), [90]);
 assert.throws(() => compile('Servo s;\nvoid setup(){}\nvoid loop(){}'), (e: Error) => e instanceof SketchError && /Servo\.h/.test(e.message));
-assert.throws(() => compile('#include <Wire.h>\nvoid setup(){}\nvoid loop(){}'), /bibliothèque/);
+assert.throws(() => compile('#include <WiFi.h>\nvoid setup(){}\nvoid loop(){}'), /bibliothèque/);
 
 // export Wokwi : noms de broches, bibliothèque ; export KiCad : rien d'écarté hormis la carte
 const w = exportWokwi(arm(true)); assert.deepEqual(w.warnings, []);

@@ -3,6 +3,8 @@
 import type { Part } from '../core/circuit';
 import { LIB, parseValue } from '../core/library';
 import BoardArt, { boardLook } from './BoardArt';
+import ModuleArt from './ModuleArt';
+import type { Screen } from '../core/sensorlibs';
 
 const BAND = ['#111111', '#7c3f00', '#d62839', '#f57c00', '#fbc02d', '#2e7d32', '#1565c0', '#7b1fa2', '#757575', '#f5f5f5'];
 const GOLD = '#c9a227', SILVER = '#b8bcc4';
@@ -43,10 +45,11 @@ function CatArt({ p }: { p: Part }) {
     <rect x={-140} y={-76} width={w} height={152} rx={10} fill="#20242c" {...s} /><Shade x={-140} y={-76} w={w} h={152} r={10} /><path d="M-140-26A26 26 0 0 1-140 26" fill="#0c0e12" stroke="rgba(255,255,255,.25)" strokeWidth={4} /><circle cx={-98} cy={42} r={11} fill="#8b93a1" stroke="none" /></g>;
 }
 
-export default function PartArt({ p, glow }: { p: Part; glow: number }) {
+export default function PartArt({ p, glow, screen }: { p: Part; glow: number; screen?: Screen }) {
   const s = { stroke: 'rgba(0,0,0,.55)', strokeWidth: 6, strokeLinecap: 'round' } as const;
   const legs = <Leg d="M-200 0H200" />;
   if (LIB[p.type]?.kind === 'P') return <CatArt p={p} />;
+  if (LIB[p.type]?.kind === 'N') return <ModuleArt type={p.type} props={p.props} screen={screen} />;
   switch (p.type) {
     case 'resistor': { const [a, b, c, d] = bands(p.props.resistance); return <g>{legs}
       <path d="M-128-26C-150-26-150 26-128 26H128C150 26 150-26 128-26Z" fill="#dcc08a" {...s} /><rect x={-110} y={-40} width={220} height={80} rx={34} fill="#e6cc96" {...s} />

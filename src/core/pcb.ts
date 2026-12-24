@@ -1,6 +1,7 @@
 // Circuit imprimé : empreintes à trous traversants, réseaux, chevelu, placement, routage auto (A*), DRC. Unités : mils, y vers le bas.
 import type { Circuit, Part, Wire } from './circuit';
 import { LIB, canonPin, npnOf, parseValue } from './library';
+import { SENSORS } from './sensors';
 
 export const PAD_D = 60, DRILL = 32, CLEAR = 8, TRACK_W = 16, GRID = 25, VIA_D = 32, VIA_DRILL = 16, VIA_COST = 10;
 export interface Via { id: number; x: number; y: number; gnd?: boolean; stitch?: boolean; gen?: 'pcb' /* posé par le routeur */ } // gnd : via de masse, relié au plan ; stitch : posé par la couture auto
@@ -39,6 +40,8 @@ export const FOOT: Record<string, FP> = {
   // DIP-8 : pas 2,54 mm, rangées à 7,62 mm ; broche 1 en bas à gauche, encoche à gauche
   dip8: { pads: { '1': [-150, 150], '2': [-50, 150], '3': [50, 150], '4': [150, 150], '5': [150, -150], '6': [50, -150], '7': [-50, -150], '8': [-150, -150] }, body: { kind: 'rect', w: 400, h: 220 }, mark: [[-200, -35], [-170, -25], [-160, 0], [-170, 25], [-200, 35]] },
 };
+// modules : barrette femelle au pas de 2,54 mm, le module s'y enfiche
+for (const [type, s] of Object.entries(SENSORS)) { const n = s.pins.length; FOOT[type] = { pads: Object.fromEntries(s.pins.map((pin, i) => [pin, [i * 100 - (n - 1) * 50, 0] as Pt])), drill: 40, body: { kind: 'rect', w: n * 100, h: 100 }, mark: [[-n * 50, -50], [-n * 50, 50]] }; }
 // TO-92 aux pattes écartées à 2,54 mm, face plate vers le bas (repère). L'ordre des pastilles 1 à 3 dépend du modèle.
 const to92 = (order: string): FP => ({ pads: Object.fromEntries([...order].map((pin, i) => [pin, [(i - 1) * 100, 0] as Pt])), body: { kind: 'rect', w: 300, h: 180 }, mark: [[-150, 60], [150, 60]] });
 FOOT.npn = to92('CBE');

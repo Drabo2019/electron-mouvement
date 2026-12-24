@@ -1,4 +1,5 @@
 import { BOARDS, SUPPLY, isGnd, type Io } from '../core/boards';
+import { SENSORS, outputs, vccPin } from '../core/sensors';
 import type { Circuit } from '../core/circuit';
 import { LIB, canonPin, coilOf, npnOf, parseValue, potPos } from '../core/library';
 import { opampOf } from './opamp';
@@ -31,7 +32,7 @@ export function diodeModel(type: string, prop: string) {
   return { is: 2.5e-9, n: 1.75 };
 }
 
-export function buildNetlist(c: Circuit, io?: Io): Netlist {
+export function buildNetlist(c: Circuit, io?: Io, supply?: Record<number, number>): Netlist {
   const parent = new Map<string, string>();
   const find = (k: string): string => { if (!parent.has(k)) parent.set(k, k); let r = k; while (parent.get(r) !== r) r = parent.get(r)!; parent.set(k, r); return r; };
   const union = (a: string, b: string) => { parent.set(find(a), find(b)); };
@@ -140,6 +141,18 @@ export function buildNetlist(c: Circuit, io?: Io): Netlist {
       }
       warnings.push(`${p.label} (${p.props.pn ?? p.type}) : pièce du catalogue, non simulée.`); continue; }
     if (d.kind === 'M') continue; // traitées après : elles ajoutent des nœuds internes
+    // module : sa consommation entre VCC et GND, et ses sorties (une fois sa tension d'alimentation connue)
+    if (d.kind === 'N') {
+      const s = SENSORS[p.type], at = (pin: string) => pinNode.get(`${p.id}.${pin}`)!, vcc = vccPin(p.type);
+      for (const pin of s.pins) if (!s.optional?.includes(pin) && !c.wires.some(w => w.view === 'schematic' && [w.from, w.to].some(e => e && e.part === p.id && e.pin === pin))) warnings.push(`${p.label}.${pin} n'est pas reliée.`);
+      elements.push({ kind: 'R', label: p.label, partId: p.id, a: at(vcc), b: at('GND'), value: (s.vmin + s.vmax > 8 ? 5 : 3.3) / (s.mA / 1000) });
+      for (const [pin, v] of Object.entries(outputs(p.type, p.props, supply?.[p.id] ?? 0))) {
+        const label = `${p.label}.${pin}`;
+        if (v <= 0) elements.push({ kind: 'R', label, partId: p.id, a: at(pin), b: at('GND'), value: 100 });
+        else { const mid = ++n; elements.push({ kind: 'V', label: `${label}.v`, partId: p.id, a: mid, b: at('GND'), value: v, hidden: true }, { kind: 'R', label, partId: p.id, a: mid, b: at(pin), value: 100 }); }
+      }
+      continue;
+    }
     const used = (pin: string) => c.wires.some(w => w.view === 'schematic' && ((w.from && key(w.from.part, w.from.pin) === `${p.id}.${pin}`) || (w.to && key(w.to.part, w.to.pin) === `${p.id}.${pin}`)));
     if (d.kind === 'X') { if (p.type === 'dip8') { if (p.props.model === 'NE555') ne555.push({ id: p.id, label: p.label, used }); else warnings.push(`${p.label} : circuit intégré non simulé.`); } continue; }
     if (d.kind === 'Q') {

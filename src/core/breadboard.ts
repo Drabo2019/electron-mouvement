@@ -2,6 +2,7 @@
 import type { Circuit, Part, Wire } from './circuit';
 import { isGnd } from './boards';
 import { LIB, canonPin, npnOf, pinPos } from './library';
+import { SENSORS } from './sensors';
 
 // Tailles de plaque (colonnes) et support : « bb » = plaque sans soudure à bandes de 5 trous, « cu » = plaque cuivrée sans soudure (plots isolés + plan de masse).
 export const SIZES = { mini: 17, half: 30, full: 63, xl: 126 } as const; export type Size = keyof typeof SIZES; export type Sub = 'bb' | 'cu';
@@ -28,10 +29,10 @@ export const GAP_Y = 800; // milieu de la rainure : un circuit DIP s'y pose à c
 const pinCount = (p: Part) => Object.keys(LIB[p.type]?.pins ?? {}).length;
 // pièce du catalogue à 4 broches ou plus : posée comme un boîtier DIP ; à 3 broches : en ligne, comme un transistor
 const catDip = (p: Part) => LIB[p.type]?.kind === 'P' && pinCount(p) >= 4;
-export const isMulti = (p: Part) => ['X', 'S', 'Q', 'K', 'T'].includes(LIB[p.type]?.kind) || (LIB[p.type]?.kind === 'P' && pinCount(p) >= 3);
+export const isMulti = (p: Part) => ['X', 'S', 'Q', 'K', 'T', 'N'].includes(LIB[p.type]?.kind) || (LIB[p.type]?.kind === 'P' && pinCount(p) >= 3);
 export const straddles = (p: Part) => p.type === 'dip8' || p.type === 'button' || catDip(p);
 // milieu horizontal d'un boîtier, par rapport à « at » : centre du demi-tour
-export const midX = (p: Part) => catDip(p) ? (Math.ceil(pinCount(p) / 2) - 3) * 50 : LIB[p.type]?.kind === 'X' ? 50 : 0;
+export const midX = (p: Part) => LIB[p.type]?.kind === 'N' ? (pinCount(p) % 2 ? 0 : 50) : catDip(p) ? (Math.ceil(pinCount(p) / 2) - 3) * 50 : LIB[p.type]?.kind === 'X' ? 50 : 0;
 // Pièces à plusieurs broches : 4 colonnes à partir de « at » (-100 à +200). DIP : 1 à 4 en bas, 5 à 8 en haut ; rot 180 : demi-tour.
 function multiPins(p: Part): [string, number, number][] {
   // poussoir à cheval sur la rainure : les deux broches d'une même colonne sont reliées dans le boîtier
@@ -39,6 +40,8 @@ function multiPins(p: Part): [string, number, number][] {
   // relais : ses pattes ne sont pas au pas de la plaque, on le raccorde par 5 fils sur des colonnes voisines
   if (p.type === 'relay') return Object.keys(LIB.relay.pins).map((pin, i) => [pin, (i - 2) * 100, 0]);
   const flip = ((((p.views.breadboard?.rot ?? 0) % 360) + 360) % 360) >= 180;
+  // module : sa barrette s'enfiche en ligne, un trou par broche
+  if (LIB[p.type].kind === 'N') { const names = Object.keys(LIB[p.type].pins), n = names.length; return names.map((pin, i) => [pin, ((flip ? n - 1 - i : i) - Math.floor((n - 1) / 2)) * 100, 0]); }
   if (LIB[p.type].kind === 'P') {
     const names = Object.keys(LIB[p.type].pins), n = names.length, h = Math.ceil(n / 2);
     if (n === 3) return names.map((pin, i) => [pin, (flip ? 1 - i : i - 1) * 100, 0]);
@@ -131,6 +134,16 @@ export function autoPlace(c: Circuit): { circuit: Circuit; warnings: string[] } 
     if (isModule(p)) { const taken = new Set(parts.filter(isModule).map(q => q.views.breadboard?.at[0])); let x = MOD_X; while (taken.has(x)) x -= MOD_STEP; return at(p, x, MOD_Y); }
     const set = occupied({ ...c, parts }), taken = strips();
     const clear = (q: Part) => partPins(q).every(x => x.hole && !set.has(x.hole) && !taken.has(strip(x.hole)));
+    if (LIB[p.type].kind === 'N') {
+      const span = (q: Part) => { const x = partPins(q).map(k => k.x), m = (Math.min(...x) + Math.max(...x)) / 2, w = SENSORS[q.type].w / 2; return [m - w, m + w, q.views.breadboard!.rot ? 1 : 0]; };
+      const others = parts.filter(q => q.id !== p.id && LIB[q.type]?.kind === 'N' && q.views.breadboard).map(span);
+      const spots = (['a', 'j'] as const).flatMap(r => Array.from({ length: COLS }, (_, col) => { const q = at(p, col * 100, rowY(r)); if (r === 'j') q.views.breadboard!.rot = 180; return q; })).filter(clear); // en bas, la carte dépasse vers le bas
+      const apart = (q: Part) => { const [a, b, side] = span(q); return others.every(([c, d, s]) => s !== side || b <= c || a >= d); };
+      const inside = (q: Part) => span(q)[0] >= -150; // la carte programmable est à gauche de la plaque : on ne la recouvre pas
+      const q = spots.find(q => inside(q) && apart(q)) ?? spots.find(apart) ?? spots.find(inside) ?? spots[0];
+      if (!q) { warnings.push(`${p.label} : plus de place sur la plaque.`); return p; }
+      return q;
+    }
     if (isMulti(p)) {
       for (const r of straddles(p) ? [GAP_Y] : [rowY('a'), rowY('j')]) for (let col = 1; col <= COLS - 2; col++) { const q = at(p, col * 100, r); if (clear(q)) return q; }
       warnings.push(`${p.label} : plus de place sur la plaque.`); return p;

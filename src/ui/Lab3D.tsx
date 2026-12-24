@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
 import type { Circuit, Part } from '../core/circuit';
+import type { Screen } from '../core/sensorlibs';
 import { COLS, SUB, holeAt, isModule, partPins, strip, syncBoard } from '../core/breadboard';
 import { LIB, fmt } from '../core/library';
 import { stripVolts, wireCurrents } from '../core/flow';
@@ -18,7 +19,7 @@ export interface Panel { key: string; x: number; w: number; node: ReactElement; 
 export interface Cord { key: string; from: string; to: string; color: string; clear?: () => void } // from : « appareil:prise »
 
 interface Props {
-  lang: string; circuit: Circuit; res: SimResult | null; panels: Panel[]; cords: Cord[]; wires: { id: number; col: string; a: number[]; b: number[] }[];
+  lang: string; circuit: Circuit; res: SimResult | null; screens?: Record<number, Screen>; panels: Panel[]; cords: Cord[]; wires: { id: number; col: string; a: number[]; b: number[] }[];
   sel: { k: 'part' | 'wire'; id: number } | null; pend: string | null; aiming: boolean; // une pointe ou un fil attend son trou : composants et fils ne sont plus des cibles
   guide: string[]; pressed: ReadonlySet<number>; pos: Record<string, [number, number]>;
   onHole: (hole: string) => void; onPart: (p: Part) => 'drag' | 'done'; onMovePart: (id: number, x: number, y: number) => void; onDragStart: () => void;
@@ -139,6 +140,9 @@ export default function Lab3D(props: Props) {
 
   // cadrage à l'ouverture et au changement de plaque (après la construction : avec ou sans appareils)
   useEffect(() => { if (ready) frame('iso'); }, [ready, size]);
+
+  // écrans des afficheurs : redessinés sans reconstruire les pièces
+  useEffect(() => { for (const [id, v] of world.current.views) v.screen?.(props.screens?.[id]); st.current?.render(); }, [ready, sig, JSON.stringify(Object.values(props.screens ?? {}).map(s => s.lines ?? s.px?.join('')))]);
 
   // luminosité des LED et rotation des moteurs : à chaque image de la simulation, sans rien reconstruire
   useEffect(() => {

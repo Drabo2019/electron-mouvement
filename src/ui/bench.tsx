@@ -8,23 +8,29 @@ import { clampK, pinch } from '../core/zoom';
 import { detectLang, type Dict } from '../i18n';
 import { ct } from './catText';
 import MissionCard from './MissionCard';
+import { moduleBox } from './ModuleArt';
+import { st } from './sensorText';
+import { SENSORS, reading, sensorName } from '../core/sensors';
+import { connectDemo, demoBoard } from '../core/sensordemos';
 import { MissionCtx } from './missionContext';
 import PartArt from './PartArt';
 
-const CATS = [['cat_mcu', ['esp32', 'uno', 'pico', 'stm32', 'pic']], ['cat_passive', ['resistor', 'potentiometer', 'capacitor']], ['cat_semi', ['led', 'diode', 'npn', 'dip8']], ['cat_power', ['battery', 'ground']], ['cat_act', ['button', 'buzzer', 'servo', 'motor', 'relay']], ['cat_conn', ['connector4']]] as const;
+const DISPLAYS = ['oled', 'lcd1602'];
+const CATS = [['cat_mcu', ['esp32', 'uno', 'pico', 'stm32', 'pic']], ['cat_passive', ['resistor', 'potentiometer', 'capacitor']], ['cat_semi', ['led', 'diode', 'npn', 'dip8']], ['cat_power', ['battery', 'ground']], ['cat_act', ['button', 'buzzer', 'servo', 'motor', 'relay']], ['cat_conn', ['connector4']], ['cat_sensor', Object.keys(SENSORS).filter(k => !DISPLAYS.includes(k))], ['cat_display', DISPLAYS]] as const;
+const partName = (t: Dict, k: string) => SENSORS[k] ? sensorName(k, detectLang()) : t.part_names[k] ?? LIB[k].name;
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const CENTER: Record<string, number> = { dip8: 50, button: 100, connector4: 50 };
 
 // q / setQ : texte de recherche partagé avec le catalogue (une seule barre pour les pièces de base et le catalogue)
 export function Palette({ t, add, q: q0, setQ: setQ0 }: { t: Dict; add: (type: string) => void; q?: string; setQ?: (q: string) => void }) {
   const [q1, setQ1] = useState(''); const [cat, setCat] = useState(''); const q = q0 ?? q1, setQ = setQ0 ?? setQ1; const ph = q0 === undefined ? t.search : ct(detectLang()).s('ph');
-  const types: string[] = CATS.filter(([k]) => !cat || k === cat).flatMap(([, l]): string[] => [...l]).filter(k => plain(`${LIB[k].name} ${t.part_names[k] ?? ''} ${k} ${LIB[k].def}`).includes(plain(q.trim())));
+  const types: string[] = CATS.filter(([k]) => !cat || k === cat).flatMap(([, l]): string[] => [...l]).filter(k => plain(`${LIB[k].name} ${partName(t, k)} ${k} ${LIB[k].def}`).includes(plain(q.trim())));
   return <>
     <input type="search" aria-label={ph} placeholder={ph} value={q} onChange={e => setQ(e.target.value)} />
-    <select aria-label={t.cat_all} value={cat} onChange={e => setCat(e.target.value)}><option value="">{t.cat_all}</option>{CATS.map(([k]) => <option key={k} value={k}>{t[k]}</option>)}</select>
+    <select aria-label={t.cat_all} value={cat} onChange={e => setCat(e.target.value)}><option value="">{t.cat_all}</option>{CATS.map(([k]) => <option key={k} value={k}>{k === 'cat_sensor' || k === 'cat_display' ? st(detectLang(), k) : t[k]}</option>)}</select>
     <div className="tiles">{types.map(k => { const d = LIB[k]; return <button key={k} onClick={() => add(k)}>
-      <svg viewBox={`${(CENTER[k] ?? 0) - 260} -125 520 250`} aria-hidden="true"><PartArt p={{ id: 0, type: k, label: '', props: d.prop ? { [d.prop]: d.def } : {}, views: {} }} glow={k === 'led' ? 0.7 : 0} /></svg>
-      <span>{t.part_names[k] ?? d.name}</span></button>; })}</div>
+      <svg viewBox={SENSORS[k] ? `${moduleBox(k).x - 20} ${moduleBox(k).y - 20} ${moduleBox(k).w + 40} ${moduleBox(k).h + 40}` : `${(CENTER[k] ?? 0) - 260} -125 520 250`} aria-hidden="true"><PartArt p={{ id: 0, type: k, label: '', props: d.prop ? { [d.prop]: d.def } : {}, views: {} }} glow={k === 'led' ? 0.7 : 0} /></svg>
+      <span>{partName(t, k)}</span></button>; })}</div>
   </>;
 }
 
@@ -42,8 +48,26 @@ export function PartFields({ t, part, patch }: { t: Dict; part: Part; patch: (f:
     {d.prop && <div><label>{t.ed_value}</label>{part.type === 'led' ? pick('color', COLORS) : part.type === 'relay' ? pick('coil', Object.keys(COILS)) : part.type === 'npn' ? pick('model', Object.keys(NPNS))
       : part.type === 'dip8' ? pick('model', [...new Set([d.def, ...Object.keys(ICS), part.props.model ?? d.def])]) : <input aria-label={t.ed_value} value={part.props[d.prop] ?? ''} onChange={set(d.prop)} />}</div>}
     {part.type === 'button' && <select aria-label="NO / NC" value={part.props.contact ?? 'NO'} onChange={set('contact')}><option>NO</option><option>NC</option></select>}
+    {SENSORS[part.type] && <SensorFields part={part} patch={patch} />}
     {isSpdt(part) && <select aria-label="1 / 2" value={part.props.pos ?? '1'} onChange={() => patch(flip)}><option value="1">COM → 1</option><option value="2">COM → 2</option></select>}
   </>;
+}
+
+// Réglages d'un capteur : ce qu'il « voit ». Le programme lit ces valeurs en direct.
+export function SensorFields({ part, patch }: { part: Part; patch: (f: (p: Part) => Part) => void }) {
+  const lang = detectLang(), s = SENSORS[part.type]; if (!s) return null;
+  const set = (k: string, v: string) => patch(p => ({ ...p, props: { ...p.props, [k]: v } }));
+  return <div className="sensor"><p style={{ margin: '4px 0', fontWeight: 700 }}>{sensorName(part.type, lang)}</p>
+    {s.inputs.map(i => { const v = reading(part.props, part.type, i.key), name = st(lang, i.key); return i.max === 1
+      ? <label key={i.key} className="row"><input type="checkbox" style={{ width: 'auto' }} checked={!!v} onChange={e => set(i.key, e.target.checked ? '1' : '0')} /> {name}</label>
+      : <label key={i.key} style={{ display: 'block' }}>{name} : <b>{v} {i.unit}</b><input type="range" style={{ width: '100%' }} min={i.min} max={i.max} step={i.step} value={v} aria-label={name} onChange={e => set(i.key, e.target.value)} /></label>; })}
+  </div>;
+}
+// Bouton « brancher et programmer » d'un module.
+export function Demo({ circuit, part, commit }: { circuit: Circuit; part: Part; commit: (c: Circuit) => void }) {
+  if (!SENSORS[part.type]) return null;
+  const lang = detectLang();
+  return demoBoard(circuit) ? <button className="p" onClick={() => commit(connectDemo(circuit, part.id))}>{st(lang, 'demo')}</button> : <p className="hint">{st(lang, 'demoHint')}</p>;
 }
 
 export function NextStep({ t, circuit, view, run }: { t: Dict; circuit: Circuit; view: View; run: (a: Act) => void }) {

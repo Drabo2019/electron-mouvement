@@ -75,7 +75,7 @@ function model(p: Part): THREE.Group {
       const cap = cyl(1.75, 1.7, std('#2a2a2e', 0.45), 32); cap.position.y = 4.45; g.add(cap);
       for (const [, x, z] of P) g.add(lead([[x, -BOARD_T - LEAD_OUT, z], [x, 0.3, z], [x, 1.2, z], [x * 0.78, 1.8, z * 0.9]], 0.3));
       break; }
-    case 'connector4': case 'servo': {
+    case 'connector4': case 'servo': case 'oled': case 'lcd1602': case 'dht22': case 'ds18b20': case 'bme280': case 'bh1750': case 'mpu6050': case 'max30102': case 'hcsr04': case 'pir': case 'soil': case 'mq2': case 'ldrmod': case 'irobst': case 'ds3231': {
       const n = P.length; const pitch = 2.54; const w = n * pitch; const x0 = -((n - 1) / 2) * pitch;
       const b = box(w, 2.5, 2.54, BLACK()); b.position.y = 1.25; g.add(b);
       for (let i = 0; i < n; i++) { const x = x0 + i * pitch; const pn = box(0.64, 15.1, 0.64, GOLD()); pn.position.set(x, (H - BOARD_T - LEAD_OUT) / 2, 0); g.add(pn); }

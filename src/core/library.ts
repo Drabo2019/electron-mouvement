@@ -1,7 +1,8 @@
 // Bibliothèque minimale de pièces (unités : mils, grille 100). Les pièces .dez inconnues restent affichées comme boîtes.
 import { BOARDS, boardPins } from './boards';
 import type { Circuit, Part } from './circuit';
-export type Kind = 'P' | 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'K' | 'T' | 'X' | 'M'; // T : potentiomètre et servomoteur (3 broches) ; S : bouton poussoir ; Q : transistor ; K : relais ; X : pièce à plusieurs broches ; M : carte programmable
+import { SENSORS } from './sensors';
+export type Kind = 'P' | 'R' | 'C' | 'D' | 'V' | 'G' | 'S' | 'Q' | 'K' | 'T' | 'X' | 'M' | 'N'; // N : module capteur ou afficheur (barrette en ligne, core/sensors.ts) ; T : potentiomètre et servomoteur (3 broches) ; S : bouton poussoir ; Q : transistor ; K : relais ; X : pièce à plusieurs broches ; M : carte programmable
 export interface PartDef { type: string; kind: Kind; prefix: string; pins: Record<string, [number, number]>; prop: string; def: string; name: string; sym?: string /* forme du symbole (pièces du catalogue) */ }
 export const LIB: Record<string, PartDef> = {
   resistor: { type: 'resistor', kind: 'R', prefix: 'R', pins: { '1': [-200, 0], '2': [200, 0] }, prop: 'resistance', def: '1k', name: 'Résistance' },
@@ -19,6 +20,7 @@ export const LIB: Record<string, PartDef> = {
   potentiometer: { type: 'potentiometer', kind: 'T', prefix: 'P', pins: { '1': [-200, 0], '2': [0, -200], '3': [200, 0] }, prop: 'resistance', def: '10k', name: 'Potentiomètre' },
   buzzer: { type: 'buzzer', kind: 'R', prefix: 'BZ', pins: { '+': [-200, 0], '-': [200, 0] }, prop: '', def: '', name: 'Buzzer passif (piézo)' },
   servo: { type: 'servo', kind: 'T', prefix: 'SV', pins: { GND: [-200, 100], VCC: [-200, 0], SIG: [-200, -100] }, prop: '', def: '', name: 'Servomoteur' },
+  ...Object.fromEntries(Object.entries(SENSORS).map(([type, s]): [string, PartDef] => [type, { type, kind: 'N', prefix: s.prefix, pins: Object.fromEntries(s.pins.map((p, i) => [p, [-200, (i - Math.floor(s.pins.length / 2)) * 100]])), prop: '', def: '', name: s.names[0] }])),
   ground: { type: 'ground', kind: 'G', prefix: 'GND', pins: { G: [0, 0] }, prop: '', def: '', name: 'Masse' },
   ...Object.fromEntries(Object.entries(BOARDS).map(([type, b]): [string, PartDef] => [type, { type, kind: 'M', prefix: b.prefix, pins: boardPins(b), prop: '', def: '', name: b.name }])),
 };
@@ -53,7 +55,7 @@ export function spot(c: Circuit, type: string): [number, number] {
 // Tolère les noms de broches d'autres sources (pin1, anode, plus...).
 export function canonPin(type: string, pin: string): string {
   const p = pin.toLowerCase(); const d = LIB[type]; if (!d) return pin;
-  if (pin in d.pins || d.kind === 'M' || d.kind === 'T') return pin;
+  if (pin in d.pins || d.kind === 'M' || d.kind === 'T' || d.kind === 'N') return pin;
   if (d.kind === 'X') return /\d+/.exec(pin)?.[0] ?? pin;
   if (d.kind === 'R' || d.kind === 'C' || d.kind === 'S') return /1|a$/.test(p) ? '1' : '2';
   if (d.kind === 'D') return /^a|anode|\+/.test(p) ? 'A' : 'K';

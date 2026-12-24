@@ -1,4 +1,5 @@
 // La prochaine chose à faire dans la vue ouverte, avec l'action qui la réalise.
+import { SENSORS } from './sensors';
 import { compare, onBreadboard } from './breadboard';
 import type { Circuit, View } from './circuit';
 import { LIB } from './library';
@@ -16,7 +17,7 @@ export function loosePins(c: Circuit): string[] {
   return parts.flatMap(p => {
     const all = keys(p.id, p.type); const free = all.filter(k => size.get(net(k)) === 1);
     if (LIB[p.type].kind === 'X' || LIB[p.type].kind === 'K' || LIB[p.type].kind === 'M') return free.length === all.length ? [p.label] : [];
-    return free.map(k => p.type === 'ground' ? p.label : `${p.label}.${k.slice(k.indexOf('.') + 1)}`);
+    return free.filter(k => !SENSORS[p.type]?.optional?.includes(k.slice(k.indexOf('.') + 1))).map(k => p.type === 'ground' ? p.label : `${p.label}.${k.slice(k.indexOf('.') + 1)}`);
   });
 }
 

@@ -1,6 +1,7 @@
 // Export vers KiCad 8 (.kicad_sch). Format écrit d'après sa spécification publique ; symboles dessinés ici (aucun code ni symbole KiCad).
 import type { Circuit, Wire } from '../core/circuit';
 import { LIB, npnOf, pinPos } from '../core/library';
+import { SENSORS } from '../core/sensors';
 
 const MM = 0.0254; // 1 mil
 const n = (v: number) => String(+(v * MM).toFixed(4));
@@ -30,6 +31,11 @@ for (const order of ['CBE', 'EBC']) {
   const num = (pin: string) => String(order.indexOf(pin) + 1);
   const line = (pts: string) => `(polyline (pts ${pts}) (stroke (width 0.254) (type default)) (fill (type none)))`;
   SYM['npn_' + order] = { id: 'EM:Q_NPN_' + order, ref: 'Q', body: [line('(xy -2.54 0) (xy 0 0)'), line('(xy 0 -2.032) (xy 0 2.032)'), line('(xy 0 0.762) (xy 2.54 2.54)'), line('(xy 0 -0.762) (xy 2.54 -2.54)'), line('(xy 2.286 -1.524) (xy 2.54 -2.54) (xy 1.524 -2.54)')].join(' '), pins: { B: ['B', num('B'), 0], C: ['C', num('C'), 270], E: ['E', num('E'), 90] } };
+}
+// modules capteurs et afficheurs : un connecteur nommé, mêmes broches que sur le schéma
+for (const [type, s] of Object.entries(SENSORS)) {
+  const ys = s.pins.map(p => LIB[type].pins[p][1]);
+  SYM[type] = { id: 'EM:' + type, ref: 'U', body: `(rectangle (start -2.54 ${n(100 - Math.min(...ys))}) (end 2.54 ${n(-100 - Math.max(...ys))}) (stroke (width 0.254) (type default)) (fill (type none)))`, pins: Object.fromEntries(s.pins.map((p, i) => [p, [p, String(i + 1), 0] as [string, string, number]])) };
 }
 const symOf = (p: Circuit['parts'][number]) => p.type === 'npn' ? 'npn_' + npnOf(p).order : p.type;
 const prop = (name: string, val: string, x: number, y: number, hide = false) => `(property ${q(name)} ${q(val)} (at ${x} ${y} 0) (effects (font (size 1.27 1.27))${hide ? ' (hide yes)' : ''}))`;
@@ -72,7 +78,7 @@ export function exportKicadSch(c: Circuit): { text: string; warnings: string[] }
   // dans ces deux cas, chaque réseau est exporté par des étiquettes posées sur les broches au lieu de fils.
   const ends = (w: Wire) => [w.from, w.to].map(e => { const p = e && parts.find(x => x.id === e.part); return p ? pinPos(p, e!.pin) : null; });
   const sw = c.wires.filter(w => w.view === 'schematic');
-  const labelled = parts.some(p => ['X', 'Q', 'K', 'T'].includes(LIB[p.type].kind)) || sw.some(w => { const [a, b] = ends(w); const s = w.points[0], t = w.points[w.points.length - 1]; return !!a && !!b && (a[0] !== s[0] || a[1] !== s[1] || b[0] !== t[0] || b[1] !== t[1]); });
+  const labelled = parts.some(p => ['X', 'Q', 'K', 'T', 'N'].includes(LIB[p.type].kind)) || sw.some(w => { const [a, b] = ends(w); const s = w.points[0], t = w.points[w.points.length - 1]; return !!a && !!b && (a[0] !== s[0] || a[1] !== s[1] || b[0] !== t[0] || b[1] !== t[1]); });
   const labels: string[] = [];
   if (labelled) {
     const par = new Map<string, string>(); const root = (k: string): string => { const p = par.get(k); return p === undefined || p === k ? k : root(p); }; const at = new Map<string, [number, number]>();

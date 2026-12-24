@@ -15,7 +15,9 @@ import { pick } from './bt';
 import Analysis, { useEmc, type Bench, type ScopeData } from './Analysis';
 import PartArt from './PartArt';
 import BoardArt, { boardLook } from './BoardArt';
-import { Knob, NextStep, Palette, PartFields, Project, useKeys, useZoom } from './bench';
+import { Knob, NextStep, Palette, PartFields, Demo, SensorFields, Project, useKeys, useZoom } from './bench';
+import { moduleBox } from './ModuleArt';
+import { SENSORS } from '../core/sensors';
 import { useBeep, usePress, useSim } from './useSim';
 import type { Dict, Lang } from '../i18n';
 import ColorPicker from './ColorPicker';
@@ -110,7 +112,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
       return l.cc ? { c: at(l.volts), set, volts: l.volts, cc: true } : idle;
     } catch { return idle; }
   }, [on, B.psu, B.ilim, measured, pressed]);
-  const res = useSim(on, supply.c, pressed)?.r ?? null;
+  const frame = useSim(on, supply.c, pressed), res = frame?.r ?? null, screens = on ? frame?.screens : undefined;
   const unplaced = circuit.parts.filter(p => onBreadboard(p) && !p.views.breadboard).length;
 
   const add = (type: string) => {
@@ -150,7 +152,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
   const zm = useZoom(anyInst ? `${viewLeft} -1260 ${bw - 260 - viewLeft} ${low + 1260}` : `${viewLeft} ${-high} ${bw - 260 - viewLeft} ${low + high}`, svg, d3);
   const back = () => { const c = undo.current.pop(); if (c) setCircuit(c); setMsgs(null); };
   const canRotate = !!selPart?.views.breadboard && !isModule(selPart) && selPart.type !== 'ground' && selPart.type !== 'button' && selPart.type !== 'relay' && sd?.kind !== 'T';
-  const rotate = () => { if (selPart && canRotate) patch(selPart.id, p => ({ ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, rot: p.views.breadboard!.rot ? 0 : sd!.kind === 'X' || sd!.kind === 'Q' || (sd!.kind === 'P' && Object.keys(sd!.pins).length >= 3) ? 180 : 90 } } })); };
+  const rotate = () => { if (selPart && canRotate) patch(selPart.id, p => ({ ...p, views: { ...p.views, breadboard: { ...p.views.breadboard!, rot: p.views.breadboard!.rot ? 0 : sd!.kind === 'X' || sd!.kind === 'N' || sd!.kind === 'Q' || (sd!.kind === 'P' && Object.keys(sd!.pins).length >= 3) ? 180 : 90 } } })); };
   const place = () => { const r = autoPlace(circuit); commit(r.circuit); if (r.warnings.length) setMsgs(r.warnings); };
   const wire = () => { const pl = autoPlace(circuit), r = autoWire(target(pl.circuit, mission)), w = [...pl.warnings, ...r.warnings], l = loose(); const added = r.circuit.wires.filter(q => q.view === 'breadboard' && !circuit.wires.some(o => o.id === q.id));
     let id = pl.circuit.nextId; commit({ ...pl.circuit, nextId: id + added.length, wires: [...pl.circuit.wires, ...added.map(q => ({ ...q, id: id++, gen: mission ? undefined : q.gen }))] }); setMsgs(w.length ? w : added.length ? [t.bb_wired, ...l] : l.length ? [t.bb_nowire, ...l] : [t.bb_ok]); };
@@ -277,7 +279,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
     </div>
     <aside className="left"><Palette t={t} add={add} q={pq} setQ={setPq} /><CatalogPicker t={t} add={addCat} q={pq} setQ={setPq} openProject={openProject} run={run} /></aside>
     <div className="work">
-    {d3 ? <Suspense fallback={<p className="hint" style={{ padding: 16 }}>3D…</p>}><Lab3D lang={lang} circuit={circuit} res={on ? res : null} panels={panels} cords={cords} wires={jumpers.map(j => ({ id: j.w.id, col: j.col, a: j.a, b: j.b }))} sel={sel} pend={pend} aiming={!!probing || !!pend} guide={guide?.holes ?? []} pressed={pressed} pos={B.ipos ?? {}} holeName={holeLabel}
+    {d3 ? <Suspense fallback={<p className="hint" style={{ padding: 16 }}>3D…</p>}><Lab3D lang={lang} circuit={circuit} res={on ? res : null} screens={screens} panels={panels} cords={cords} wires={jumpers.map(j => ({ id: j.w.id, col: j.col, a: j.a, b: j.b }))} sel={sel} pend={pend} aiming={!!probing || !!pend} guide={guide?.holes ?? []} pressed={pressed} pos={B.ipos ?? {}} holeName={holeLabel}
       onHole={clickHole} onWire={id => { setSel({ k: 'wire', id }); setProbing(null); }} onBackground={() => { setSel(null); setPend(null); setProbing(null); }} onPos={ipos => setB({ ipos })}
       onPart={p => { if (on && p.type === 'button') { press(p.id); return 'done'; } if (on && isSpdt(p)) { setCircuit({ ...circuit, parts: circuit.parts.map(x => x.id === p.id ? flip(x) : x) }); return 'done'; } setSel({ k: 'part', id: p.id }); return 'drag'; }}
       onDragStart={() => { undo.current = [...undo.current.slice(-49), circuit]; }}
@@ -306,8 +308,8 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
         const lab = { fill: '#23262d', stroke: '#eeebe0', strokeWidth: 9, paintOrder: 'stroke' as const, fontWeight: 700, pointerEvents: 'none' as const };
         return <g key={p.id}>
           <g transform={`translate(${v.at[0]} ${v.at[1]}) rotate(${v.rot ?? 0}${multi ? ` ${cx} 0` : ''})`} onPointerDown={e => down(e, p)} style={{ cursor: 'grab' }}>
-            <g style={{ filter: 'drop-shadow(8px 12px 6px rgba(0,0,0,.35))' }}><PartArt p={p} glow={sw ? +pressed.has(p.id) : Math.min(1, cur / 0.015)} /></g>
-            <rect x={wide ? cx - wide / 2 : sw ? -60 : multi ? -180 : -230} y={-110} width={wide || (sw ? 320 : 460)} height={220} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} /></g>
+            <g style={{ filter: 'drop-shadow(8px 12px 6px rgba(0,0,0,.35))' }}><PartArt p={p} glow={sw ? +pressed.has(p.id) : Math.min(1, cur / 0.015)} screen={screens?.[p.id]} /></g>
+            <rect x={d.kind === 'N' ? moduleBox(p.type).x : wide ? cx - wide / 2 : sw ? -60 : multi ? -180 : -230} y={d.kind === 'N' ? moduleBox(p.type).y : -110} width={d.kind === 'N' ? moduleBox(p.type).w : wide || (sw ? 320 : 460)} height={d.kind === 'N' ? moduleBox(p.type).h : 220} fill="transparent" stroke={s ? 'var(--primary)' : 'none'} strokeWidth={8} strokeDasharray="30 20" rx={30} /></g>
           {sw ? <text x={v.at[0] + 100} y={v.at[1] + 130} textAnchor="middle" fontSize={40} {...lab}>{p.label}</text>
           : multi ? <text x={v.at[0] + cx} y={v.at[1] + 14} textAnchor="middle" fontSize={40} fill="#fff" fontWeight={700} pointerEvents="none">{p.label}{p.type === 'dip8' ? ' ' + (p.props.model ?? '') : cat ? ' ' + (p.props.pn ?? '').slice(0, Math.max(6, n)) : ''}</text>
           : <text x={v.at[0]} y={v.at[1] - (upright ? 0 : 118)} dx={upright ? 110 : 0} textAnchor={upright ? 'start' : 'middle'} fontSize={44} {...lab}>{p.label}{cat ? ' ' + (p.props.value ?? p.props.pn ?? '') : d.prop && p.type !== 'led' ? ' ' + (p.props[d.prop] ?? '') : ''}</text>}
@@ -370,6 +372,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
       <div><label>{t.ed_label}</label><input value={selPart.label} onChange={e => patch(selPart.id, p => ({ ...p, label: e.target.value }))} /></div>
       <button disabled={!canRotate} onClick={rotate}>⟳ {t.ed_rotate}</button>
       <PartFields t={t} part={selPart} patch={f => patch(selPart.id, f)} />
+      <Demo circuit={circuit} part={selPart} commit={commit} />
       <button onClick={del}>🗑 {t.ed_delete}</button></div>
       {selPart.type === 'potentiometer' && !on && <Knob p={selPart} turn={pos => setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === selPart.id ? { ...p, props: { ...p.props, pos } } : p) })} />}
       {selPart.type === 'npn' && <p style={{ margin: '6px 0 0' }}>{selPart.props.model} : {[...npnOf(selPart).order].map((n, i) => `${i + 1} ${n}`).join(' · ')}</p>}
@@ -378,7 +381,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
     {selWire && <div className="card"><div className="row" style={{ marginBottom: 6 }}><strong style={{ flex: 1 }}>{x.wire_color}</strong><button onClick={del}>🗑 {t.ed_delete}</button></div>
       <ColorPicker x={x} swatches={WIRE_COLORS} value={jumpers.find(j => j.w.id === selWire.id)?.col ?? '#f08a24'} onChange={c => commit({ ...circuit, wires: circuit.wires.map(w => w.id === selWire.id ? { ...w, color: c } : w) })} />
       {selWire.color && <button style={{ marginTop: 6 }} onClick={() => commit({ ...circuit, wires: circuit.wires.map(w => w.id === selWire.id ? { ...w, color: undefined } : w) })}>↺ {x.col_auto}</button>}</div>}
-    {on && res && <div className="card" role="status">{circuit.parts.some(p => p.type === 'button') && <p style={{ margin: '0 0 6px' }}>{t.sim_press}</p>}{circuit.parts.filter(p => p.type === 'potentiometer').map(q => <Knob key={q.id} p={q} turn={pos => setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === q.id ? { ...p, props: { ...p.props, pos } } : p) })} />)}{res.warnings.map((w, i) => <p key={i} className="warn">⚠ {tr(w)}</p>)}<p style={{ margin: 0 }}>{Object.entries(res.sol.iElem).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></div>}
+    {on && res && <div className="card" role="status">{circuit.parts.some(p => p.type === 'button') && <p style={{ margin: '0 0 6px' }}>{t.sim_press}</p>}{circuit.parts.filter(p => SENSORS[p.type]?.inputs.length && !(sel?.k === 'part' && sel.id === p.id)).map(p => <SensorFields key={p.id} part={p} patch={f => setCircuit({ ...circuit, parts: circuit.parts.map(q => q.id === p.id ? f(q) : q) })} />)}{circuit.parts.filter(p => p.type === 'potentiometer').map(q => <Knob key={q.id} p={q} turn={pos => setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === q.id ? { ...p, props: { ...p.props, pos } } : p) })} />)}{res.warnings.map((w, i) => <p key={i} className="warn">⚠ {tr(w)}</p>)}<p style={{ margin: 0 }}>{Object.entries(res.sol.iElem).map(([k, i]) => `${k}: ${fmt(Math.abs(i), 'A')}`).join(' · ')}</p></div>}
     {!sel && <Project t={t} circuit={circuit} setCircuit={setCircuit} />}
     <p className="hint">{sub === 'cu' ? L('Plaque cuivrée : chaque plot est isolé, il faut un fil pour relier deux pattes ; les rails − forment le plan de masse. Le même montage doit fonctionner comme sur la plaque à bandes : la différence est en CEM (boutons « Carte CEM » et « Analyse »).', 'Copper board: every pad is isolated, so two legs need a wire to be joined; the − rails form the ground plane. The same circuit must work as on the strip breadboard: the difference is in EMC (the “EMC map” and “Analysis” buttons).') : t.bb_note}</p>
     </aside>

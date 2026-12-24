@@ -1,4 +1,5 @@
 import { BOARDS, type Io } from '../core/boards';
+import { SENSORS, vccPin } from '../core/sensors';
 import type { Circuit } from '../core/circuit';
 import { buildNetlist, type Netlist } from './netlist';
 import { solveDC, stepper, type Solution } from './solver';
@@ -22,7 +23,14 @@ export function simulate(c: Circuit, pressed?: ReadonlySet<number>, io?: Io): Si
 const acCache = new WeakMap<Circuit, SimResult>();
 function steady(c: Circuit, pressed?: ReadonlySet<number>, io?: Io): SimResult {
   const idle = !pressed?.size && !io, known = idle ? acCache.get(c) : undefined; if (known) return known;
-  const nl = buildNetlist(c, io); const sol = nl.elements.some(e => e.wave) ? peaks(nl, pressed) : solveDC(nl, pressed);
+  // modules : une première résolution donne leur tension d'alimentation, la seconde tient compte de leurs sorties
+  let supply: Record<number, number> | undefined;
+  const modules = c.parts.filter(p => SENSORS[p.type]);
+  if (modules.length) {
+    const first = buildNetlist(c, io), s = solveDC(first, pressed);
+    supply = Object.fromEntries(modules.map(p => [p.id, (s.v[first.pinNode.get(`${p.id}.${vccPin(p.type)}`)!] ?? 0) - (s.v[first.pinNode.get(`${p.id}.GND`)!] ?? 0)]));
+  }
+  const nl = buildNetlist(c, io, supply); const sol = nl.elements.some(e => e.wave) ? peaks(nl, pressed) : solveDC(nl, pressed);
   const out = result(c, nl, sol, sol.unstable ? [...nl.warnings, 'Le circuit oscille : pas de point de repos.'] : nl.warnings);
   if (idle && nl.elements.some(e => e.wave)) acCache.set(c, out);
   return out;
@@ -57,6 +65,11 @@ function result(c: Circuit, nl: Netlist, sol: Solution, base: string[]): SimResu
   for (const p of c.parts) if (p.type === 'servo') {
     const u = (sol.v[nl.pinNode.get(`${p.id}.VCC`)!] ?? 0) - (sol.v[nl.pinNode.get(`${p.id}.GND`)!] ?? 0);
     if (u > 0.5 && (u < 4 || u > 6.5)) warnings.push(`${p.label} : ${u.toFixed(1)} V d'alimentation, un servomoteur courant demande environ 5 V.`);
+  }
+  for (const p of c.parts) {
+    const s = SENSORS[p.type]; if (!s) continue;
+    const u = (sol.v[nl.pinNode.get(`${p.id}.${vccPin(p.type)}`)!] ?? 0) - (sol.v[nl.pinNode.get(`${p.id}.GND`)!] ?? 0);
+    if (u > 0.5 && (u < s.vmin - 0.3 || u > s.vmax + 0.3)) warnings.push(`${p.label} : ${u.toFixed(1)} V d'alimentation, ce module attend entre ${s.vmin} et ${s.vmax} V.`);
   }
   for (const q of nl.bjts) {
     if (sol.iBase[q.label] > BASE_MAX) warnings.push(`${q.label} : ${(sol.iBase[q.label] * 1000).toFixed(0)} mA dans la base, le transistor serait détruit. Ajoutez une résistance de base.`);
