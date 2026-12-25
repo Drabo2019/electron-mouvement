@@ -16,7 +16,7 @@ function sim(net: string, dur: number, pin: string, press?: [number, number]) {
 }
 
 const rc = sim(src('tr-rc'), 8e-3, 'C1.1'), m = measure(rc.r.t, rc.v);
-near(m.final, 5, 0.01, 'RC : valeur finale'); near(m.tau, 1e-3, 1e-5, 'RC : τ'); near(m.rise, 2.197e-3, 2e-5, 'RC : montée'); near(m.overshoot, 0, 0.1, 'RC : dépassement');
+near(m.final, 5, 1e-4, 'RC : valeur finale'); near(m.tau, 1e-3, 1e-6, 'RC : τ'); near(m.rise, 2.197e-3, 1e-6, 'RC : montée'); near(m.overshoot, 0, 0.1, 'RC : dépassement');
 // fenêtre trop courte (4 τ) : pas de valeur finale plutôt que des mesures fausses
 const slow = src('tr-rc').replace('R1 resistor 1k ', 'R1 resistor 2k '), short = sim(slow, 8e-3, 'C1.1'), sm = measure(short.r.t, short.v);
 assert.deepEqual([sm.final, sm.rise, sm.tau], [null, null, null], 'RC 2k sur 8 ms : ' + JSON.stringify(sm));
@@ -25,11 +25,11 @@ near(lm.tau, 2e-3, 2e-5, 'RC 2k : τ'); near(lm.rise, 4.394e-3, 4e-5, 'RC 2k : m
 const rl = sim(src('tr-rl'), 1e-3, 'L1.1'), il = measure(rl.r.t, rl.i('L1'));
 near(il.final, 0.05, 1e-4, 'RL : courant final'); near(il.tau, 1e-4, 2e-6, 'RL : τ');
 const rlc = sim(src('tr-rlc'), 8e-3, 'C1.1'), q = measure(rlc.r.t, rlc.v);
-near(q.overshoot, 72.9, 1, 'RLC : dépassement'); near(q.freq, 1584, 10, 'RLC : oscillation');
+near(q.overshoot, 72.92, 0.05, 'RLC : dépassement'); near(q.freq, 1583.6, 1, 'RLC : oscillation');
 near(measure(rlc.r.t, sim(src('tr-rlc').replace('R1 resistor 20 ', 'R1 resistor 200 '), 8e-3, 'C1.1').v).overshoot, 0, 0.5, 'RLC critique : dépassement');
 
 const coil = sim(src('tr-coil'), 1e-3, 'R1.1', [0, 5e-4]), peak = Math.min(...coil.v);
-console.log('  bobine sans protection :', peak); assert.ok(peak < -300 && peak > -400, 'pointe ' + peak);
+console.log('  bobine sans protection :', peak); assert.ok(peak < -365 && peak > -375, 'pointe ' + peak); // théorie : ≈ 370 V (0,12 A × √(L/C), amortie par R)
 const withDiode = src('tr-coil').replace('V1.+ SW1.1', 'D1 diode @600,800,270\nD1.K R1.1\nD1.A GND1\nV1.+ SW1.1');
 const clamped = Math.min(...sim(withDiode, 1e-3, 'R1.1', [0, 5e-4]).v);
 console.log('  avec diode :', clamped); assert.ok(clamped > -1.2 && clamped < -0.5, 'roue libre ' + clamped);

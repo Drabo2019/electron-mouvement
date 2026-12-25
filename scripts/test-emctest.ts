@@ -50,6 +50,8 @@ is('LED + 100 µF', rail('100u'), 'surge', ['fail reverseVolt D1']);
 // NE555 : la salve dépasse 18 V avec le découplage de l'exemple, le choc de foudre bien plus
 assert.ok(bad(sample555(), 'burst').includes('fail overVolt U1'));
 assert.ok(value(sample555(), 'surge', 'overVolt') > 300);
+// valeur stable quand on affine le pas : à 2000 pas, une inversion fictive de 28,5 V apparaissait sur la LED
+assert.ok(!bad(sample555(), 'surge').includes('fail reverseVolt LED1'));
 assert.ok(bad(sample555(), 'esd').length === 0);
 
 // 100 Ω en série + TVS 12 V (mission « TVS ») : protégé contre les trois essais

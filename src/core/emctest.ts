@@ -22,7 +22,7 @@ export interface EmcCheck { cat: EmcCat; status: 'fail' | 'warn' | 'skip' | 'ok'
 export const PULSES = {
   esd: { v: 4000, r: 330, c: 0, tr: 0.3e-9, tf: 50e-9, dec: 100e-6, tstop: 500e-9, steps: 2500, ledA: 2 },      // IEC 61000-4-2, contact, niveau 2 (150 pF · 330 Ω)
   burst: { v: 1000, r: 50, c: 33e-9, tr: 2.1e-9, tf: 68e-9, dec: 100e-6, tstop: 1e-6, steps: 2000, ledA: 2 },  // IEC 61000-4-4, niveau 2, une impulsion 5/50 ns de la salve
-  surge: { v: 500, r: 2, c: 18e-6, tr: 0.405e-6, tf: 68.2e-6, dec: 1.5e-3, tstop: 200e-6, steps: 2000, ledA: 0.2 }, // IEC 61000-4-5, niveau 1, 1,2/50 µs entre fils
+  surge: { v: 500, r: 2, c: 18e-6, tr: 0.405e-6, tf: 68.2e-6, dec: 1.5e-3, tstop: 200e-6, steps: 4000, ledA: 0.2 }, // IEC 61000-4-5, niveau 1, 1,2/50 µs entre fils
 };
 const TVS_RD = 0.33, TVS_IMAX = 100; // résistance dynamique et courant de crête d'une petite TVS 400 W (ordre SMAJ)
 const volts = (x: number) => `${+x.toFixed(Math.abs(x) < 100 ? 1 : 0)} V`;
