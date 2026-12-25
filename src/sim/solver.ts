@@ -165,8 +165,8 @@ export function solveDC(nl: Netlist, pressed = NONE): Solution & { unstable?: bo
   }
 }
 // Transitoire pas à pas (condensateurs déchargés au départ).
-export function stepper(nl: Netlist, h: number) {
-  let prev: number[] = new Array(nl.nodes).fill(0), q = rest(nl), tt = 0; for (const e of nl.elements) if (e.kind === 'L') e.i = 0;
+export function stepper(nl: Netlist, h: number, start?: Solution) { // start : part du point de repos au lieu de condensateurs déchargés
+  let prev: number[] = start?.v ?? new Array(nl.nodes).fill(0), q = start ? states(nl, start.v, rest(nl)) : rest(nl), tt = 0; for (const e of nl.elements) if (e.kind === 'L') e.i = start?.iElem[e.label] ?? 0;
   return (pressed = NONE) => { tt += h; NOW = tt; const s = solveStep(withState(nl, q, pressed), h, prev, prev, opModes(nl, q)); prev = s.v; q = states(nl, s.v, q); for (const e of nl.elements) if (e.kind === 'L') e.i = s.iElem[e.label]; return { sol: s, q }; };
 }
 

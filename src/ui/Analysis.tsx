@@ -5,11 +5,12 @@ import type { Lang } from '../i18n';
 import { useMemo, useState } from 'react';
 import type { Circuit } from '../core/circuit';
 import { pinAtHole, type Size, type Sub } from '../core/breadboard';
-import { LIMITS, SUBS, analyze, decoupling, leak, limitAt, lines, measure, report, si, spectrum, trace, type Line, type Sig, type Src } from '../core/emc';
+import { LIMITS, SUBS, analyze, decoupling, leak, limitAt, lines, measure, report, si, spectrum, trace, type Line } from '../core/emc';
 import { PROBES, eSources, probeLines, probeOf, type ProbeId } from '../core/probes';
 import Probes from './Probes';
 import { GEAR, TIERS, TIPS, type Tier } from '../core/emcgear';
-import { capture, column, type Cap, type Gen } from '../sim/capture';
+import { column, type Gen } from '../sim/capture';
+import { emcData, type EmcData } from '../core/emcdata';
 import type { Netlist } from '../sim/netlist';
 import { pick as tx, bt } from './bt';
 import { ScopeScreen, type DmmMode, type Trace } from './Instruments';
@@ -26,22 +27,9 @@ export interface Bench {
 export type ScopeData = { t: number[]; tr: (Trace & { zero: 'mid' | 'low' })[]; raw: (number[] | null)[]; trig?: { ch: number; level: number }; err: string };
 
 // ─── Analyse du régime périodique : le circuit tourne assez longtemps pour qu'on y lise fréquence et courants ───
-export interface EmcData { cap: Cap | null; T: number; sigs: Record<string, Sig>; f0: number; srcs: Src[]; bat?: string }
+export type { EmcData };
 export function useEmc(circuit: Circuit, nl: Netlist | null, genF: number | undefined, enabled: boolean): EmcData | null {
-  return useMemo(() => {
-    if (!enabled || !nl) return null;
-    const bat = circuit.parts.find(p => p.type === 'battery')?.label;
-    try {
-      for (const T of [...(genF ? [5 / genF] : []), 2e-6, 2e-5, 2e-4, 2e-3, 2e-2, 2e-1, 2, 20]) {
-        const cap = capture(nl, T, 600, 300); const sigs: Record<string, Sig> = {}; for (const [l, i] of Object.entries(cap.i)) sigs[l] = analyze(cap.t, i, 1e-7);
-        if (!Object.values(sigs).some(s => s.f0 * T >= 3 && s.f0 * T <= 120)) continue;
-        const srcs: Src[] = []; let f0 = 0, best = 0;
-        for (const p of circuit.parts) { const s = sigs[p.label], at = p.views.breadboard?.at; if (!s || !at || !s.f0) continue; srcs.push({ x: at[0], y: at[1], sig: s }); if (s.pp > best) { best = s.pp; f0 = s.f0; } }
-        return { cap, T, sigs, f0, srcs, bat };
-      }
-    } catch { /* circuit non simulable : aucune donnée */ }
-    return { cap: null, T: 0, sigs: {}, f0: 0, srcs: [], bat };
-  }, [circuit, nl, genF, enabled]);
+  return useMemo(() => enabled && nl ? emcData(circuit, nl, genF) : null, [circuit, nl, genF, enabled]);
 }
 
 const col = { bb: '#e0a030', cu: '#3fb8c0' } as const;

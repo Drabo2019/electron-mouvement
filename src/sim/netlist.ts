@@ -20,7 +20,7 @@ export interface Thy { label: string; partId: number; a: number; k: number; g: n
 export interface Relay { label: string; partId: number; a1: number; a2: number; com: number; no: number; nc: number; volts: number }
 // Amplificateur opérationnel (ou comparateur) : une entrée par amplificateur d'un boîtier ; hi et lo = marges de sortie par rapport à V+ et V−.
 export interface OpAmp { label: string; partId: number; p: number; n: number; out: number; vp: number; vn: number; hi: number; lo: number; oc: boolean; src?: number /* régulateur : le courant de sortie vient de ce nœud */; eff?: number /* à découpage : rendement */ }
-export interface Gate { op: Logic; in: number[]; out: number; vcc: number; gnd: number }
+export interface Gate { op: Logic; in: number[]; out: number; vcc: number; gnd: number; partId: number }
 export interface Netlist { gates: Gate[]; nodes: number; opamps: OpAmp[]; elements: Element[]; relays: Relay[]; bjts: Bjt[]; fets: Fet[]; thys: Thy[]; switches: Switch[]; timers: Timer[]; pinNode: Map<string, number>; warnings: string[] }
 
 export const AC_HZ = 50;
@@ -33,7 +33,7 @@ export function diodeModel(type: string, prop: string) {
 }
 
 // La crête de la double exponentielle est ramenée à la valeur demandée.
-function pulse(v: number, tr: number, tf: number): Partial<Element> {
+export function pulse(v: number, tr: number, tf: number): Partial<Element> {
   if (!(tr > 0 && tf > tr)) return {};
   const tp = tr * tf / (tf - tr) * Math.log(tf / tr), A = v / (Math.exp(-tp / tf) - Math.exp(-tp / tr));
   return { pulse: [A, tr, tf], wave: (t: number) => A * (Math.exp(-t / tf) - Math.exp(-t / tr)) };
@@ -77,7 +77,7 @@ export function buildNetlist(c: Circuit, io?: Io, supply?: Record<number, number
         for (const u of chip.units) {
           if (!wired(u.out)) continue; // porte inutilisée
           for (const pin of u.in) if (!wired(pin)) warnings.push(`${p.label}.${name(pin)} n'est pas reliée.`);
-          gates.push({ op: u.op, in: u.in.map(at), out: at(u.out), vcc: at(chip.vcc), gnd: at(chip.gnd) });
+          gates.push({ op: u.op, in: u.in.map(at), out: at(u.out), vcc: at(chip.vcc), gnd: at(chip.gnd), partId: p.id });
         }
         continue;
       }
