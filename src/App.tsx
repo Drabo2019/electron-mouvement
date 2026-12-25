@@ -37,6 +37,9 @@ const ProjectsPanel = lazy(() => import('./ui/ProjectsPanel'));
 const AccountPanel = lazy(() => import('./ui/AccountPanel'));
 const IotStudio = lazy(() => import('./ui/IotStudio'));
 const Notebook = lazy(() => import('./ui/Notebook'));
+const SelfTest = lazy(() => import('./ui/SelfTest'));
+// le libellé seul est chargé au départ ; les explications arrivent avec le panneau
+const TEST_LABEL: Record<Lang, string> = { fr: 'Tester mon circuit', en: 'Test my circuit', de: 'Schaltung testen', es: 'Probar mi circuito', pt: 'Testar o meu circuito', sw: 'Jaribu saketi yangu', ar: 'اختبر دارتي' };
 type Tab = 'home' | 'view' | 'boards' | 'hw' | 'ai' | 'community' | 'modules' | 'docs' | 'about' | 'learn' | 'projects' | 'iot';
 const store = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* */ } return null; };
 // Appareil modeste : économie de données demandée, 2 Go de mémoire ou moins, ou 2 cœurs ou moins. Le choix de l'utilisateur (bouton ⚡) l'emporte.
@@ -76,6 +79,8 @@ export default function App() {
   const [view, setView] = useState<View | 'enclosure'>(() => pop ?? (sessionStorage.getItem('electronmouvement.view') as View | 'enclosure' | null) ?? 'schematic');
   useEffect(() => { if (pop) return; sessionStorage.setItem('electronmouvement.tab', tab); sessionStorage.setItem('electronmouvement.view', view); }, [tab, view]);
   const [error, setError] = useState('');
+  // « Tester mon circuit » : panneau ouvert, et pièce à montrer sur le schéma
+  const [testing, setTesting] = useState(false); const [focus, setFocus] = useState<{ id: number; n: number }>();
   const [projFocus, setProjFocus] = useState<string>();
 
   useEffect(() => { setErrLang(lang).then(() => loadDict(lang)).then(setT); store('electronmouvement.lang', lang); document.documentElement.lang = lang; document.documentElement.dir = RTL.includes(lang) ? 'rtl' : 'ltr'; }, [lang]);
@@ -147,7 +152,7 @@ export default function App() {
   const state = mission ? { id: mission, lang, setView, quit: () => setMission(''), start: startMission, win: (id: string) => setWon(w => w.includes(id) ? w : [...w, id]) } : null;
   const tabs: [Tab, string][] = [['home', t.tab_home], ['view', t.tab_view], ['iot', IOT_LABEL], ['learn', LEARN_LABEL[lang]], ['projects', PROJECTS_LABEL[lang]], ['boards', t.tab_boards], ['hw', t.tab_hw], ['ai', t.tab_ai], ['community', t.tab_community], ['modules', t.tab_modules], ['docs', DOCS_LABEL[lang]], ['about', t.tab_about]];
 
-  const viewEl = view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor key={loaded} t={t} lang={lang} circuit={circuit} setCircuit={c => setCircuit(c, 'schematic')} iec={sym === 'iec'} openProject={id => { setProjFocus(id); setTab('projects'); }} run={(k, id) => k === 'example' ? example(id) : startMission(id)} /></Suspense> : view === 'breadboard' ? <Suspense fallback={<p>…</p>}><Breadboard key={loaded} t={t} lang={lang} circuit={circuit} setCircuit={c => setCircuit(c, 'breadboard')} openProject={id => { setProjFocus(id); setTab('projects'); }} run={(k, id) => k === 'example' ? example(id) : startMission(id)} /></Suspense> : view === 'pcb' ? <Suspense fallback={<p>…</p>}><Pcb key={loaded} t={t} lang={lang} auto={syncNow} circuit={circuit} setCircuit={c => setCircuit(c, 'pcb')} /></Suspense> : view === 'enclosure' ? <Suspense fallback={<p>…</p>}><Enclosure key={loaded} t={t} lang={lang} circuit={circuit} setCircuit={c => setCircuit(c, 'pcb')} /></Suspense> : null;
+  const viewEl = view === 'schematic' ? <Suspense fallback={<p>…</p>}><Editor key={loaded} focus={focus} t={t} lang={lang} circuit={circuit} setCircuit={c => setCircuit(c, 'schematic')} iec={sym === 'iec'} openProject={id => { setProjFocus(id); setTab('projects'); }} run={(k, id) => k === 'example' ? example(id) : startMission(id)} /></Suspense> : view === 'breadboard' ? <Suspense fallback={<p>…</p>}><Breadboard key={loaded} t={t} lang={lang} circuit={circuit} setCircuit={c => setCircuit(c, 'breadboard')} openProject={id => { setProjFocus(id); setTab('projects'); }} run={(k, id) => k === 'example' ? example(id) : startMission(id)} /></Suspense> : view === 'pcb' ? <Suspense fallback={<p>…</p>}><Pcb key={loaded} t={t} lang={lang} auto={syncNow} circuit={circuit} setCircuit={c => setCircuit(c, 'pcb')} /></Suspense> : view === 'enclosure' ? <Suspense fallback={<p>…</p>}><Enclosure key={loaded} t={t} lang={lang} circuit={circuit} setCircuit={c => setCircuit(c, 'pcb')} /></Suspense> : null;
   const fs = canFullscreen();
   if (pop) return (<div className="popshell">
     <div className="popbar"><strong>{pop === 'enclosure' ? xt(lang).enc : ({ breadboard: t.view_breadboard, schematic: t.view_schematic, pcb: t.view_pcb })[pop]}</strong><span className="meta">{circuit.title} · {circuit.parts.length} {t.parts}</span><span className="gap" />
@@ -185,6 +190,7 @@ export default function App() {
         <div className="appbar">
           <div className="views" role="group" aria-label={t.view}>{([['breadboard', t.view_breadboard], ['schematic', t.view_schematic], ['pcb', t.view_pcb], ['enclosure', xt(lang).enc]] as const).map(([v, l]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>)}</div>
           <button title={xt(lang).detach_hint} onClick={() => { if (!detach(view)) setError(xt(lang).pop_blocked); }}>⧉ {xt(lang).detach}</button>
+          <button className="run" aria-pressed={testing} onClick={() => setTesting(!testing)}>🧪 {TEST_LABEL[lang]}</button>
           {fs && <button title={xt(lang).fullscreen} aria-label={xt(lang).fullscreen} onClick={toggleFullscreen}>⛶</button>}
           <select aria-label={t.examples} value="" onChange={e => example(e.target.value)}><option value="">{t.examples}…</option><option value="led">LED</option><option value="555">NE555</option><option value="relay">{RELAY_NAME[lang] ?? 'Relais'}</option><option value="esp32">ESP32</option><optgroup label="AOP / Op-amp">{AOP_IDS.map(k => <option key={k} value={k}>{aopName(k, lang)}</option>)}</optgroup><option value="new">+ {t.new_circuit}</option></select>
           <select aria-label={t.missions} value="" onChange={e => startMission(e.target.value)}><option value="">{t.missions}{won.length ? ` (${won.length}/${Object.keys(TITLES).length})` : ''}…</option>{Object.entries(TITLES).map(([k, v], i) => <option key={k} value={k}>{won.includes(k) ? '✓' : `${i + 1}.`} {missionTitle(k as keyof typeof TITLES, lang)}</option>)}</select>
@@ -198,6 +204,7 @@ export default function App() {
         {error && <p className="err" role="alert">{tr(error)}</p>}
         {report.length > 0 && <div className="card" role="status">{report.map((w, i) => <p key={i} className={i ? "warn" : ""} style={{ margin: "2px 0" }}>{i ? "⚠ " : "✓ "}{tr(w)}</p>)}</div>}
         {view === 'schematic' && typeof circuit.simNote === 'string' && <p className="card sim-note" role="note"><span>▶ {circuit.simNote}</span><button aria-label={xt(lang).pop_close} title={xt(lang).pop_close} onClick={() => setRaw({ ...circuit, simNote: undefined })}>✕</button></p>}
+        {testing && <Suspense fallback={<p>…</p>}><SelfTest lang={lang} circuit={circuit} onClose={() => { setTesting(false); setFocus(undefined); }} show={id => { setView('schematic'); setFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); }} /></Suspense>}
         <MissionCtx.Provider value={state}>
         {viewEl}
         </MissionCtx.Provider>

@@ -276,3 +276,5 @@ main:has(.iot){max-width:1320px}
 .nb-sheet svg{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
 .nb-sheet textarea{position:absolute;width:auto;min-height:0;margin:0;padding:0;border:0;outline:1px dashed var(--accent);border-radius:0;background:var(--surface);line-height:1.3;font-family:system-ui,sans-serif;resize:none;white-space:pre}
 .nb-sheet text{font-family:system-ui,sans-serif}
+/* « Tester mon circuit » : le panneau défile seul pour laisser le schéma visible */
+.selftest{max-height:55vh;overflow:auto}.st-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.st-close{margin-inline-start:auto}.st-bar input{width:auto}.st-sum progress{width:140px}.selftest h4{margin:10px 0 4px}.st-item{border-inline-start:4px solid var(--line);padding:4px 10px;margin:4px 0}.st-fail{border-color:var(--err)}.st-warn{border-color:var(--spark)}.st-ok{border-color:var(--accent)}.st-note{color:var(--muted);font-size:.82rem}

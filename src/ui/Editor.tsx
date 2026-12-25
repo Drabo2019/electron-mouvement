@@ -1,6 +1,6 @@
 import ModuleArt, { moduleBox } from './ModuleArt';
 import { SENSORS } from '../core/sensors';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BOARDS, boardPins } from '../core/boards';
 import type { Circuit, Part, Wire } from '../core/circuit';
 import { LIB, canonPin, coilOf, fmt, icOf, pinPos, potPos, spot } from '../core/library';
@@ -104,9 +104,11 @@ function Sheet({ box, circuit }: { box: string; circuit: Circuit }) {
 }
 // pièce du catalogue prise en compte par la simulation (mêmes critères que sim/netlist.ts)
 const simulated = (p: Part) => !!(isSpdt(p) || optoOf(p) || discOf(p) || opampOf(p) || regOf(p) || gateOf(p));
-export default function Editor({ t, lang, circuit, setCircuit, iec, openProject, run }: { t: Dict; lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void; iec: boolean; openProject?: (id: string) => void; run?: (kind: 'example' | 'mission', id: string) => void }) {
+export default function Editor({ focus, t, lang, circuit, setCircuit, iec, openProject, run }: { focus?: { id: number; n: number }; t: Dict; lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void; iec: boolean; openProject?: (id: string) => void; run?: (kind: 'example' | 'mission', id: string) => void }) {
   const [pq, setPq] = useState(''); const [sel, setSel] = useState<Sel>(null); const [pending, setPending] = useState<{ part: number; pin: string } | null>(null);
   const [on, setOn] = useState(false); const undo = useRef<Circuit[]>([]); const svg = useRef<SVGSVGElement>(null);
+  // « Montrer sur le schéma » (panneau de tests) : sélectionne la pièce et amène le schéma à l'écran
+  useEffect(() => { if (!focus) return; setSel({ k: 'part', id: focus.id }); svg.current?.scrollIntoView({ block: 'center' }); }, [focus]);
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null); const frozen = useRef<string | null>(null);
   const hasBoard = circuit.parts.some(p => BOARDS[p.type]); const [showCode, setShowCode] = useState(true); const coding = hasBoard && showCode;
   const [probe, setProbe] = useState(''); const [ms, setMs] = useState('5'); const [plot, setPlot] = useState(false);
