@@ -19,10 +19,11 @@ const FIXED: Record<string, number> = { fuse: 0.1 };
 const SCHOTTKY = { is: 1e-6, n: 1.05 }, SILICON = { is: 2.5e-9, n: 1.75 };
 const num = (s: string | undefined, d: number) => { const v = parseValue(s, NaN); return v > 0 ? v : d; };
 
-// Tension du Zener ou d'écrasement du TVS lue dans la valeur : « 5V1 », « 12V », « SMAJ12A » (la série donne la tension inverse de blocage).
+// Tension du Zener ou d'écrasement du TVS lue dans la valeur : « 5V1 », « 12V », « SMAJ12A » (la série SMAJ/SMBJ/SMCJ donne la tension inverse de blocage : le TVS ne conduit qu'au-dessus, à la tension d'avalanche minimale de la fiche technique).
 function clampVolts(v: string | undefined, d: number): number {
   const s = (v ?? '').trim(); const k = /^(\d+)V(\d+)$/i.exec(s); if (k) return parseFloat(k[1] + '.' + k[2]);
-  const x = /(\d+(?:\.\d+)?)\s*V?/i.exec(s.replace(/^[A-Za-z]+(?=\d)/, '')); return x ? parseFloat(x[1]) : d;
+  const x = /(\d+(?:\.\d+)?)\s*V?/i.exec(s.replace(/^[A-Za-z]+(?=\d)/, '')); if (!x) return d;
+  const n = parseFloat(x[1]); return /^SM[ABC]J/i.test(s) ? (n <= 5 ? 6.4 : n * 1.11) : n;
 }
 
 // Buzzers actifs qui sonnent : oscillateur intégré, polarisé (broche 1 = +).

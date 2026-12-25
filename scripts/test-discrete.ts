@@ -56,8 +56,8 @@ const zn = build(['V1=battery:12V', 'R1=resistor:1k', 'Z1=ZENER:5V1', 'G=ground'
 const zf = build(['V1=battery:12V', 'R1=resistor:1k', 'Z1=ZENER:5V1', 'G=ground'], 'V1.+ R1.1, R1.2 Z1.A, Z1.K G.G, V1.- G.G'); near(V(zf, 'Z1', '1'), 0.7, 0.15, 'Zener en direct');
 const sc = build(['V1=battery:5V', 'R1=resistor:1k', 'D1=1N5819', 'G=ground'], 'V1.+ R1.1, R1.2 D1.A, D1.K G.G, V1.- G.G'); const vs = V(sc, 'D1', '1'); assert.ok(vs > 0.15 && vs < 0.4, `Schottky ${vs}`);
 const tv = (pn: string, k: string, a: string) => build(['V1=battery:20V', 'R1=resistor:1k', `T1=${pn}:SMAJ12A`, 'G=ground'], `V1.+ R1.1, R1.2 T1.${k}, T1.${a} G.G, V1.- G.G`);
-near(V(tv('TVS-UNI', 'K', 'A'), 'T1', '2'), 12, 0.4, 'TVS unidirectionnel');
-const tb = tv('TVS-BI', '1', '2'); near(V(tb, 'T1', '1'), 12, 0.4, 'TVS bidirectionnel (sens +)');
+near(V(tv('TVS-UNI', 'K', 'A'), 'T1', '2'), 13.4, 0.4, 'TVS unidirectionnel');
+const tb = tv('TVS-BI', '1', '2'); near(V(tb, 'T1', '1'), 13.4, 0.4, 'TVS bidirectionnel (sens +)');
 
 // Thyristor : s'amorce par la gâchette et reste passant quand le bouton est relâché
 const scr = build(['V1=battery:12V', 'R1=resistor:100', 'Q1=BT169', 'R2=resistor:1k', 'SW1=button', 'G=ground'], 'V1.+ R1.1, R1.2 Q1.A, Q1.K G.G, V1.+ SW1.1, SW1.2 R2.1, R2.2 Q1.G, V1.- G.G'); noWarn(scr);
