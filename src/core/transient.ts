@@ -24,7 +24,7 @@ export function measure(t: number[], y: number[]): Measures {
   let min = Infinity, max = -Infinity; for (const x of y) { if (x < min) min = x; if (x > max) max = x; }
   const out: Measures = { min, max, final: null, overshoot: null, rise: null, tau: null, freq: null };
   const span = max - min, tail = y.slice(Math.floor(y.length * 0.9));
-  if (!(span > 1e-9) || Math.max(...tail) - Math.min(...tail) > 0.02 * span) return out;
+  if (!(span > 1e-9) || Math.max(...tail) - Math.min(...tail) > 0.002 * span) return out; // 0,2 % : à 2 %, une charge à 4 τ passait pour stabilisée
   const f = tail.reduce((a, b) => a + b, 0) / tail.length; out.final = f;
   if (Math.abs(f) < 0.05 * span) return out; // impulsion revenue à zéro : pas d'échelon à mesurer
   const s = Math.sign(f), at = (k: number) => y.findIndex(x => s * x >= k * s * f);

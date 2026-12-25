@@ -17,6 +17,11 @@ function sim(net: string, dur: number, pin: string, press?: [number, number]) {
 
 const rc = sim(src('tr-rc'), 8e-3, 'C1.1'), m = measure(rc.r.t, rc.v);
 near(m.final, 5, 0.01, 'RC : valeur finale'); near(m.tau, 1e-3, 1e-5, 'RC : τ'); near(m.rise, 2.197e-3, 2e-5, 'RC : montée'); near(m.overshoot, 0, 0.1, 'RC : dépassement');
+// fenêtre trop courte (4 τ) : pas de valeur finale plutôt que des mesures fausses
+const slow = src('tr-rc').replace('R1 resistor 1k ', 'R1 resistor 2k '), short = sim(slow, 8e-3, 'C1.1'), sm = measure(short.r.t, short.v);
+assert.deepEqual([sm.final, sm.rise, sm.tau], [null, null, null], 'RC 2k sur 8 ms : ' + JSON.stringify(sm));
+const long = sim(slow, 16e-3, 'C1.1'), lm = measure(long.r.t, long.v);
+near(lm.tau, 2e-3, 2e-5, 'RC 2k : τ'); near(lm.rise, 4.394e-3, 4e-5, 'RC 2k : montée');
 const rl = sim(src('tr-rl'), 1e-3, 'L1.1'), il = measure(rl.r.t, rl.i('L1'));
 near(il.final, 0.05, 1e-4, 'RL : courant final'); near(il.tau, 1e-4, 2e-6, 'RL : τ');
 const rlc = sim(src('tr-rlc'), 8e-3, 'C1.1'), q = measure(rlc.r.t, rlc.v);
