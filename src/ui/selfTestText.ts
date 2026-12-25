@@ -5,6 +5,8 @@ import type { Cat, Code, Status } from '../core/selftest';
 export interface StText {
   button: string; quick: string; full: string; custom: string; close: string; show: string; why: string; fix: string; pressed: string; empty: string; note: string;
   passed: string /* {0} familles réussies sur {1} */;
+  expectTitle: string; expectHelp: string; noExpect: string; noTarget: string; add: string; remove: string; target: string; moment: string; expected: string; rest: string; held: string /* {0} = bouton */; state: Record<'on' | 'off' | 'blink', string>;
+  history: string; since: string; fixed: string; appeared: string; same: string; counts: string /* {0} à corriger, {1} à surveiller */; partial: string; clear: string;
   cat: Record<Cat, string>; status: Record<Status, string>; msg: Record<Code, [string, string?, string?]>;
 }
 
@@ -12,7 +14,9 @@ export const ST_TEXT: Record<Lang, StText> = {
   fr: {
     button: 'Tester mon circuit', quick: 'Test rapide', full: 'Test complet', custom: 'Au choix', close: 'Fermer', show: 'Montrer sur le schéma', why: 'Pourquoi', fix: 'À faire', pressed: 'bouton appuyé', empty: 'Le montage est vide : posez des pièces, puis testez.',
     note: 'Ces tests portent sur la simulation du schéma, aux réglages actuels. Ils ne remplacent ni les mesures sur le montage réel ni une vérification CEM.', passed: '{0} famille(s) réussie(s) sur {1}',
-    cat: { wiring: '1. Connexions', short: '2. Courts-circuits', power: '3. Alimentations', limits: '4. Limites des composants' },
+    expectTitle: "Ce que mon circuit doit faire", expectHelp: "Indiquez l'état attendu d'une LED, d'un moteur, d'un buzzer ou d'un relais : le test complet le compare à la simulation, en régime établi.", noExpect: "Aucune attente : ajoutez-en une dans « Ce que mon circuit doit faire ».", noTarget: "Posez une LED, un moteur, un buzzer ou un relais pour ajouter une attente.", add: "Ajouter", remove: "Retirer", target: "Composant", moment: "Situation", expected: "État attendu", rest: "au repos", held: "{0} maintenu", state: { on: "allumé / activé", off: "éteint / arrêté", blink: "clignote" },
+    history: "Historique des tests", since: "Depuis le résultat précédent", fixed: "corrigé", appeared: "nouveau", same: "Aucun défaut corrigé ni ajouté.", counts: "{0} à corriger, {1} à surveiller", partial: "calcul incomplet", clear: "Effacer l'historique",
+    cat: { wiring: '1. Connexions', short: '2. Courts-circuits', power: '3. Alimentations', limits: '4. Limites des composants', behaviour: "5. Fonctionnement attendu" },
     status: { fail: 'À corriger', warn: 'À surveiller', skip: 'Non testé', ok: 'Réussi' },
     msg: {
       ok_wiring: ['Aucune broche oubliée'], ok_short: ['Aucun court-circuit détecté'], ok_power: ['Les alimentations sont correctes'], ok_limits: ['Aucune limite dépassée'],
@@ -43,13 +47,19 @@ export const ST_TEXT: Record<Lang, StText> = {
       notSimulated: ['{0} n\'est pas simulée', 'L\'application connaît son brochage mais pas son comportement : ses limites ne sont pas vérifiées.', 'Vérifiez sa fiche technique.'],
       codeNotRun: ['Sorties de {0} non testées', 'Le programme de la carte n\'est pas exécuté pendant ces tests.', 'Lancez la simulation avec votre code pour vérifier le comportement.'],
       unstable: ['Le circuit oscille : pas de valeur stable', 'Les tensions changent sans cesse, le calcul au repos n\'est pas fiable.', 'Regardez la courbe en fonction du temps.'],
+      expectMet: ["{0} ({1}) : {2}, comme attendu"],
+      expectFail: ["{0} ({1}) : attendu « {2} », obtenu « {3} »", "La simulation ne fait pas ce que vous attendez.", "Suivez le courant du + jusqu'à la masse à travers cette pièce, et vérifiez le bouton, le transistor ou le relais qui la commande."],
+      expectGone: ["Une attente porte sur une pièce ou un bouton supprimé", undefined, "Retirez-la de la liste."],
+      expectUnknown: ["{0} ({1}) : impossible à vérifier", "Carte programmée (code non exécuté), pièce non simulée ou calcul impossible : le résultat ne serait pas fiable."],
       blocked: ['Calcul impossible pour l\'instant', 'Un défaut plus haut (masse absente ou pile en court-circuit) empêche le calcul.', 'Corrigez-le puis retestez.'],
     },
   },
   en: {
     button: 'Test my circuit', quick: 'Quick test', full: 'Full test', custom: 'Choose', close: 'Close', show: 'Show on schematic', why: 'Why', fix: 'What to do', pressed: 'button pressed', empty: 'The circuit is empty: place some parts, then test.',
     note: 'These tests apply to the simulated schematic, with the current settings. They replace neither measurements on the real build nor an EMC check.', passed: '{0} of {1} groups passed',
-    cat: { wiring: '1. Connections', short: '2. Short circuits', power: '3. Power supplies', limits: '4. Component limits' },
+    expectTitle: "What my circuit should do", expectHelp: "State what you expect from an LED, motor, buzzer or relay: the full test compares it with the simulation, in steady operation.", noExpect: "No expectation yet: add one under “What my circuit should do”.", noTarget: "Place an LED, motor, buzzer or relay to add an expectation.", add: "Add", remove: "Remove", target: "Component", moment: "Situation", expected: "Expected state", rest: "at rest", held: "{0} held", state: { on: "on", off: "off", blink: "blinking" },
+    history: "Test history", since: "Since the previous result", fixed: "fixed", appeared: "new", same: "No fault fixed or added.", counts: "{0} to fix, {1} to watch", partial: "incomplete calculation", clear: "Clear history",
+    cat: { wiring: '1. Connections', short: '2. Short circuits', power: '3. Power supplies', limits: '4. Component limits', behaviour: "5. Expected behaviour" },
     status: { fail: 'To fix', warn: 'Watch', skip: 'Not tested', ok: 'Passed' },
     msg: {
       ok_wiring: ['No pin forgotten'], ok_short: ['No short circuit found'], ok_power: ['Power supplies are correct'], ok_limits: ['No limit exceeded'],
@@ -80,13 +90,19 @@ export const ST_TEXT: Record<Lang, StText> = {
       notSimulated: ['{0} is not simulated', 'The app knows its pinout but not its behaviour: its limits are not checked.', 'Check its datasheet.'],
       codeNotRun: ['Outputs of {0} not tested', 'The board program is not run during these tests.', 'Run the simulation with your code to check the behaviour.'],
       unstable: ['The circuit oscillates: no stable value', 'Voltages keep changing, the resting calculation is not reliable.', 'Look at the plot against time.'],
+      expectMet: ["{0} ({1}): {2}, as expected"],
+      expectFail: ["{0} ({1}): expected “{2}”, got “{3}”", "The simulation does not do what you expect.", "Follow the current from + to ground through this part, and check the button, transistor or relay that drives it."],
+      expectGone: ["An expectation refers to a deleted part or button", undefined, "Remove it from the list."],
+      expectUnknown: ["{0} ({1}): cannot be checked", "Programmed board (code not run), part not simulated or calculation impossible: the result would not be reliable."],
       blocked: ['Cannot compute yet', 'A fault above (no ground or shorted battery) prevents the calculation.', 'Fix it, then test again.'],
     },
   },
   es: {
     button: 'Probar mi circuito', quick: 'Prueba rápida', full: 'Prueba completa', custom: 'A elegir', close: 'Cerrar', show: 'Mostrar en el esquema', why: 'Por qué', fix: 'Qué hacer', pressed: 'botón pulsado', empty: 'El montaje está vacío: coloca piezas y luego prueba.',
     note: 'Estas pruebas se hacen sobre la simulación del esquema, con los ajustes actuales. No sustituyen las medidas en el montaje real ni una verificación CEM.', passed: '{0} de {1} grupos superados',
-    cat: { wiring: '1. Conexiones', short: '2. Cortocircuitos', power: '3. Alimentaciones', limits: '4. Límites de los componentes' },
+    expectTitle: "Lo que debe hacer mi circuito", expectHelp: "Indica el estado esperado de un LED, motor, zumbador o relé: la prueba completa lo compara con la simulación, en régimen estable.", noExpect: "Sin expectativas: añade una en «Lo que debe hacer mi circuito».", noTarget: "Coloca un LED, motor, zumbador o relé para añadir una expectativa.", add: "Añadir", remove: "Quitar", target: "Componente", moment: "Situación", expected: "Estado esperado", rest: "en reposo", held: "{0} mantenido", state: { on: "encendido / activado", off: "apagado / parado", blink: "parpadea" },
+    history: "Historial de pruebas", since: "Desde el resultado anterior", fixed: "corregido", appeared: "nuevo", same: "Ningún fallo corregido ni añadido.", counts: "{0} por corregir, {1} por vigilar", partial: "cálculo incompleto", clear: "Borrar el historial",
+    cat: { wiring: '1. Conexiones', short: '2. Cortocircuitos', power: '3. Alimentaciones', limits: '4. Límites de los componentes', behaviour: "5. Funcionamiento esperado" },
     status: { fail: 'Corregir', warn: 'Vigilar', skip: 'No probado', ok: 'Superado' },
     msg: {
       ok_wiring: ['Ningún pin olvidado'], ok_short: ['No se detecta ningún cortocircuito'], ok_power: ['Las alimentaciones son correctas'], ok_limits: ['Ningún límite superado'],
@@ -117,13 +133,19 @@ export const ST_TEXT: Record<Lang, StText> = {
       notSimulated: ['{0} no se simula', 'La aplicación conoce sus pines pero no su comportamiento: no se comprueban sus límites.', 'Consulta su hoja de datos.'],
       codeNotRun: ['Salidas de {0} no probadas', 'El programa de la placa no se ejecuta durante estas pruebas.', 'Lanza la simulación con tu código para comprobar el comportamiento.'],
       unstable: ['El circuito oscila: no hay valor estable', 'Las tensiones cambian sin parar, el cálculo en reposo no es fiable.', 'Mira la curva en función del tiempo.'],
+      expectMet: ["{0} ({1}): {2}, como se esperaba"],
+      expectFail: ["{0} ({1}): se esperaba «{2}», se obtiene «{3}»", "La simulación no hace lo que esperas.", "Sigue la corriente del + a la masa a través de esta pieza y revisa el pulsador, transistor o relé que la controla."],
+      expectGone: ["Una expectativa se refiere a una pieza o pulsador eliminado", undefined, "Quítala de la lista."],
+      expectUnknown: ["{0} ({1}): no se puede comprobar", "Placa programada (código no ejecutado), pieza no simulada o cálculo imposible: el resultado no sería fiable."],
       blocked: ['Aún no se puede calcular', 'Un fallo anterior (sin masa o pila en cortocircuito) impide el cálculo.', 'Corrígelo y vuelve a probar.'],
     },
   },
   de: {
     button: 'Schaltung testen', quick: 'Schnelltest', full: 'Volltest', custom: 'Auswahl', close: 'Schließen', show: 'Im Schaltplan zeigen', why: 'Warum', fix: 'Was tun', pressed: 'Taster gedrückt', empty: 'Die Schaltung ist leer: Bauteile setzen, dann testen.',
     note: 'Diese Tests gelten für den simulierten Schaltplan mit den aktuellen Einstellungen. Sie ersetzen weder Messungen am echten Aufbau noch eine EMV-Prüfung.', passed: '{0} von {1} Gruppen bestanden',
-    cat: { wiring: '1. Verbindungen', short: '2. Kurzschlüsse', power: '3. Versorgung', limits: '4. Grenzwerte der Bauteile' },
+    expectTitle: "Was meine Schaltung tun soll", expectHelp: "Geben Sie den erwarteten Zustand einer LED, eines Motors, Summers oder Relais an: Der vollständige Test vergleicht ihn mit der Simulation im eingeschwungenen Zustand.", noExpect: "Noch keine Erwartung: unter „Was meine Schaltung tun soll“ hinzufügen.", noTarget: "Setzen Sie eine LED, einen Motor, Summer oder ein Relais, um eine Erwartung hinzuzufügen.", add: "Hinzufügen", remove: "Entfernen", target: "Bauteil", moment: "Situation", expected: "Erwarteter Zustand", rest: "in Ruhe", held: "{0} gedrückt gehalten", state: { on: "an / aktiv", off: "aus / steht", blink: "blinkt" },
+    history: "Testverlauf", since: "Seit dem vorherigen Ergebnis", fixed: "behoben", appeared: "neu", same: "Kein Fehler behoben oder hinzugekommen.", counts: "{0} zu beheben, {1} zu beobachten", partial: "Rechnung unvollständig", clear: "Verlauf löschen",
+    cat: { wiring: '1. Verbindungen', short: '2. Kurzschlüsse', power: '3. Versorgung', limits: '4. Grenzwerte der Bauteile', behaviour: "5. Erwartete Funktion" },
     status: { fail: 'Beheben', warn: 'Beachten', skip: 'Nicht getestet', ok: 'Bestanden' },
     msg: {
       ok_wiring: ['Kein Pin vergessen'], ok_short: ['Kein Kurzschluss gefunden'], ok_power: ['Die Versorgung stimmt'], ok_limits: ['Kein Grenzwert überschritten'],
@@ -154,13 +176,19 @@ export const ST_TEXT: Record<Lang, StText> = {
       notSimulated: ['{0} wird nicht simuliert', 'Die App kennt die Pinbelegung, nicht das Verhalten: Grenzwerte werden nicht geprüft.', 'Datenblatt prüfen.'],
       codeNotRun: ['Ausgänge von {0} nicht getestet', 'Das Programm des Boards läuft während dieser Tests nicht.', 'Die Simulation mit Ihrem Code starten.'],
       unstable: ['Die Schaltung schwingt: kein stabiler Wert', 'Die Spannungen ändern sich ständig, die Ruheberechnung ist nicht verlässlich.', 'Den Zeitverlauf ansehen.'],
+      expectMet: ["{0} ({1}): {2}, wie erwartet"],
+      expectFail: ["{0} ({1}): erwartet „{2}“, erhalten „{3}“", "Die Simulation tut nicht, was Sie erwarten.", "Verfolgen Sie den Strom von + nach Masse durch dieses Bauteil und prüfen Sie den Taster, Transistor oder das Relais, der es steuert."],
+      expectGone: ["Eine Erwartung betrifft ein gelöschtes Bauteil oder einen gelöschten Taster", undefined, "Aus der Liste entfernen."],
+      expectUnknown: ["{0} ({1}): nicht prüfbar", "Programmiertes Board (Code wird nicht ausgeführt), nicht simuliertes Bauteil oder Rechnung unmöglich: Das Ergebnis wäre nicht zuverlässig."],
       blocked: ['Noch nicht berechenbar', 'Ein Fehler weiter oben (keine Masse oder Batterie kurzgeschlossen) verhindert die Rechnung.', 'Beheben und erneut testen.'],
     },
   },
   pt: {
     button: 'Testar o meu circuito', quick: 'Teste rápido', full: 'Teste completo', custom: 'À escolha', close: 'Fechar', show: 'Mostrar no esquema', why: 'Porquê', fix: 'O que fazer', pressed: 'botão premido', empty: 'A montagem está vazia: coloque peças e depois teste.',
     note: 'Estes testes aplicam-se à simulação do esquema, com as regulações atuais. Não substituem as medições na montagem real nem uma verificação CEM.', passed: '{0} de {1} grupos aprovados',
-    cat: { wiring: '1. Ligações', short: '2. Curto-circuitos', power: '3. Alimentações', limits: '4. Limites dos componentes' },
+    expectTitle: "O que o meu circuito deve fazer", expectHelp: "Indique o estado esperado de um LED, motor, besouro ou relé: o teste completo compara-o com a simulação, em regime estável.", noExpect: "Sem expectativas: adicione uma em «O que o meu circuito deve fazer».", noTarget: "Coloque um LED, motor, besouro ou relé para adicionar uma expectativa.", add: "Adicionar", remove: "Retirar", target: "Componente", moment: "Situação", expected: "Estado esperado", rest: "em repouso", held: "{0} mantido", state: { on: "aceso / ligado", off: "apagado / parado", blink: "pisca" },
+    history: "Histórico de testes", since: "Desde o resultado anterior", fixed: "corrigido", appeared: "novo", same: "Nenhuma falha corrigida nem acrescentada.", counts: "{0} a corrigir, {1} a vigiar", partial: "cálculo incompleto", clear: "Apagar o histórico",
+    cat: { wiring: '1. Ligações', short: '2. Curto-circuitos', power: '3. Alimentações', limits: '4. Limites dos componentes', behaviour: "5. Funcionamento esperado" },
     status: { fail: 'Corrigir', warn: 'Vigiar', skip: 'Não testado', ok: 'Aprovado' },
     msg: {
       ok_wiring: ['Nenhum pino esquecido'], ok_short: ['Nenhum curto-circuito detetado'], ok_power: ['As alimentações estão corretas'], ok_limits: ['Nenhum limite ultrapassado'],
@@ -191,13 +219,19 @@ export const ST_TEXT: Record<Lang, StText> = {
       notSimulated: ['{0} não é simulada', 'A aplicação conhece os pinos mas não o comportamento: os limites não são verificados.', 'Consulte a folha de dados.'],
       codeNotRun: ['Saídas de {0} não testadas', 'O programa da placa não é executado durante estes testes.', 'Inicie a simulação com o seu código para verificar o comportamento.'],
       unstable: ['O circuito oscila: sem valor estável', 'As tensões mudam sem parar, o cálculo em repouso não é fiável.', 'Veja a curva em função do tempo.'],
+      expectMet: ["{0} ({1}): {2}, como esperado"],
+      expectFail: ["{0} ({1}): esperado «{2}», obtido «{3}»", "A simulação não faz o que espera.", "Siga a corrente do + até à massa através desta peça e verifique o botão, transístor ou relé que a comanda."],
+      expectGone: ["Uma expectativa refere-se a uma peça ou botão apagado", undefined, "Retire-a da lista."],
+      expectUnknown: ["{0} ({1}): impossível de verificar", "Placa programada (código não executado), peça não simulada ou cálculo impossível: o resultado não seria fiável."],
       blocked: ['Ainda não é possível calcular', 'Uma falha acima (sem massa ou pilha em curto) impede o cálculo.', 'Corrija-a e volte a testar.'],
     },
   },
   sw: {
     button: 'Jaribu saketi yangu', quick: 'Jaribio la haraka', full: 'Jaribio kamili', custom: 'Chagua', close: 'Funga', show: 'Onyesha kwenye mchoro', why: 'Kwa nini', fix: 'Cha kufanya', pressed: 'kitufe kimebonyezwa', empty: 'Saketi ni tupu: weka vipuri, kisha jaribu.',
     note: 'Majaribio haya yanahusu uigaji wa mchoro kwa mipangilio ya sasa. Hayachukui nafasi ya vipimo kwenye saketi halisi wala ukaguzi wa CEM.', passed: 'Makundi {0} kati ya {1} yamefaulu',
-    cat: { wiring: '1. Miunganisho', short: '2. Saketi fupi', power: '3. Usambazaji wa umeme', limits: '4. Mipaka ya vipuri' },
+    expectTitle: "Saketi yangu inapaswa kufanya nini", expectHelp: "Taja hali unayotarajia ya LED, mota, buzza au relei: jaribio kamili hulinganisha na uigaji, ikiwa imetulia.", noExpect: "Hakuna tarajio bado: ongeza moja kwenye “Saketi yangu inapaswa kufanya nini”.", noTarget: "Weka LED, mota, buzza au relei ili kuongeza tarajio.", add: "Ongeza", remove: "Ondoa", target: "Kipuri", moment: "Hali ya kitufe", expected: "Hali inayotarajiwa", rest: "bila kubonyeza", held: "{0} imeshikiliwa", state: { on: "imewaka / inafanya kazi", off: "imezimwa / imesimama", blink: "inamweka" },
+    history: "Historia ya majaribio", since: "Tangu matokeo yaliyopita", fixed: "imerekebishwa", appeared: "mpya", same: "Hakuna hitilafu iliyorekebishwa wala kuongezeka.", counts: "{0} za kurekebisha, {1} za kuangalia", partial: "hesabu haijakamilika", clear: "Futa historia",
+    cat: { wiring: '1. Miunganisho', short: '2. Saketi fupi', power: '3. Usambazaji wa umeme', limits: '4. Mipaka ya vipuri', behaviour: "5. Utendaji unaotarajiwa" },
     status: { fail: 'Rekebisha', warn: 'Angalia', skip: 'Haijajaribiwa', ok: 'Imefaulu' },
     msg: {
       ok_wiring: ['Hakuna pini iliyosahaulika'], ok_short: ['Hakuna saketi fupi iliyopatikana'], ok_power: ['Usambazaji wa umeme ni sahihi'], ok_limits: ['Hakuna mpaka uliovukwa'],
@@ -228,13 +262,19 @@ export const ST_TEXT: Record<Lang, StText> = {
       notSimulated: ['{0} haiigwi', 'Programu inajua pini zake lakini si tabia yake: mipaka haikaguliwi.', 'Angalia karatasi yake ya data.'],
       codeNotRun: ['Matoleo ya {0} hayajajaribiwa', 'Programu ya bodi haiendeshwi wakati wa majaribio haya.', 'Anzisha uigaji na msimbo wako ili kuangalia tabia.'],
       unstable: ['Saketi inatetema: hakuna thamani thabiti', 'Volteji zinabadilika bila kukoma, hesabu ya mapumziko si ya kuaminika.', 'Angalia grafu dhidi ya muda.'],
+      expectMet: ["{0} ({1}): {2}, kama inavyotarajiwa"],
+      expectFail: ["{0} ({1}): ilitarajiwa “{2}”, imepatikana “{3}”", "Uigaji haufanyi unachotarajia.", "Fuata mkondo kutoka + hadi ardhi kupitia kipuri hiki, na kagua kitufe, transista au relei inayokiendesha."],
+      expectGone: ["Tarajio linahusu kipuri au kitufe kilichofutwa", undefined, "Liondoe kwenye orodha."],
+      expectUnknown: ["{0} ({1}): haiwezi kukaguliwa", "Bodi yenye programu (msimbo hauendeshwi), kipuri kisichoigwa au hesabu haiwezekani: matokeo hayangeaminika."],
       blocked: ['Haiwezi kuhesabiwa bado', 'Hitilafu iliyo juu (hakuna ardhi au betri imefupishwa) inazuia hesabu.', 'Irekebishe kisha jaribu tena.'],
     },
   },
   ar: {
     button: 'اختبر دارتي', quick: 'اختبار سريع', full: 'اختبار كامل', custom: 'حسب الاختيار', close: 'إغلاق', show: 'أظهر على المخطط', why: 'لماذا', fix: 'ما العمل', pressed: 'الزر مضغوط', empty: 'الدارة فارغة: ضع قطعًا ثم اختبر.',
     note: 'هذه الاختبارات تخص محاكاة المخطط بالإعدادات الحالية. لا تغني عن القياس على الدارة الحقيقية ولا عن فحص التوافق الكهرومغناطيسي (CEM).', passed: 'نجحت {0} من {1} مجموعات',
-    cat: { wiring: '1. التوصيلات', short: '2. دارات القصر', power: '3. التغذية', limits: '4. حدود المكوّنات' },
+    expectTitle: "ما الذي يجب أن تفعله دارتي", expectHelp: "حدّد الحالة المنتظرة لمصباح LED أو محرك أو طنان أو مرحّل: يقارنها الاختبار الكامل بالمحاكاة في الحالة المستقرة.", noExpect: "لا توجد توقعات بعد: أضف واحدًا في «ما الذي يجب أن تفعله دارتي».", noTarget: "ضع مصباح LED أو محركًا أو طنانًا أو مرحّلًا لإضافة توقع.", add: "إضافة", remove: "إزالة", target: "المكوّن", moment: "الوضع", expected: "الحالة المنتظرة", rest: "دون ضغط", held: "مع الضغط المستمر على {0}", state: { on: "مضاء / يعمل", off: "مطفأ / متوقف", blink: "يومض" },
+    history: "سجل الاختبارات", since: "منذ النتيجة السابقة", fixed: "أُصلح", appeared: "جديد", same: "لم يُصلح أي خلل ولم يظهر جديد.", counts: "{0} للتصحيح، {1} للمراقبة", partial: "حساب غير مكتمل", clear: "مسح السجل",
+    cat: { wiring: '1. التوصيلات', short: '2. دارات القصر', power: '3. التغذية', limits: '4. حدود المكوّنات', behaviour: "5. التشغيل المنتظر" },
     status: { fail: 'يجب إصلاحه', warn: 'للمراقبة', skip: 'لم يُختبر', ok: 'ناجح' },
     msg: {
       ok_wiring: ['لا توجد رجل منسية'], ok_short: ['لم تُكتشف دارة قصر'], ok_power: ['التغذية صحيحة'], ok_limits: ['لم يُتجاوز أي حد'],
@@ -265,6 +305,10 @@ export const ST_TEXT: Record<Lang, StText> = {
       notSimulated: ['{0} لا تُحاكى', 'يعرف التطبيق أرجلها لا سلوكها: لا تُفحص حدودها.', 'راجع ورقة بياناتها.'],
       codeNotRun: ['مخارج {0} لم تُختبر', 'برنامج اللوحة لا يُنفذ أثناء هذه الاختبارات.', 'شغّل المحاكاة مع برنامجك للتحقق من السلوك.'],
       unstable: ['الدارة تتذبذب: لا قيمة مستقرة', 'تتغير الجهود باستمرار فحساب السكون غير موثوق.', 'انظر إلى المنحنى بدلالة الزمن.'],
+      expectMet: ["{0} ({1}): {2}، كما هو منتظر"],
+      expectFail: ["{0} ({1}): المنتظر «{2}» والنتيجة «{3}»", "المحاكاة لا تفعل ما تنتظره.", "تتبّع التيار من + إلى الأرضي عبر هذه القطعة، وتحقق من الزر أو الترانزستور أو المرحّل الذي يتحكم بها."],
+      expectGone: ["يوجد توقع يخص قطعة أو زرًا محذوفًا", undefined, "أزله من القائمة."],
+      expectUnknown: ["{0} ({1}): يتعذر التحقق", "لوحة مبرمجة (لا يُنفَّذ الكود) أو قطعة غير محاكاة أو حساب متعذر: لن تكون النتيجة موثوقة."],
       blocked: ['لا يمكن الحساب بعد', 'خلل أعلاه (لا أرضي أو بطارية مقصورة) يمنع الحساب.', 'أصلحه ثم أعد الاختبار.'],
     },
   },

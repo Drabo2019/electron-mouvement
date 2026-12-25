@@ -1,5 +1,6 @@
-// « Tester mon circuit » : règles fixes appliquées à la simulation du schéma. Quatre familles, dans l'ordre d'une mise sous tension.
+// « Tester mon circuit » : règles fixes appliquées à la simulation du schéma. Cinq familles : quatre dans l'ordre d'une mise sous tension, puis le fonctionnement attendu.
 // Le résultat ne contient que des codes et des valeurs : les textes (7 langues) sont dans ui/selfTestText.ts.
+import { behaviour, type State } from './behaviour';
 import type { Circuit, Part } from './circuit';
 import { BOARDS, SUPPLY } from './boards';
 import { LIB, fmt } from './library';
@@ -8,15 +9,16 @@ import { RES_RATINGS, advisedRating, pMaxAt, powers, solutions, specOf, type ThS
 import { buildNetlist, type Netlist } from '../sim/netlist';
 import { solveDC, type Solution } from '../sim/solver';
 
-export const CATS = ['wiring', 'short', 'power', 'limits'] as const;
+export const CATS = ['wiring', 'short', 'power', 'limits', 'behaviour'] as const;
 export type Cat = typeof CATS[number];
 export type Code = 'ok_wiring' | 'ok_short' | 'ok_power' | 'ok_limits'
   | 'noGround' | 'unwired' | 'isolated' | 'resetFloating' | 'pinShort' | 'sourceShort'
   | 'noSource' | 'ledReversed' | 'neverPowered' | 'noSupply' | 'supplyRange' | 'relayUnder' | 'relayOver' | 'boardVolts'
   | 'ledCurrent' | 'powerOver' | 'powerHigh' | 'partOver' | 'partHigh' | 'baseCurrent' | 'collectorCurrent' | 'pinCurrent' | 'batteryCurrent' | 'tvsContinuous'
-  | 'notSimulated' | 'codeNotRun' | 'unstable' | 'blocked';
+  | 'notSimulated' | 'codeNotRun' | 'unstable' | 'blocked'
+  | 'expectMet' | 'expectFail' | 'expectGone' | 'expectUnknown';
 export type Status = 'fail' | 'warn' | 'skip' | 'ok';
-export interface Check { cat: Cat; status: Status; code: Code; args: string[]; partId?: number; pressed?: boolean }
+export interface Check { cat: Cat; status: Status; code: Code; args: string[]; partId?: number; pressed?: boolean; exp?: { is: State; when: number; got?: State } }
 
 const LED_WARN = 0.025, LED_MAX = 0.03, BASE_MAX = 0.02, SHORT_A = 1, BATTERY_A = 0.5, RATED = 0.25;
 const volts = (x: number) => `${+x.toFixed(1)} V`;
@@ -63,11 +65,18 @@ export function selfTest(c: Circuit, cats: readonly Cat[] = CATS): Check[] {
     if (states.length && !boards.length && !dynamic) neverPowered(c, nl, states.flatMap(s => s.sols), found, add, node);
   }
 
+  // ── 5. Fonctionnement attendu : une ligne par attente (pas de dédoublonnage, une pièce peut en avoir plusieurs) ──
+  if (cats.includes('behaviour')) for (const v of behaviour(c, !noGround && !shorted)) {
+    const code = v.gone ? 'expectGone' : v.got === undefined ? 'expectUnknown' : v.got === v.e.is ? 'expectMet' : 'expectFail';
+    const status: Status = code === 'expectMet' ? 'ok' : code === 'expectFail' ? 'fail' : 'skip';
+    found.push({ cat: 'behaviour', status, code, args: [v.label, v.button], partId: v.gone ? undefined : v.e.part, exp: { is: v.e.is, when: v.e.when, got: v.got } });
+  }
+
   const out = found.filter(x => cats.includes(x.cat));
   for (const cat of cats) {
     const blocked = (noGround || shorted) && (cat === 'power' || cat === 'limits');
     if (blocked) { if (cat === 'limits' || !cats.includes('limits')) { if (!out.some(x => x.code === 'blocked')) out.push({ cat, status: 'skip', code: 'blocked', args: [] }); } continue; }
-    if (!out.some(x => x.cat === cat && (x.status === 'fail' || x.status === 'warn'))) out.push({ cat, status: 'ok', code: `ok_${cat}`, args: [] });
+    if (cat !== 'behaviour' && !out.some(x => x.cat === cat && (x.status === 'fail' || x.status === 'warn'))) out.push({ cat, status: 'ok', code: `ok_${cat}` as Code, args: [] });
   }
   const rank: Record<Status, number> = { fail: 0, warn: 1, skip: 2, ok: 3 };
   return out.sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || rank[a.status] - rank[b.status]);

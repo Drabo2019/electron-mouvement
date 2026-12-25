@@ -60,7 +60,8 @@ export default function App() {
   const [mission, setMission] = useState(store('electronmouvement.mission') || '');
   const syncFor = (m: string) => autoSync && m !== 'breadboard' && m !== 'pcb'; const syncNow = syncFor(mission);
   // le cahier appartient au projet, pas à l'historique du montage : annuler un fil ne doit pas effacer des notes
-  const keepBook = (c: Circuit) => (cur: Circuit): Circuit => ({ ...c, notebook: cur.notebook });
+  // le cahier, les attentes et l'historique des tests appartiennent au projet : une annulation sur le schéma ne les efface pas
+  const keepBook = (c: Circuit) => (cur: Circuit): Circuit => ({ ...c, notebook: cur.notebook, expect: cur.expect, testLog: cur.testLog });
   const setCircuit = (c: Circuit, from: View = 'schematic') => setRaw(keepBook(syncNow ? sync(c, from) : c));
   const [book, setBook] = useState(false);
   useEffect(() => { store('electronmouvement.sync', autoSync ? '1' : '0'); }, [autoSync]);
@@ -204,7 +205,7 @@ export default function App() {
         {error && <p className="err" role="alert">{tr(error)}</p>}
         {report.length > 0 && <div className="card" role="status">{report.map((w, i) => <p key={i} className={i ? "warn" : ""} style={{ margin: "2px 0" }}>{i ? "⚠ " : "✓ "}{tr(w)}</p>)}</div>}
         {view === 'schematic' && typeof circuit.simNote === 'string' && <p className="card sim-note" role="note"><span>▶ {circuit.simNote}</span><button aria-label={xt(lang).pop_close} title={xt(lang).pop_close} onClick={() => setRaw({ ...circuit, simNote: undefined })}>✕</button></p>}
-        {testing && <Suspense fallback={<p>…</p>}><SelfTest lang={lang} circuit={circuit} onClose={() => { setTesting(false); setFocus(undefined); }} show={id => { setView('schematic'); setFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); }} /></Suspense>}
+        {testing && <Suspense fallback={<p>…</p>}><SelfTest lang={lang} circuit={circuit} update={setRaw} onClose={() => { setTesting(false); setFocus(undefined); }} show={id => { setView('schematic'); setFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); }} /></Suspense>}
         <MissionCtx.Provider value={state}>
         {viewEl}
         </MissionCtx.Provider>
