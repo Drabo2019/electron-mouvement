@@ -8,7 +8,7 @@ import { gateOf, type Logic } from './gates';
 import { discOf, optoOf, slotsOf } from './discrete';
 import { isSpdt } from '../core/catalog';
 
-export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V' | 'I' /* source de courant, injecte dans a */; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; ctrl?: Element /* source de courant commandée : value × courant de cette diode */; r?: number /* résistance du fil d'un enroulement */; mutual?: { label: string; m: number } /* enroulement couplé (transformateur) */; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */; f?: number /* fréquence d'une source alternative */ } // hidden : élément interne d'un circuit intégré
+export interface Element { kind: 'R' | 'C' | 'L' | 'D' | 'V' | 'I' /* source de courant, injecte dans a */; label: string; partId: number; a: number; b: number; value: number; model?: { is: number; n: number }; hidden?: boolean; ctrl?: Element /* source de courant commandée : value × courant de cette diode */; r?: number /* résistance du fil d'un enroulement */; mutual?: { label: string; m: number } /* enroulement couplé (transformateur) */; i?: number /* courant d'une inductance au pas précédent */; wave?: (t: number) => number /* source dépendant du temps (générateur) */; f?: number /* fréquence d'une source alternative */; pulse?: [number, number, number] /* impulsion : amplitude du modèle, montée, descente (s) */ } // hidden : élément interne d'un circuit intégré
 // NE555 : nœuds de ses broches ; tn est le point interne à 1/3 de l'alimentation ; reset null si la broche 4 est en l'air.
 export interface Timer { label: string; gnd: number; trig: number; out: number; reset: number | null; ctrl: number; thr: number; dis: number; vcc: number; tn: number }
 export interface Switch { partId: number; a: number; b: number; nc?: boolean } // bouton poussoir, ouvert au repos (nc : fermé au repos)
@@ -30,6 +30,13 @@ const VF: Record<string, number> = { red: 2, green: 2.1, yellow: 2.1, orange: 2,
 export function diodeModel(type: string, prop: string) {
   if (type === 'led') { const vf = VF[prop.toLowerCase()] ?? 2; const n = 1.8, vt = 0.02585; return { is: 0.01 * Math.exp(-vf / (n * vt)), n }; }
   return { is: 2.5e-9, n: 1.75 };
+}
+
+// La crête de la double exponentielle est ramenée à la valeur demandée.
+function pulse(v: number, tr: number, tf: number): Partial<Element> {
+  if (!(tr > 0 && tf > tr)) return {};
+  const tp = tr * tf / (tf - tr) * Math.log(tf / tr), A = v / (Math.exp(-tp / tf) - Math.exp(-tp / tr));
+  return { pulse: [A, tr, tf], wave: (t: number) => A * (Math.exp(-t / tf) - Math.exp(-t / tr)) };
 }
 
 export function buildNetlist(c: Circuit, io?: Io, supply?: Record<number, number>): Netlist {
@@ -185,7 +192,9 @@ export function buildNetlist(c: Circuit, io?: Io, supply?: Record<number, number
       if (!(v > 0)) { warnings.push(`${p.label} : valeur invalide.`); continue; }
       // « 9V~ » : source alternative 50 Hz, « 9V~32.768k » à cette fréquence ; la valeur est la tension de crête
       const ac = d.kind === 'V' && /~|ac/i.test(p.props[d.prop] ?? ''), f = parseValue((p.props[d.prop] ?? '').split(/~|ac/i)[1], AC_HZ) || AC_HZ;
-      elements.push({ kind: d.kind as 'R' | 'C' | 'V', label: p.label, partId: p.id, a, b, value: v, ...(ac ? { f, wave: (t: number) => v * Math.sin(2 * Math.PI * f * t) } : {}) });
+      // « 100V^1u/50u » : impulsion (surtension) en double exponentielle, constantes de montée et de descente
+      const [, tr, tf] = d.kind === 'V' ? /\^([^/]+)\/(.+)$/.exec(p.props[d.prop] ?? '') ?? [] : [];
+      elements.push({ kind: d.kind as 'R' | 'C' | 'V', label: p.label, partId: p.id, a, b, value: v, ...(ac ? { f, wave: (t: number) => v * Math.sin(2 * Math.PI * f * t) } : {}), ...(tr ? pulse(v, parseValue(tr), parseValue(tf)) : {}) });
     }
   }
   // Cartes : alimentations et sorties = source en série avec une résistance ; entrée avec tirage = 45 kΩ vers l'alimentation.
@@ -224,7 +233,7 @@ export function toSpice(c: Circuit, nl = buildNetlist(c)): string {
   for (const t of nl.timers) L.push(`* ${t.label} (NE555) non exporté : ajoutez son modèle SPICE.`);
   for (const e of nl.elements.filter(e => !e.hidden)) {
     if (e.kind === 'D') { const m = `M${e.label.replace(/\W/g, '')}`; models.add(`.model ${m} D(IS=${e.model!.is.toExponential(3)} N=${e.model!.n})`); L.push(`D${e.label} ${e.a} ${e.b} ${m}`); }
-    else if (e.kind === 'V') L.push(`V${e.label} ${e.a} ${e.b} ${e.wave ? `SIN(0 ${e.value} ${e.f})` : `DC ${e.value}`}`);
+    else if (e.kind === 'V') L.push(`V${e.label} ${e.a} ${e.b} ${e.pulse ? `EXP(0 ${e.pulse[0].toPrecision(4)} 0 ${e.pulse[1]} 0 ${e.pulse[2]})` : e.wave ? `SIN(0 ${e.value} ${e.f})` : `DC ${e.value}`}`);
     else L.push(`${e.kind}${e.label} ${e.a} ${e.b} ${e.value}`);
     if (e.mutual && e.label < e.mutual.label) L.push(`K${e.label} L${e.label} L${e.mutual.label} 0.999`);
   }

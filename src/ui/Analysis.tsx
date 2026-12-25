@@ -5,7 +5,9 @@ import type { Lang } from '../i18n';
 import { useMemo, useState } from 'react';
 import type { Circuit } from '../core/circuit';
 import { pinAtHole, type Size, type Sub } from '../core/breadboard';
-import { LIMITS, SUBS, analyze, decoupling, hField, leak, limitAt, lines, measure, report, si, spectrum, trace, type Line, type Sig, type Src } from '../core/emc';
+import { LIMITS, SUBS, analyze, decoupling, leak, limitAt, lines, measure, report, si, spectrum, trace, type Line, type Sig, type Src } from '../core/emc';
+import { PROBES, eSources, probeLines, probeOf, type ProbeId } from '../core/probes';
+import Probes from './Probes';
 import { GEAR, TIERS, TIPS, type Tier } from '../core/emcgear';
 import { capture, column, type Cap, type Gen } from '../sim/capture';
 import type { Netlist } from '../sim/netlist';
@@ -18,7 +20,7 @@ import type { PalId } from '../core/thermal';
 export interface Bench {
   ipos?: Record<string, [number, number]>; ilim?: number; psu?: boolean; dmm?: boolean; scope?: boolean; gen?: boolean; sa?: boolean; map?: boolean; red?: string; black?: string; ch1?: string; ch2?: string; tdiv?: number;
   size?: Size; sub?: Sub; dmode?: DmmMode; v1?: number; v2?: number; x1?: boolean; x2?: boolean; cp1?: 'dc' | 'ac' | 'gnd'; cp2?: 'dc' | 'ac' | 'gnd'; trig?: 'auto' | 'ch1' | 'ch2' | 'off'; tlev?: number;
-  wave?: Gen['wave']; gf?: number; gamp?: number; goff?: number; genHole?: string; tr?: number; src?: 'lisn' | 'rf' | 'nf'; lim?: string; rbw?: number; det?: 'pk' | 'qp' | 'av'; fmin?: number; fmax?: number; nf?: [number, number]; mapn?: number;
+  wave?: Gen['wave']; gf?: number; gamp?: number; goff?: number; genHole?: string; tr?: number; src?: 'lisn' | 'rf' | 'nf'; probe?: ProbeId; ph?: number; pmode?: 'em' | 'imm'; pf?: number; fi?: number; lim?: string; rbw?: number; det?: 'pk' | 'qp' | 'av'; fmin?: number; fmax?: number; nf?: [number, number]; mapn?: number;
   ir?: boolean; irov?: boolean; ta?: number; air?: 'still' | 'fan' | 'box'; tsec?: number; cam?: string; zoom?: number; ceps?: number; pal?: PalId; rlo?: number; rhi?: number; alarm?: number; spot?: [number, number]; // caméra thermique
 }
 export type ScopeData = { t: number[]; tr: (Trace & { zero: 'mid' | 'low' })[]; raw: (number[] | null)[]; trig?: { ch: number; level: number }; err: string };
@@ -56,12 +58,13 @@ export default function Analysis({ lang, circuit, B, setB, sc, emc, nl, tab, set
   const T = (a: string, b: string) => tx(lang, a, b);
   const sub: Sub = B.sub ?? 'bb';
   const [aim, setAim] = useState(0);
-  const tabs = [['scope', T('📈 Oscilloscope', '📈 Oscilloscope')], ['sa', T('📡 Analyseur CEM', '📡 EMC analyzer')], ['sig', T('🎛 Signal & bus', '🎛 Signal & bus')], ['ir', T('🌡 Caméra thermique', '🌡 Thermal camera')], ['par', T('⚖ Parasites', '⚖ Parasitics')], ['gear', T('🧰 Équipements', '🧰 Equipment')]] as const;
+  const tabs = [['scope', T('📈 Oscilloscope', '📈 Oscilloscope')], ['sa', T('📡 Analyseur CEM', '📡 EMC analyzer')], ['nf', T('🧲 Sondes', '🧲 Probes')], ['sig', T('🎛 Signal & bus', '🎛 Signal & bus')], ['ir', T('🌡 Caméra thermique', '🌡 Thermal camera')], ['par', T('⚖ Parasites', '⚖ Parasitics')], ['gear', T('🧰 Équipements', '🧰 Equipment')]] as const;
   const here = tabs.find(x => x[0] === tab);
   return <AnalysisFrame T={T} tabs={tabs} tab={tab} setTab={setTab} onClose={onClose} dockRequest={aim}
     help={here && <Salon key={tab} id={here[0]} name={here[1]} lang={lang as Lang} start />}>
     {tab === 'scope' && <ScopeTab T={T} B={B} setB={setB} sc={sc} />}
     {tab === 'sa' && <SaTab T={T} circuit={circuit} B={B} setB={setB} emc={emc} sub={sub} pick={() => { setAim(aim + 1); pick(); }} nl={nl} />}
+    {tab === 'nf' && <Probes T={T} circuit={circuit} B={B} setB={setB} emc={emc} nl={nl} sub={sub} toSpectrum={() => { setB({ src: 'nf', lim: undefined, fmin: 1e6, fmax: 100e6 }); setTab('sa'); }} />}
     {tab === 'sig' && <SignalTab T={T} lang={lang} circuit={circuit} B={B} setB={setB} nl={nl} on={on} />}
     {tab === 'ir' && <ThermalTab T={T} lang={lang} B={B} setB={setB} heat={heat} on={on} circuit={circuit} onProp={onProp} />}
     {tab === 'par' && <ParTab T={T} circuit={circuit} B={B} setB={setB} sub={sub} />}
@@ -111,19 +114,19 @@ function ScopeTab({ T, B, setB, sc }: { T: (a: string, b: string) => string; B: 
 const PRESETS: [string, number, number][] = [['150 kHz – 30 MHz', 150e3, 30e6], ['9 kHz – 150 kHz', 9e3, 150e3], ['30 MHz – 300 MHz', 30e6, 300e6], ['30 MHz – 1 GHz', 30e6, 1e9], ['1 MHz – 100 MHz', 1e6, 100e6]];
 function SaTab({ T, circuit, B, setB, emc, sub, pick, nl }: { T: (a: string, b: string) => string; circuit: Circuit; B: Bench; setB: (q: Partial<Bench>) => void; emc: EmcData | null; sub: Sub; pick: () => void; nl: Netlist | null }) {
   const src = B.src ?? 'lisn', tr = B.tr ?? 20e-9, rbw = B.rbw ?? 9000, fmin = B.fmin ?? 150e3, fmax = B.fmax ?? 30e6, det = B.det ?? 'qp';
-  const limit = LIMITS.find(l => l.id === (B.lim ?? (src === 'lisn' ? 'cB' : ''))); const unit = src === 'nf' ? 'dBµA/m' : 'dBµV';
+  const limit = LIMITS.find(l => l.id === (B.lim ?? (src === 'lisn' ? 'cB' : ''))); const unit = 'dBµV';
   const data = useMemo(() => {
     if (!emc?.cap) return null; let L: Line[] = [], f0 = 0, note = '';
     if (src === 'lisn') { const s = emc.bat ? emc.sigs[emc.bat] : undefined; const d = decoupling(circuit); if (s?.f0) { f0 = s.f0; L = lines(s, tr, fmax, f => 50 * leak(d.caps, sub, f), fmin, rbw); } else note = T('Le courant de la pile ne varie pas : aucun découpage, aucune émission conduite à mesurer. Ajoutez un NE555, une carte ou le générateur.', 'The battery current does not vary: no switching, nothing to measure. Add a 555, a board or the generator.'); }
     else if (src === 'rf') { const k = B.ch1 ? pinAtHole(circuit, B.ch1) : null, n = k && nl ? nl.pinNode.get(k) : undefined; if (n !== undefined) { const s = analyze(emc.cap.t, column(emc.cap, n)); f0 = s.f0; L = lines(s, tr, fmax, () => 1, fmin, rbw); } else note = T('Posez la sonde CH1 sur le point à analyser (entrée RF 50 Ω).', 'Place probe CH1 on the point to analyse (50 Ω RF input).'); }
-    else { f0 = emc.f0; const [px, py] = B.nf ?? [1500, 700]; for (let n = 1; n * f0 <= fmax && L.length < 60000 && f0 > 0; n++) { const h = hField(emc.srcs, px, py, n, tr, sub); if (h > 0) L.push({ f: n * f0, v: h / Math.SQRT2 }); } if (!L.length) note = T('Aucun courant variable sur la plaque.', 'No varying current on the board.'); }
+    else { const pr = probeOf(B.probe), [px, py] = B.nf ?? [1500, 700]; f0 = emc.f0; const srcs = pr.kind === 'H' ? emc.srcs : nl ? eSources(circuit, nl, emc.cap) : []; L = probeLines(pr, srcs, px, py, B.ph ?? 3, f0, fmax, tr, sub, rbw); if (!L.length) note = T('Aucun courant variable sur la plaque.', 'No varying current on the board.'); }
     const pts = trace(L, f0, fmin, fmax, rbw); const key: 'pk' | 'qp' | 'av' = det;
     const lim = (f: number) => limitAt(det === 'av' ? limit?.av : limit?.qp, f / 1e6);
     let peaks = pts.map((p, i) => ({ f: p.f, v: p[key], i })).filter((p, i) => i > 0 && i < pts.length - 1 && p.v >= pts[i - 1][key] && p.v > pts[i + 1][key] && p.v > -10 + 10 * Math.log10(rbw / 9000) + 4).sort((a, b) => b.v - a.v);
     peaks = peaks.filter((p, i) => peaks.findIndex(q => Math.abs(Math.log(q.f / p.f)) < 0.08) === i).slice(0, 6);
     const worst = limit ? Math.min(...pts.map(p => { const l = lim(p.f); return l === null ? 999 : l - p[key]; })) : null;
     return { pts, f0, note, key, peaks, lim, worst };
-  }, [emc, src, tr, rbw, fmin, fmax, det, sub, B.ch1, B.nf, limit, circuit, nl]);
+  }, [emc, src, tr, rbw, fmin, fmax, det, sub, B.ch1, B.nf, B.probe, B.ph, limit, circuit, nl]);
   const W = 1000, H = 440, X0 = 56, Y0 = 18, PW = 920, PH = 370;
   const top = data ? Math.max(...data.pts.map(p => p.pk), ...(limit ? [limitAt(limit.qp, fmin / 1e6) ?? 0] : [])) : 60; const yb = Math.ceil((Math.max(top, limit ? 70 : 40) + 5) / 10) * 10, ya = yb - 90;
   const Y = (v: number) => Y0 + PH - Math.max(0, Math.min(1, (v - ya) / (yb - ya))) * PH, X = (f: number) => X0 + lg(f, fmin, fmax, PW);
@@ -135,7 +138,7 @@ function SaTab({ T, circuit, B, setB, emc, sub, pick, nl }: { T: (a: string, b: 
         {limit && <><path d={lpath(limit.qp)} fill="none" stroke="#ff5a5a" strokeWidth={2} strokeDasharray="8 5" />{limit.av && <path d={lpath(limit.av)} fill="none" stroke="#ff9a5a" strokeWidth={2} strokeDasharray="3 4" />}</>}
         {data && data.pts.length > 1 && <polyline fill="none" stroke="#ffd54a" strokeWidth={1.8} strokeLinejoin="round" points={data.pts.map(p => `${X(p.f).toFixed(1)},${Y(p[data.key]).toFixed(1)}`).join(' ')} />}
         {data?.peaks.map((p, i) => <g key={i}><circle cx={X(p.f)} cy={Y(p.v)} r={4} fill="#4fd8ff" /><text x={X(p.f) + 6} y={Y(p.v) - 6} fill="#4fd8ff" fontSize={12} fontFamily="monospace">{i + 1}</text></g>)}
-        <text x={X0 + 8} y={Y0 + PH - 8} fill="#9fe8b4" fontSize={14} fontFamily="monospace">RBW {si(rbw, 'Hz')} · {det.toUpperCase()} · {src === 'lisn' ? 'LISN 50 Ω/50 µH' : src === 'rf' ? 'RF IN 50 Ω' : T('sonde H', 'H probe')}</text>
+        <text x={X0 + 8} y={Y0 + PH - 8} fill="#9fe8b4" fontSize={14} fontFamily="monospace">RBW {si(rbw, 'Hz')} · {det.toUpperCase()} · {src === 'lisn' ? 'LISN 50 Ω/50 µH' : src === 'rf' ? 'RF IN 50 Ω' : T(probeOf(B.probe).fr, probeOf(B.probe).en)}</text>
         <text x={X0 + PW - 8} y={Y0 + 16} textAnchor="end" fill={sub === 'cu' ? col.cu : col.bb} fontSize={14} fontFamily="monospace">{sub === 'cu' ? T('Plaque cuivrée', 'Copper board') : T('Plaque à bandes', 'Strip breadboard')}</text>
         {(!data || data.note) && <text x={W / 2} y={H / 2 - 20} textAnchor="middle" fill="#9fe8b4" fontSize={17}>{!emc ? T('Lancez la simulation (▶) pour alimenter l\'analyseur.', 'Run the simulation (▶) to feed the analyzer.') : !emc.cap ? T('Aucun signal périodique détecté sur la plaque.', 'No periodic signal detected on the board.') : data?.note}</text>}
       </svg>
@@ -144,13 +147,13 @@ function SaTab({ T, circuit, B, setB, emc, sub, pick, nl }: { T: (a: string, b: 
     </div>
     <div className="anal-side">
       <label className="anal-f">{T('Entrée', 'Input')}<select value={src} onChange={e => setB({ src: e.target.value as Bench['src'], lim: undefined, ...(e.target.value === 'nf' ? { fmin: 1e6, fmax: 100e6 } : e.target.value === 'lisn' ? { fmin: 150e3, fmax: 30e6 } : {}) })}>
-        <option value="lisn">{T('Émission conduite (via LISN sur la pile)', 'Conducted emission (LISN on the battery)')}</option><option value="rf">{T('Entrée RF directe (point CH1)', 'Direct RF input (CH1 point)')}</option><option value="nf">{T('Sonde champ proche H', 'H near-field probe')}</option></select></label>
+        <option value="lisn">{T('Émission conduite (via LISN sur la pile)', 'Conducted emission (LISN on the battery)')}</option><option value="rf">{T('Entrée RF directe (point CH1)', 'Direct RF input (CH1 point)')}</option><option value="nf">{T('Sonde de champ proche', 'Near-field probe')}</option></select></label>
       <label className="anal-f">{T('Plage', 'Span')}<select value={`${fmin}-${fmax}`} onChange={e => { const [a, b] = e.target.value.split('-').map(Number); setB({ fmin: a, fmax: b }); }}>{PRESETS.map(([n, a, b]) => <option key={n} value={`${a}-${b}`}>{n}</option>)}</select></label>
       <label className="anal-f">RBW<select value={rbw} onChange={e => setB({ rbw: +e.target.value })}>{[200, 1000, 9000, 120000].map(v => <option key={v} value={v}>{si(v, 'Hz')}{v === 9000 ? ' (CISPR B)' : v === 120000 ? ' (CISPR C/D)' : ''}</option>)}</select></label>
       <label className="anal-f">{T('Détecteur', 'Detector')}<select value={det} onChange={e => setB({ det: e.target.value as Bench['det'] })}><option value="pk">{T('Crête', 'Peak')}</option><option value="qp">{T('Quasi-crête', 'Quasi-peak')}</option><option value="av">{T('Moyenne', 'Average')}</option></select></label>
       <label className="anal-f">{T('Limite', 'Limit')}<select value={B.lim ?? (src === 'lisn' ? 'cB' : '')} onChange={e => setB({ lim: e.target.value })}><option value="">—</option>{LIMITS.map(l => <option key={l.id} value={l.id}>{T(l.name, l.en)}</option>)}</select></label>
       <Num label={T('Temps de montée des fronts (ns)', 'Edge rise time (ns)')} value={tr * 1e9} set={v => setB({ tr: Math.max(0.1, v) * 1e-9 })} step={1} min={0.1} />
-      {src === 'nf' && <button onClick={pick}>{T('📍 Poser la sonde sur la plaque', '📍 Place the probe on the board')}</button>}
+      {src === 'nf' && <><label className="anal-f">{T('Sonde', 'Probe')}<select value={probeOf(B.probe).id} onChange={e => setB({ probe: e.target.value as ProbeId })}>{PROBES.map(p => <option key={p.id} value={p.id}>{T(p.fr, p.en)}</option>)}</select></label><button onClick={pick}>{T('📍 Poser la sonde sur la plaque', '📍 Place the probe on the board')}</button></>}
       {data && <table className="anal-t"><thead><tr><th>#</th><th>f</th><th>{unit}</th>{limit && <th>{T('Marge', 'Margin')}</th>}</tr></thead><tbody>{data.peaks.map((p, i) => { const l = data.lim(p.f); return <tr key={i}><th>{i + 1}</th><td>{si(p.f, 'Hz')}</td><td>{p.v.toFixed(1)}</td>{limit && <td style={{ color: l !== null && l - p.v < 0 ? 'var(--err)' : undefined }}>{l === null ? '—' : (l - p.v).toFixed(1) + ' dB'}</td>}</tr>; })}</tbody></table>}
       {data && data.f0 > 0 && <p className="hint">{T('Fréquence de commutation détectée', 'Detected switching frequency')} : <b>{si(data.f0, 'Hz')}</b></p>}
     </div></div>;

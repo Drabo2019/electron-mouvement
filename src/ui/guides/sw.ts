@@ -19,5 +19,6 @@ const g: Guides = {
   ir: ["Kamera inayoonyesha kwa rangi kinachopata joto.", "Kupata kipuri kilicho hatarini kabla hakijaungua.", ["Anzisha uigaji.", "Gusa eneo jeupe zaidi au jekundu zaidi.", "Soma karatasi yake: nguvu ibaki eneo la kijani.", "Kama sivyo, badilisha thamani au tumia kizuizi chenye nguvu zaidi."], "Joto halionekani, na kugusa kunaweza kuunguza."],
   par: ["Ulinganisho wa mbao mbili: wa vipande na wa shaba.", "Kuelewa kwa nini uunganishaji wa nyaya hubadili matokeo.", ["Tazama mistari yote miwili: chini ni bora.", "Badilisha aina ya ubao.", "Tumia mojawapo ya ushauri kisha linganisha."], "Saketi sahihi kwenye karatasi inaweza kufanya kazi vibaya kwa sababu ya nyaya ndefu."],
   gear: ["Orodha ya vifaa vya maabara.", "Kujua cha kununua na jinsi ya kukitumia.", ["Chagua kiwango: anayeanza, mtaalamu au maabara.", "Fungua kifaa.", "Soma kazi yake na hatua."], "Kutumia pesa kwa kifaa kisichofaa."],
+  nf: ["Vichunguzi vya uga wa karibu vya kupitisha juu ya bodi.", "Kupata sehemu zinazotoa zaidi na zile nyeti zaidi kwa usumbufu.", ["Endesha uigaji (▶).", "Anza na kitanzi kikubwa, kisha chunguza kwa vidogo.", "Bofya bodi kuweka kichunguzi, hifadhi kiwango, rekebisha, linganisha.", "Badili kwenda «Unyeti» kupata pini dhaifu."], "Kushindwa jaribio la CEM bila kujua ni sehemu gani ya bodi inayosababisha."],
 };
 export default g;

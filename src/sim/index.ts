@@ -30,14 +30,14 @@ function steady(c: Circuit, pressed?: ReadonlySet<number>, io?: Io): SimResult {
     const first = buildNetlist(c, io), s = solveDC(first, pressed);
     supply = Object.fromEntries(modules.map(p => [p.id, (s.v[first.pinNode.get(`${p.id}.${vccPin(p.type)}`)!] ?? 0) - (s.v[first.pinNode.get(`${p.id}.GND`)!] ?? 0)]));
   }
-  const nl = buildNetlist(c, io, supply); const sol = nl.elements.some(e => e.wave) ? peaks(nl, pressed) : solveDC(nl, pressed);
+  const nl = buildNetlist(c, io, supply); const sol = nl.elements.some(e => e.f) ? peaks(nl, pressed) : solveDC(nl, pressed);
   const out = result(c, nl, sol, sol.unstable ? [...nl.warnings, 'Le circuit oscille : pas de point de repos.'] : nl.warnings);
-  if (idle && nl.elements.some(e => e.wave)) acCache.set(c, out);
+  if (idle && nl.elements.some(e => e.f)) acCache.set(c, out);
   return out;
 }
 // Source alternative : le continu n'a pas de sens. On laisse passer 20 périodes (le temps qu'un quartz entre en résonance) puis on retient la crête (positive) de chaque grandeur sur une période.
 function peaks(nl: Netlist, pressed?: ReadonlySet<number>): Solution & { unstable?: boolean } {
-  const N = 200, next = stepper(nl, 1 / nl.elements.find(e => e.wave)!.f! / N);
+  const N = 200, next = stepper(nl, 1 / nl.elements.find(e => e.f)!.f! / N);
   for (let k = 0; k < 20 * N; k++) next(pressed);
   const all = Array.from({ length: N }, () => next(pressed).sol);
   const top = (get: (s: Solution) => Record<string, number>) => Object.fromEntries(Object.keys(get(all[0])).map(k => [k, Math.max(...all.map(s => get(s)[k]))]));

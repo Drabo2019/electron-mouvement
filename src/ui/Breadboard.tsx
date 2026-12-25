@@ -405,7 +405,7 @@ export default function Breadboard({ t, lang, circuit, setCircuit, openProject, 
         <p className="hint" style={{ margin: '4px 0 0' }}>{B.genHole ? `OUT → ${holeLabel(B.genHole)}` : L('Touchez OUT ▸ puis un trou relié à un composant.', 'Tap OUT ▸ then a hole joined to a component.')}</p></>}
       {B.map && <><label>{L('Carte de champ proche : harmonique n°', 'Near-field map: harmonic #')}<input type="range" min={1} max={30} value={B.mapn ?? 1} onChange={e => setB({ mapn: +e.target.value })} /></label>
         <p className="hint" style={{ margin: '2px 0' }}>{map ? `${si(map.f, 'Hz')} · ${map.max.toFixed(0)} dBµA/m max · ${L('support', 'support')} ${sub === 'cu' ? L('cuivré', 'copper') : L('à bandes', 'strip')}` : on ? L('Aucun courant variable : ajoutez un NE555, une carte ou le générateur.', 'No varying current: add a 555, a board or the generator.') : L('Lancez la simulation (▶).', 'Run the simulation (▶).')}</p>
-        <button onClick={() => setProbing('nf')}>📍 {L('Poser la sonde H', 'Place the H probe')}</button></>}
+        <button onClick={() => setProbing('nf')}>📍 {L('Poser la sonde', 'Place the probe')}</button></>}
       <p className="hint" style={{ margin: '6px 0 0' }}>{x.inst_note}</p></div>}
     {selPart && sd && <div className="card"><div className="row">
       <div><label>{t.ed_label}</label><input value={selPart.label} onChange={e => patch(selPart.id, p => ({ ...p, label: e.target.value }))} /></div>

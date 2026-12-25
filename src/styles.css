@@ -163,6 +163,13 @@ svg.canvas.bbcanvas{background:var(--desk-b)}
 .enc .dot{width:12px;height:12px;border-radius:99px;border:1px solid var(--line);display:inline-block}.enc .sub{list-style:none;margin:0 0 4px 14px;padding:0}.enc .tree small{color:var(--accent)}
 .enc .card.look .rgbrow{margin:2px 0}.enc .draw .seg button{padding:2px 8px}.enc .draw label.file{display:contents}
 .enc .left .cpick,.enc .right .cpick{margin-top:6px}
+/* Analyse transitoire (schéma) */
+.tr-back{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(4,8,18,.66)}
+.tr-win{width:min(1100px,96vw);max-height:94vh;overflow:auto;display:flex;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px}
+.tr-f{display:flex;flex-direction:column;gap:2px;margin:0;font-size:.85rem}.tr-f input{width:130px}.tr-f input[type=range]{width:100%;padding:0}
+.tr-probe{display:inline-flex;gap:4px;border-inline-start:6px solid;padding-inline-start:6px}
+.tr-svg{width:100%;flex:none;touch-action:none;user-select:none}
+.tr-table{border-collapse:collapse;font-size:.85rem;width:100%}.tr-table th,.tr-table td{border:1px solid var(--line);padding:3px 7px;white-space:nowrap;text-align:start}
 /* Plaque d'essai : fenêtre d'analyse (oscilloscope, analyseur CEM, parasites, équipements) */
 .tsel{display:inline-flex;align-items:center;gap:4px;margin:0}.tsel select{width:auto}
 .bbstage{position:absolute;inset:0}

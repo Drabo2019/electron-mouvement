@@ -19,5 +19,6 @@ const g: Guides = {
   ir: ["A camera that shows what gets hot, in colours.", "Find the part in danger before it burns.", ["Run the simulation.", "Tap the brightest or reddest area.", "Read its sheet: power must stay in the green area.", "If not, change the value or use a stronger resistor."], "You cannot see heat, and touching can burn."],
   par: ["A comparison of two boards: strip and copper.", "Understand why wiring changes the result.", ["Look at both curves: lower is better.", "Switch board type.", "Apply one of the tips shown and compare."], "A circuit right on paper can work badly because wires are too long."],
   gear: ["The catalogue of laboratory instruments.", "Know what to buy and how to use it.", ["Choose your level: beginner, pro or lab.", "Open an instrument.", "Read its role and the steps."], "Spending money on the wrong instrument."],
+  nf: ["Near-field probes to sweep over the board.", "Find the points that emit the most and those most sensitive to disturbances.", ["Run the simulation (▶).", "Start with the large loop, then refine with the small ones.", "Click the board to place the probe, store the level, fix, compare.", "Switch to “Susceptibility” to find the fragile pins."], "Failing an EMC test without knowing which part of the board causes it."],
 };
 export default g;

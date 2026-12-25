@@ -4,7 +4,7 @@ import type { Dict, Lang } from '../i18n';
 import { aiText } from './aiText';
 
 export type SalonId = 'breadboard' | 'schematic' | 'pcb' | 'enclosure' | 'learn' | 'projects' | 'boards' | 'hw' | 'ai' | 'community' | 'modules' | 'docs'
-  | 'code' | 'scope' | 'sa' | 'sig' | 'ir' | 'par' | 'gear'; // outils à l'intérieur de l'atelier
+  | 'code' | 'scope' | 'sa' | 'sig' | 'ir' | 'par' | 'gear' | 'nf'; // outils à l'intérieur de l'atelier
 export type Guides = Record<SalonId, [what: string, why: string, steps: string[], solves: string]>;
 
 const FILES = import.meta.glob<{ default: Guides }>('./guides/*.ts');

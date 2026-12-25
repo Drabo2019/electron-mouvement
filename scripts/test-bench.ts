@@ -56,7 +56,7 @@ console.log('tests plaque étendue OK');
 import { readFileSync } from 'node:fs';
 import { BT_EN, BT_TABLES, bt } from '../src/ui/bt';
 for (const [l, t] of Object.entries(BT_TABLES)) assert.equal(t.length, BT_EN.length, `${l} : même nombre de textes`);
-const used = ['src/ui/Analysis.tsx', 'src/ui/Breadboard.tsx'].flatMap(f => [...readFileSync(f, 'utf8').matchAll(/\b[TL]\('(?:[^'\\]|\\.)*',\s*'((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")));
+const used = ['src/ui/Probes.tsx', 'src/ui/Analysis.tsx', 'src/ui/Breadboard.tsx'].flatMap(f => [...readFileSync(f, 'utf8').matchAll(/\b[TL]\('(?:[^'\\]|\\.)*',\s*'((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")));
 const missing = used.filter(s => !BT_EN.includes(s)); assert.deepEqual(missing, [], 'textes sans traduction');
 assert.equal(bt('de', 'Oscilloscope screen'), 'Oszilloskop-Bildschirm'); assert.equal(bt('es', 'Close'), 'Cerrar'); assert.equal(bt('xx', 'Close'), 'Close');
 console.log('traductions OK', used.length);

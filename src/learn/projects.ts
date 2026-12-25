@@ -2,6 +2,7 @@
 // Textes en français et en anglais ; les autres langues retombent sur l'anglais (sauf les 4 projets AOP, traduits dans projectsAop.ts).
 import type { Lang } from '../i18n';
 import { AOP_TEXT } from './projectsAop';
+import { TR_PROJECTS } from './projectsTr';
 import type { AopId } from '../ui/aopNames';
 
 export type Cat = 'basics' | 'arduino' | 'micro' | 'analog' | 'pcb';
@@ -766,4 +767,5 @@ ${SERVO_UNO}
     },
   },
 ];
+PROJECTS.push(...TR_PROJECTS);
 for (const p of PROJECTS) Object.assign(p.t, AOP_TEXT[p.id]);

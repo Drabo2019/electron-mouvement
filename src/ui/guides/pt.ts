@@ -19,5 +19,6 @@ const g: Guides = {
   ir: ["Uma câmara que mostra a cores o que aquece.", "Encontrar a peça em perigo antes que queime.", ["Inicie a simulação.", "Toque na zona mais clara ou mais vermelha.", "Leia a ficha: a potência deve ficar na zona verde.", "Senão, mude o valor ou use uma resistência mais potente."], "O calor não se vê, e tocar pode queimar."],
   par: ["A comparação entre duas placas: de bandas e de cobre.", "Perceber porque a cablagem muda o resultado.", ["Veja as duas curvas: mais baixo é melhor.", "Mude de suporte.", "Aplique um dos conselhos e compare."], "Um circuito certo no papel pode funcionar mal por ter fios compridos."],
   gear: ["O catálogo dos aparelhos de laboratório.", "Saber o que comprar e como usar.", ["Escolha o nível: principiante, profissional ou laboratório.", "Abra um aparelho.", "Leia a função e os passos."], "Gastar dinheiro no aparelho errado."],
+  nf: ["Sondas de campo próximo para varrer a placa.", "Encontrar os pontos que mais emitem e os mais sensíveis a perturbações.", ["Inicie a simulação (▶).", "Comece com o laço grande e refine com os pequenos.", "Clique na placa para pôr a sonda, memorize o nível, corrija e compare.", "Passe para «Suscetibilidade» para achar os pinos frágeis."], "Reprovar num ensaio CEM sem saber que parte da placa é a causa."],
 };
 export default g;
