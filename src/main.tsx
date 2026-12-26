@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import App from './App';
 createRoot(document.getElementById('root')!).render(<App />);
+try { sessionStorage.removeItem('electronmouvement.reload'); } catch { /* */ } // démarré : la reprise d'index.html est réarmée
 // Mise à jour hors ligne : quand une nouvelle version prend la main, recharger, mais jamais après une action de l'utilisateur (travail non enregistré).
 if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
   let used = false; for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { used = true; }, { once: true, capture: true });

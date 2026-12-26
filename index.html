@@ -8,6 +8,11 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="description" content="Atelier d'électronique universel et léger : schéma, simulation, cartes Arduino/ESP32, PCB. Fonctionne hors-ligne.">
 <title>Électron Mouvement</title>
+<script>
+// Mise à jour pendant un chargement : l'ancienne page peut demander un fichier déjà remplacé (page blanche). On recharge, une seule fois.
+addEventListener('error', function (e) { var t = e.target; if (!t || !(t.tagName === 'SCRIPT' && t.type === 'module' || t.tagName === 'LINK' && t.rel === 'stylesheet')) return;
+  try { if (sessionStorage.getItem('electronmouvement.reload')) return; sessionStorage.setItem('electronmouvement.reload', '1'); } catch (_) { return; } location.reload(); }, true);
+</script>
 </head>
 <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

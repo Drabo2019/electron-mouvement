@@ -1,6 +1,6 @@
 // Points de mesure guidés : ordre du trajet, rôle de chaque point, trou de sonde.
 import assert from 'node:assert/strict';
-import { guidePoints, pointHole } from '../src/core/guidepoints';
+import { guidePoints, placeLabels, pointHole } from '../src/core/guidepoints';
 import { deriveFromBoard, pinAtHole } from '../src/core/breadboard';
 import { sample } from '../src/core/sample';
 import { sample555 } from '../src/core/sample555';
@@ -21,4 +21,7 @@ assert.equal(pts[0].kind, 'supply'); assert.equal(pts.at(-1)!.kind, 'ground');
 // chaque point a un trou relié au même réseau
 for (const p of pts) { const h = pointHole(c, p.pins)!; assert.ok(h, 'trou du point ' + p.n); assert.ok(p.pins.includes(pinAtHole(c, h)!), `point ${p.n} : ${h}`); }
 assert.deepEqual(guidePoints({ ...sample, parts: [], wires: [] }), []);
+// étiquettes : la 2e se décale, la 3e n'a plus de place, une étiquette forcée reste
+const at: [number, number][] = [[0, 0], [0, 30]];
+assert.deepEqual(placeLabels([{ w: 40, h: 20, at }, { w: 40, h: 20, at }, { w: 40, h: 20, at }, { w: 40, h: 20, at, force: true }]), [0, 1, -1, 0]);
 console.log('points guidés : ok', pts.map(p => `${p.n}:${p.kind}:${p.names[0]}`).join(' '));

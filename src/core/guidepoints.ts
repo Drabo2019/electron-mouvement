@@ -100,6 +100,18 @@ export function guidePoints(c: Circuit, gen?: string | null): GuidePoint[] {
   });
 }
 
+// Étiquettes sans chevauchement : par ordre de priorité, chacune prend la première place libre ([x, y] : centre) ; -1 si aucune (elle est masquée).
+export interface Box { x: number; y: number; w: number; h: number }
+export function placeLabels(items: { w: number; h: number; at: [number, number][]; force?: boolean }[], busy: Box[] = []): number[] {
+  const taken = [...busy];
+  const hit = (a: Box) => taken.some(b => Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h);
+  return items.map(({ w, h, at, force }) => {
+    let i = at.findIndex(([x, y]) => !hit({ x, y, w, h })); if (i < 0 && force) i = 0;
+    if (i >= 0) taken.push({ x: at[i][0], y: at[i][1], w, h });
+    return i;
+  });
+}
+
 // Trou libre de la plaque relié au point (pour y poser une sonde sans cacher un composant) ; à défaut, le trou de la broche.
 export function pointHole(c: Circuit, pins: string[]): string | null {
   syncBoard(c);

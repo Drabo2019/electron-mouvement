@@ -13,6 +13,7 @@ import { at, box, buildBattery, buildBoard, buildModule, buildPart, buildWire, c
 import { BENCH_H, BENCH_Y0 } from './Instruments';
 import { pick } from './bt';
 import { reducedMotion } from './Guide';
+import { placeLabels } from '../core/guidepoints';
 
 export interface Hot { u: number; v: number; r: number; name: string; a?: number; turn?: (step: number) => void; click?: () => void }
 // appareil : son dessin (le même que sur la plaque 2D) sert de face avant, les zones « hots » sont les boutons et les prises
@@ -45,7 +46,7 @@ export default function Lab3D(props: Props) {
   const st = useRef<Stage | null>(null), now = useRef(props); now.current = props;
   const [mode, setMode] = useState<Mode>('std'), [err, setErr] = useState(''), [ready, setReady] = useState(0), [help, setHelp] = useState(true);
   useEffect(() => { const t = setTimeout(() => setHelp(false), 9000); return () => clearTimeout(t); }, []);
-  const world = useRef({ board: new THREE.Group(), parts: new THREE.Group(), cords: new THREE.Group(), marks: new THREE.Group(), guide: new THREE.Group(), pulses: [] as THREE.Mesh[], paths: [] as { curve: THREE.Curve<V>; dots: THREE.Mesh[] }[], devices: new Map<string, Device>(), views: new Map<number, PartView>(), flows: [] as { curve: THREE.Curve<V>; dots: THREE.Mesh[]; speed: number }[] });
+  const world = useRef({ board: new THREE.Group(), parts: new THREE.Group(), cords: new THREE.Group(), marks: new THREE.Group(), guide: new THREE.Group(), pulses: [] as THREE.Mesh[], paths: [] as { curve: THREE.Curve<V>; dots: THREE.Mesh[] }[], labels: [] as { title: THREE.Sprite; top: V; on: boolean }[], devices: new Map<string, Device>(), views: new Map<number, PartView>(), flows: [] as { curve: THREE.Curve<V>; dots: THREE.Mesh[]; speed: number }[] });
   const { circuit, res, panels, cords, wires, sel, pend, guide, pressed, pos, points, point, blink } = props;
   syncBoard(circuit);
   const size = `${COLS}:${SUB}`;
@@ -57,15 +58,33 @@ export default function Lab3D(props: Props) {
     const grid = new THREE.GridHelper(400, 100, 0x3b4a66, 0x222b3d); grid.position.y = -0.95; s.scene.add(grid); s.ground.position.y = -0.94;
     // animation : points de courant et moteurs ; rien ne tourne quand il n'y a rien à animer
     let raf = 0, last = performance.now();
+    // titres du guide : replacés quand la vue change, pour ne jamais se couvrir (le point choisi reste toujours affiché)
+    const declutter = () => {
+      if (!w.labels.length) return false;
+      const { clientWidth: W, clientHeight: H } = s.renderer.domElement, unit = H / 2 / Math.tan(s.camera.fov * Math.PI / 360);
+      const screen = (p: V) => { const k = unit / Math.max(0.1, p.distanceTo(s.camera.position)), q = p.clone().project(s.camera); return { x: (q.x + 1) * W / 2, y: (1 - q.y) * H / 2, k }; };
+      s.camera.updateMatrixWorld();
+      // places possibles autour du numéro, en pixels à l'écran : dessus, dessous, droite, gauche, plus haut (valable aussi en vue de dessus)
+      const spots = w.labels.map(l => { const q = screen(l.top), W2 = l.title.scale.x * q.k, H2 = l.title.scale.y * q.k, r = 0.5 * q.k, dy = r + H2 / 2 + 2, dx = r + W2 / 2 + 2;
+        const off: [number, number][] = [[0, -dy], [0, dy], [dx, 0], [-dx, 0], [0, -dy - H2 - 2]];
+        return { w: W2, h: H2, at: off.map(([x, y]) => [q.x + x, q.y + y] as [number, number]), off, force: l.on }; });
+      const badges = w.labels.map(l => { const q = screen(l.top); return { x: q.x, y: q.y, w: 0.8 * q.k, h: 0.8 * q.k }; });
+      let changed = false;
+      placeLabels(spots, badges).forEach((i, n) => { const t = w.labels[n].title, p = spots[n], [ox, oy] = p.off[Math.max(0, i)];
+        const cx = 0.5 - ox / p.w, cy = 0.5 + oy / p.h; // le point d'ancrage du sprite décale l'étiquette à l'écran
+        if (t.visible !== i >= 0 || Math.abs(t.center.x - cx) > 0.01 || Math.abs(t.center.y - cy) > 0.01) { t.visible = i >= 0; t.center.set(cx, cy); changed = true; } });
+      return changed;
+    };
     const tick = (t: number) => { raf = requestAnimationFrame(tick); const dt = Math.min(0.05, (t - last) / 1000); last = t; let live = false;
       for (const f of w.flows) { f.dots.forEach(d => { d.userData.t = (d.userData.t + dt * f.speed + 1) % 1; d.position.copy(f.curve.getPointAt(d.userData.t)); }); live = true; }
       for (const v of w.views.values()) if (v.spin?.userData.on) { v.spin.rotation.x += dt * 14; live = true; }
       // guide de mesure : anneaux qui clignotent, billes qui avancent de l'entrée vers la sortie
       if (!still) { const k = (t / 1300) % 1; for (const o of w.pulses) { o.scale.setScalar(1 + 0.7 * Math.sin(Math.PI * k)); (o.material as THREE.MeshBasicMaterial).opacity = 1 - 0.8 * Math.sin(Math.PI * k); live = true; }
         for (const f of w.paths) { f.dots.forEach((d, i) => d.position.copy(f.curve.getPointAt((i / f.dots.length + t / 2600) % 1))); live = true; } }
+      if (declutter()) live = true;
       if (live) s.render(); };
     raf = requestAnimationFrame(tick); setReady(n => n + 1);
-    return () => { cancelAnimationFrame(raf); s.dispose(); st.current = null; w.devices.clear(); w.views.clear(); w.flows = []; w.pulses = []; w.paths = []; for (const g of [w.board, w.parts, w.cords, w.marks, w.guide]) g.clear(); };
+    return () => { cancelAnimationFrame(raf); s.dispose(); st.current = null; w.devices.clear(); w.views.clear(); w.flows = []; w.pulses = []; w.paths = []; w.labels = []; for (const g of [w.board, w.parts, w.cords, w.marks, w.guide]) g.clear(); };
   }, []);
 
   const frame = (v: ViewName | 'devices') => {
@@ -177,17 +196,18 @@ export default function Lab3D(props: Props) {
   // ─ guide de mesure : repères numérotés, trajet, prises à brancher ─
   useEffect(() => {
     const s = st.current, w = world.current; if (!s) return;
-    w.guide.children.forEach(dispose); w.guide.clear(); w.pulses = []; w.paths = [];
+    w.guide.children.forEach(dispose); w.guide.clear(); w.pulses = []; w.paths = []; w.labels = [];
     const flat = (color: string) => new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false });
     const pulse = (pos: V, color: string, r: number, upright = false) => { const o = new THREE.Mesh(new THREE.TorusGeometry(r, 0.1, 8, 32), flat(color)); if (!upright) o.rotation.x = Math.PI / 2; o.position.copy(pos); o.renderOrder = 9; o.raycast = () => {}; w.pulses.push(o); w.guide.add(o); };
     points.forEach((p, i) => {
-      const base = holeAtPoint(p.hole, 0.2), top = base.clone().setY(i % 2 ? 4.6 : 3.2), on = p.n === point;
+      const base = holeAtPoint(p.hole, 0.2), top = base.clone().setY(2.6 + (i % 3) * 1.4), on = p.n === point;
       pulse(base, p.color, 0.55);
       const g = new THREE.Group(); g.userData.markN = p.n;
       const ball = new THREE.Mesh(new THREE.SphereGeometry(on ? 0.55 : 0.4, 16, 12), flat(p.color)); ball.position.copy(top); ball.renderOrder = 9;
       const stem = tube([base, base.clone().lerp(top, 0.5), top], 0.05, flat(p.color));
-      const t = tag(p.title, on ? 0.95 : 0.65, '#fff', p.color); t.position.copy(top).y += on ? 1 : 0.8;
-      g.add(stem, ball, t); w.guide.add(g);
+      const badge = tag(String(p.n), on ? 1 : 0.8, '#fff', p.color); badge.position.copy(top);
+      const t = tag(p.title, on ? 0.95 : 0.65, '#fff', p.color); t.position.copy(top);
+      g.add(stem, ball, badge, t); w.guide.add(g); w.labels.push({ title: t, top, on });
       const a = points.find(q => q.n === p.from); if (!a) return;
       const from = holeAtPoint(a.hole, 0.3), to = holeAtPoint(p.hole, 0.3), mid = from.clone().lerp(to, 0.5).setY(1.6 + from.distanceTo(to) * 0.16);
       const curve = new THREE.QuadraticBezierCurve3(from, mid, to) as unknown as THREE.Curve<V>;
@@ -198,6 +218,7 @@ export default function Lab3D(props: Props) {
     for (const b of blink) { const [dk, jack] = b.split(':'), d = w.devices.get(dk), h = d?.panel.hots.find(h => h.name === jack); if (!d || !h) continue;
       const at = local(d.panel, h.u, h.v).add(d.group.position).add(new THREE.Vector3(0, 0, 0.5)); pulse(at, '#19e3cf', 0.65, true);
       const t = tag(jack + ' ▼', 0.6, '#0b0e17', '#19e3cf'); t.position.copy(at).y += 1.2; w.guide.add(t); }
+    w.labels.sort((a, b) => +b.on - +a.on);
     s.render();
   }, [ready, JSON.stringify([points, point, blink, pos, panels.map(p => p.key), size])]);
 
