@@ -18,6 +18,9 @@ import { useBeep, usePress, useSim } from './useSim';
 import { buzzing } from '../sim/discrete';
 import { buildNetlist, toSpice } from '../sim/netlist';
 import TransientPlot from './TransientPlot';
+import { guidePoints, type GuidePoint } from '../core/guidepoints';
+import { GuideCard, GuideMarks } from './Guide';
+import { pick } from './bt';
 import type { Dict, Lang } from '../i18n';
 import { tr } from '../core/errLang';
 
@@ -112,6 +115,8 @@ export default function Editor({ focus, t, lang, circuit, setCircuit, iec, openP
   const drag = useRef<{ id: number; dx: number; dy: number; moved?: boolean } | null>(null); const frozen = useRef<string | null>(null);
   const hasBoard = circuit.parts.some(p => BOARDS[p.type]); const [showCode, setShowCode] = useState(true); const coding = hasBoard && showCode;
   const [probe, setProbe] = useState(''); const [ms, setMs] = useState('5'); const [plot, setPlot] = useState(false);
+  const [guide, setGuide] = useState(false), [gsel, setGsel] = useState(1); const L = (a: string, b: string) => pick(lang, a, b);
+  const points = useMemo(() => guide ? guidePoints(circuit) : [], [guide, circuit]);
 
   const hist = useHistory(circuit, setCircuit);
   const commit = (c: Circuit) => { hist.push(); setCircuit(c); };
@@ -184,10 +189,17 @@ export default function Editor({ focus, t, lang, circuit, setCircuit, iec, openP
   const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toSpice(circuit)], { type: 'text/plain' })); a.download = (circuit.title || 'circuit') + '.cir'; a.click(); URL.revokeObjectURL(a.href); };
   const r = res?.r ?? null;
 
+  // repères du guide : sur la broche de la pièce (la masse : sur son symbole s'il existe)
+  const marks = points.flatMap(p => { const key = p.kind === 'ground' ? p.pins.find(k => circuit.parts.find(q => q.id === parseInt(k))?.type === 'ground') ?? p.pin : p.pin;
+    const q = circuit.parts.find(x => x.id === parseInt(key)), at = q?.views.schematic && pos(q, key.slice(key.indexOf('.') + 1)); return at ? [{ p, x: at[0], y: at[1] }] : []; });
+  const volt = (p: GuidePoint) => on ? r?.pinV[p.pin] : undefined;
+  const plotPoint = () => { const p = points.find(q => q.n === gsel) ?? points[0]; if (p) { setProbe(p.pin); setOn(true); setPlot(true); } };
+
   return <div className={coding ? 'bench coding' : 'bench'}>
     <div className="tools">
       <button className={on ? 'p' : 'run'} aria-pressed={on} onClick={() => setOn(!on)}>{on ? '■' : '▶'} {t.ed_run}</button>
       <HistoryButtons t={t} h={hist} />
+      <button aria-pressed={guide} onClick={() => setGuide(!guide)}>🧭 {L('Points de mesure', 'Measurement points')}</button>
       {pending && <span className="warn">{t.ed_wire_hint}</span>}
       {hasBoard && <button aria-pressed={showCode} onClick={() => setShowCode(!showCode)}>{showCode ? '＋ ' + t.parts : '</> ' + t.code}</button>}
       <span className="gap" />
@@ -219,9 +231,11 @@ export default function Editor({ focus, t, lang, circuit, setCircuit, iec, openP
               <circle cx={q[0]} cy={q[1]} r={board ? 50 : 75} fill="transparent" />{act ? <circle cx={q[0]} cy={q[1]} r={40} fill="var(--primary)" /> : !linked && <circle cx={q[0]} cy={q[1]} r={board ? 16 : 20} fill="var(--surface)" stroke="var(--err)" strokeWidth={8} />}
               {volt !== undefined && p.type !== 'ground' && !board && <text x={q[0]} y={q[1] - 60} textAnchor="middle" fontSize={44} fill="var(--spark)" {...halo}>{fmt(volt, 'V')}</text>}</g>; })}
         </g>; })}
+      {guide && <GuideMarks lang={lang} marks={marks} sel={gsel} onSel={setGsel} aiming={!!pending} />}
     </svg>
     {zm.bar(t)}</div>
     <aside className="right">
+    {guide && <GuideCard lang={lang} points={points} sel={gsel} onSel={setGsel} value={volt} running={on} actions={points.length ? [{ label: '📈 ' + L('Tracer la courbe', 'Plot the curve'), run: plotPoint }] : []} note={L('Pour brancher les appareils, ouvrez la plaque et le même bouton 🧭.', 'To connect instruments, open the breadboard and the same 🧭 button.')} />}
     <NextStep t={t} circuit={circuit} view="schematic" run={a => a === 'sim' ? setOn(true) : add(a)} />
     {selPart && sd && <div className="card"><div className="row">
       <div><label>{t.ed_label}</label><input value={selPart.label} onChange={e => patchPart(selPart.id, p => ({ ...p, label: e.target.value }))} /></div>

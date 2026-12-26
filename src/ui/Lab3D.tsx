@@ -12,6 +12,7 @@ import { Stage, type ViewName } from './pcb3d/stage';
 import { at, box, buildBattery, buildBoard, buildModule, buildPart, buildWire, cyl, holeAtPoint, tag, tube, type PartView, type V } from './lab3d/parts';
 import { BENCH_H, BENCH_Y0 } from './Instruments';
 import { pick } from './bt';
+import { reducedMotion } from './Guide';
 
 export interface Hot { u: number; v: number; r: number; name: string; a?: number; turn?: (step: number) => void; click?: () => void }
 // appareil : son dessin (le même que sur la plaque 2D) sert de face avant, les zones « hots » sont les boutons et les prises
@@ -24,6 +25,7 @@ interface Props {
   sel: { k: 'part' | 'wire'; id: number } | null; pend: string | null; aiming: boolean; // une pointe ou un fil attend son trou : composants et fils ne sont plus des cibles
   guide: string[]; pressed: ReadonlySet<number>; pos: Record<string, [number, number]>;
   onHole: (hole: string) => void; onPart: (p: Part) => 'drag' | 'done'; onMovePart: (id: number, x: number, y: number) => void; onDragStart: () => void;
+  points: { n: number; hole: string; from?: number; color: string; title: string }[]; point: number; onPoint: (n: number) => void; blink: string[] /* prises à brancher, « appareil:prise » */;
   onWire: (id: number) => void; onBackground: () => void; onPos: (pos: Record<string, [number, number]>) => void; holeName: (h: string) => string;
 }
 type Mode = 'std' | 'volt' | 'amp' | 'xray' | 'pins';
@@ -43,23 +45,27 @@ export default function Lab3D(props: Props) {
   const st = useRef<Stage | null>(null), now = useRef(props); now.current = props;
   const [mode, setMode] = useState<Mode>('std'), [err, setErr] = useState(''), [ready, setReady] = useState(0), [help, setHelp] = useState(true);
   useEffect(() => { const t = setTimeout(() => setHelp(false), 9000); return () => clearTimeout(t); }, []);
-  const world = useRef({ board: new THREE.Group(), parts: new THREE.Group(), cords: new THREE.Group(), marks: new THREE.Group(), devices: new Map<string, Device>(), views: new Map<number, PartView>(), flows: [] as { curve: THREE.Curve<V>; dots: THREE.Mesh[]; speed: number }[] });
-  const { circuit, res, panels, cords, wires, sel, pend, guide, pressed, pos } = props;
+  const world = useRef({ board: new THREE.Group(), parts: new THREE.Group(), cords: new THREE.Group(), marks: new THREE.Group(), guide: new THREE.Group(), pulses: [] as THREE.Mesh[], paths: [] as { curve: THREE.Curve<V>; dots: THREE.Mesh[] }[], devices: new Map<string, Device>(), views: new Map<number, PartView>(), flows: [] as { curve: THREE.Curve<V>; dots: THREE.Mesh[]; speed: number }[] });
+  const { circuit, res, panels, cords, wires, sel, pend, guide, pressed, pos, points, point, blink } = props;
   syncBoard(circuit);
   const size = `${COLS}:${SUB}`;
 
   useEffect(() => {
     let s: Stage; try { s = new Stage(host.current!, document.body.classList.contains('lite')); } catch (e) { setErr(String((e as Error).message || e)); return; }
-    st.current = s; const w = world.current; s.root.add(w.board, w.parts, w.cords, w.marks);
+    st.current = s; const w = world.current; s.root.add(w.board, w.parts, w.cords, w.marks, w.guide);
+    const still = reducedMotion();
     const grid = new THREE.GridHelper(400, 100, 0x3b4a66, 0x222b3d); grid.position.y = -0.95; s.scene.add(grid); s.ground.position.y = -0.94;
     // animation : points de courant et moteurs ; rien ne tourne quand il n'y a rien à animer
     let raf = 0, last = performance.now();
     const tick = (t: number) => { raf = requestAnimationFrame(tick); const dt = Math.min(0.05, (t - last) / 1000); last = t; let live = false;
       for (const f of w.flows) { f.dots.forEach(d => { d.userData.t = (d.userData.t + dt * f.speed + 1) % 1; d.position.copy(f.curve.getPointAt(d.userData.t)); }); live = true; }
       for (const v of w.views.values()) if (v.spin?.userData.on) { v.spin.rotation.x += dt * 14; live = true; }
+      // guide de mesure : anneaux qui clignotent, billes qui avancent de l'entrée vers la sortie
+      if (!still) { const k = (t / 1300) % 1; for (const o of w.pulses) { o.scale.setScalar(1 + 0.7 * Math.sin(Math.PI * k)); (o.material as THREE.MeshBasicMaterial).opacity = 1 - 0.8 * Math.sin(Math.PI * k); live = true; }
+        for (const f of w.paths) { f.dots.forEach((d, i) => d.position.copy(f.curve.getPointAt((i / f.dots.length + t / 2600) % 1))); live = true; } }
       if (live) s.render(); };
     raf = requestAnimationFrame(tick); setReady(n => n + 1);
-    return () => { cancelAnimationFrame(raf); s.dispose(); st.current = null; w.devices.clear(); w.views.clear(); w.flows = []; for (const g of [w.board, w.parts, w.cords, w.marks]) g.clear(); };
+    return () => { cancelAnimationFrame(raf); s.dispose(); st.current = null; w.devices.clear(); w.views.clear(); w.flows = []; w.pulses = []; w.paths = []; for (const g of [w.board, w.parts, w.cords, w.marks, w.guide]) g.clear(); };
   }, []);
 
   const frame = (v: ViewName | 'devices') => {
@@ -168,6 +174,33 @@ export default function Lab3D(props: Props) {
     s.render();
   }, [ready, JSON.stringify([cords.map(c => [c.from, c.to]), pos, panels.map(p => p.key), pend, guide, size])]);
 
+  // ─ guide de mesure : repères numérotés, trajet, prises à brancher ─
+  useEffect(() => {
+    const s = st.current, w = world.current; if (!s) return;
+    w.guide.children.forEach(dispose); w.guide.clear(); w.pulses = []; w.paths = [];
+    const flat = (color: string) => new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false });
+    const pulse = (pos: V, color: string, r: number, upright = false) => { const o = new THREE.Mesh(new THREE.TorusGeometry(r, 0.1, 8, 32), flat(color)); if (!upright) o.rotation.x = Math.PI / 2; o.position.copy(pos); o.renderOrder = 9; o.raycast = () => {}; w.pulses.push(o); w.guide.add(o); };
+    points.forEach((p, i) => {
+      const base = holeAtPoint(p.hole, 0.2), top = base.clone().setY(i % 2 ? 4.6 : 3.2), on = p.n === point;
+      pulse(base, p.color, 0.55);
+      const g = new THREE.Group(); g.userData.markN = p.n;
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(on ? 0.55 : 0.4, 16, 12), flat(p.color)); ball.position.copy(top); ball.renderOrder = 9;
+      const stem = tube([base, base.clone().lerp(top, 0.5), top], 0.05, flat(p.color));
+      const t = tag(p.title, on ? 0.95 : 0.65, '#fff', p.color); t.position.copy(top).y += on ? 1 : 0.8;
+      g.add(stem, ball, t); w.guide.add(g);
+      const a = points.find(q => q.n === p.from); if (!a) return;
+      const from = holeAtPoint(a.hole, 0.3), to = holeAtPoint(p.hole, 0.3), mid = from.clone().lerp(to, 0.5).setY(1.6 + from.distanceTo(to) * 0.16);
+      const curve = new THREE.QuadraticBezierCurve3(from, mid, to) as unknown as THREE.Curve<V>;
+      const line = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.07, 6), new THREE.MeshBasicMaterial({ color: p.color, transparent: true, opacity: 0.55, depthTest: false })); line.raycast = () => {}; w.guide.add(line);
+      const dots = Array.from({ length: Math.max(2, Math.round(curve.getLength() / 1.6)) }, (_, k) => { const d = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), flat('#ffffff')); d.position.copy(curve.getPointAt(k / 8 % 1)); d.renderOrder = 9; d.raycast = () => {}; return d; });
+      w.guide.add(...dots); w.paths.push({ curve, dots });
+    });
+    for (const b of blink) { const [dk, jack] = b.split(':'), d = w.devices.get(dk), h = d?.panel.hots.find(h => h.name === jack); if (!d || !h) continue;
+      const at = local(d.panel, h.u, h.v).add(d.group.position).add(new THREE.Vector3(0, 0, 0.5)); pulse(at, '#19e3cf', 0.65, true);
+      const t = tag(jack + ' ▼', 0.6, '#0b0e17', '#19e3cf'); t.position.copy(at).y += 1.2; w.guide.add(t); }
+    s.render();
+  }, [ready, JSON.stringify([points, point, blink, pos, panels.map(p => p.key), size])]);
+
   // ─ souris et doigts ─
   useEffect(() => {
     const s = st.current, w = world.current; if (!s) return; const el = s.renderer.domElement;
@@ -177,6 +210,8 @@ export default function Lab3D(props: Props) {
     const onPlane = (e: PointerEvent, y: number) => ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
     const find = (o: THREE.Object3D | null, key: string) => { while (o && o.userData[key] === undefined) o = o.parent; return o?.userData[key]; };
     const what = (e: PointerEvent) => {
+      // les repères passent devant tout, sauf quand une pointe attend son trou
+      if (!now.current.aiming) { const m = ray(e).intersectObject(w.guide, true)[0]; const n = m && find(m.object, 'markN') as number | undefined; if (n !== undefined) return { k: 'mark' as const, n }; }
       const hit = ray(e).intersectObjects([...[...w.devices.values()].map(d => d.group), ...now.current.aiming ? [] : [w.cords, w.parts]], true)[0];
       if (hit) {
         const key = find(hit.object, 'device') as string | undefined;
@@ -195,6 +230,7 @@ export default function Lab3D(props: Props) {
     const pdown = (e: PointerEvent) => {
       if (e.button !== 0) return; down = [e.clientX, e.clientY]; setHelp(false); if (tip.current) tip.current.style.display = 'none';
       const t = what(e), q = now.current; if (!t) return;
+      if (t.k === 'mark') s.controls.enabled = false;
       if (t.k === 'device') {
         if (t.hot?.turn) drag = { k: 'knob', turn: () => undefined, hot: t.hot.name, key: t.key, y: e.clientY, x: e.clientX, moved: false };
         else if (!t.hot) { const d = w.devices.get(t.key)!, p = pin(onPlane(e, t.point.y))!; drag = { k: 'device', key: t.key, off: new THREE.Vector3(p.x - d.group.position.x, t.point.y, p.z - d.group.position.z), moved: false }; }
@@ -246,7 +282,8 @@ export default function Lab3D(props: Props) {
       if (d?.k === 'wire') q.onWireDrop();
       if (d?.moved || !click) return;
       const t = what(e); if (!t) { q.onBackground(); return; }
-      if (t.k === 'hole') q.onHole(t.hole);
+      if (t.k === 'mark') q.onPoint(t.n);
+      else if (t.k === 'hole') q.onHole(t.hole);
       else if (t.k === 'wire') q.onWire(t.id);
       else if (t.k === 'cord') q.cords.find(c => c.key === t.key)?.clear?.();
       else if (t.k === 'device' && t.hot) { if (t.hot.click) t.hot.click(); else if (t.hot.turn && d?.k === 'knob') { const dev = w.devices.get(t.key)!; const c = local(dev.panel, t.hot.u, t.hot.v).add(dev.group.position).project(s.camera); const r = el.getBoundingClientRect(); t.hot.turn(e.clientX > (c.x + 1) / 2 * r.width + r.left ? 1 : -1); } }

@@ -23,7 +23,7 @@ import ThermalTab, { type Heat } from './Thermal';
 import type { PalId } from '../core/thermal';
 
 export interface Bench {
-  ipos?: Record<string, [number, number]>; ilim?: number; psu?: boolean; dmm?: boolean; scope?: boolean; gen?: boolean; sa?: boolean; map?: boolean; red?: string; black?: string; ch1?: string; ch2?: string; tdiv?: number;
+  ipos?: Record<string, [number, number]>; ilim?: number; psu?: boolean; dmm?: boolean; scope?: boolean; gen?: boolean; gpts?: boolean; sa?: boolean; map?: boolean; red?: string; black?: string; ch1?: string; ch2?: string; tdiv?: number;
   size?: Size; sub?: Sub; dmode?: DmmMode; v1?: number; v2?: number; x1?: boolean; x2?: boolean; cp1?: 'dc' | 'ac' | 'gnd'; cp2?: 'dc' | 'ac' | 'gnd'; trig?: 'auto' | 'ch1' | 'ch2' | 'off'; tlev?: number;
   tmode?: 'auto' | 'norm'; slope?: 'rise' | 'fall'; hpos?: number; p1?: number; p2?: number; inv1?: boolean; inv2?: boolean; off1?: boolean; off2?: boolean; math?: MathOp; disp?: 'yt' | 'xy' | 'fft'; cur?: 't' | 'v'; // oscilloscope
   pout?: boolean; gout?: boolean; g50?: boolean; gduty?: number; // alimentation et générateur
