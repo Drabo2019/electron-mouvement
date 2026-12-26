@@ -12,13 +12,16 @@ export function capture(nl: Netlist, T: number, N: number, warm = 0): Cap {
 }
 export const column = (c: Cap, node: number) => c.v.map(r => r[node]);
 
-export interface Gen { wave: 'sine' | 'square' | 'tri'; f: number; amp: number; off: number; tr: number } // amp : crête (V)
+// amp : crête à vide (V) ; duty : rapport cyclique du carré, ou symétrie du triangle (0,5 par défaut ; 1 = dent de scie montante)
+export interface Gen { wave: 'sine' | 'square' | 'tri' | 'noise' | 'dc'; f: number; amp: number; off: number; tr: number; duty?: number }
 export function genValue(g: Gen, t: number): number {
-  const p = (((t * g.f) % 1) + 1) % 1;
+  const p = (((t * g.f) % 1) + 1) % 1, d = Math.max(0.01, Math.min(0.99, g.duty ?? 0.5));
+  if (g.wave === 'dc') return g.off;
+  if (g.wave === 'noise') { const x = Math.sin((Math.floor(t * g.f * 20) % 100003) * 12.9898) * 43758.5453; return g.off + g.amp * (2 * (x - Math.floor(x)) - 1); } // bruit reproductible, bande ≈ 10 × f
   if (g.wave === 'sine') return g.off + g.amp * Math.sin(2 * Math.PI * p);
-  if (g.wave === 'tri') return g.off + g.amp * (p < 0.5 ? 4 * p - 1 : 3 - 4 * p);
-  const e = Math.min(0.25, Math.max(g.tr * g.f, 1e-6)); // front en fraction de période, pour garder une courbe continue
-  const y = p < e ? p / e : p < 0.5 ? 1 : p < 0.5 + e ? 1 - (p - 0.5) / e : 0;
+  if (g.wave === 'tri') return g.off + g.amp * (p < d ? 2 * p / d - 1 : 1 - 2 * (p - d) / (1 - d));
+  const e = Math.min(d / 2, (1 - d) / 2, Math.max(g.tr * g.f, 1e-6)); // front en fraction de période, pour garder une courbe continue
+  const y = p < e ? p / e : p < d ? 1 : p < d + e ? 1 - (p - d) / e : 0;
   return g.off + g.amp * (2 * y - 1);
 }
 // Ajoute le générateur (sortie 50 Ω) sur un nœud, et la charge des sondes d'oscilloscope (×1 : 1 MΩ + 110 pF ; ×10 : 10 MΩ + 14 pF).
@@ -40,4 +43,18 @@ export function resistance(nl: Netlist, a: number, b: number): number {
 export function diodeTest(nl: Netlist, a: number, b: number): number {
   const mid = nl.nodes; const els: Element[] = [...dead(nl), { kind: 'V', label: 'TEST', partId: 0, a: mid, b, value: 3, hidden: false }, { kind: 'R', label: 'TEST.r', partId: 0, a: mid, b: a, value: 2000, hidden: true }];
   const s = solveDC({ ...nl, nodes: nl.nodes + 1, elements: els }); return s.v[a] - s.v[b];
+}
+// Capacimètre, montage hors tension : échelon de 0,2 V à travers 1 kΩ, on intègre la charge absorbée (le courant de fuite résistif est retiré).
+export function capacitance(nl: Netlist, a: number, b: number): number {
+  if (a === b) return 0;
+  const R = resistance(nl, a, b); if (R < 10) return NaN; // court-circuit : mesure impossible
+  const mid = nl.nodes, RT = 1000, V = 0.2;
+  const test: Netlist = { ...nl, nodes: nl.nodes + 1, elements: [...dead(nl), { kind: 'V', label: 'TEST', partId: 0, a: mid, b, value: V, hidden: false }, { kind: 'R', label: 'TEST.r', partId: 0, a: mid, b: a, value: RT, hidden: true }] };
+  const vf = isFinite(R) ? V * R / (R + RT) : V, iinf = (V - vf) / RT, N = 400;
+  for (let T = 1e-5; T <= 1000; T *= 10) {
+    const next = stepper(test, T / N); let q = 0, v = 0, before = 0;
+    for (let k = 1; k <= N; k++) { const { sol } = next(); v = sol.v[a] - sol.v[b]; q += ((V - v) / RT - iinf) * (T / N); if (k === N - 40) before = v; }
+    if (Math.abs(v - vf) < 0.002 * vf && Math.abs(v - before) < 0.001 * vf) return Math.max(0, q / vf * (isFinite(R) ? (R + RT) / R : 1));
+  }
+  return NaN;
 }

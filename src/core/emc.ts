@@ -73,15 +73,16 @@ export interface Pt { f: number; pk: number; qp: number; av: number }
 // Courbe d'analyseur : balayage logarithmique, filtre RBW (somme des puissances des raies qu'il contient), détecteurs crête, quasi-crête, moyenne.
 // Raies plus espacées que la RBW : signal continu, les trois détecteurs donnent la même valeur. Sinon : impulsions, QP et AV sont plus bas
 // que la crête (ordres de grandeur d'après les constantes de temps du récepteur CISPR 16, pas la réponse exacte).
-export function trace(L: Line[], f0: number, fmin: number, fmax: number, rbw: number, M = 700): Pt[] {
-  const floor = -10 + 10 * Math.log10(rbw / 9000); const out: Pt[] = []; const lo = (f: number) => { let a = 0, b = L.length; while (a < b) { const m = (a + b) >> 1; if (L[m].f < f) a = m + 1; else b = m; } return a; };
+// noise : décalage du plancher de bruit en dB (atténuateur, préamplificateur, facteur d'antenne)
+export function trace(L: Line[], f0: number, fmin: number, fmax: number, rbw: number, M = 700, noise: (f: number) => number = () => 0): Pt[] {
+  const base = -10 + 10 * Math.log10(rbw / 9000); const out: Pt[] = []; const lo = (f: number) => { let a = 0, b = L.length; while (a < b) { const m = (a + b) >> 1; if (L[m].f < f) a = m + 1; else b = m; } return a; };
   const win = (fc: number) => { let p = 0; for (let k = lo(fc - rbw / 2); k < L.length && L[k].f <= fc + rbw / 2; k++) p += L[k].v * L[k].v; return p; };
   const pulsed = f0 > 0 && f0 < rbw, qpW = !pulsed ? 0 : f0 >= 1000 ? 3 : f0 >= 100 ? 8 : 15, avW = !pulsed ? 0 : 6 + 10 * Math.log10(Math.max(1, rbw / Math.max(f0, 1)) ) * 0.3;
   const g = (i: number) => fmin * Math.pow(fmax / fmin, i / M);
   for (let i = 0; i < M; i++) {
     const fa = g(i), fb = g(i + 1), k0 = lo(fa), k1 = lo(fb), step = Math.max(1, Math.ceil((k1 - k0) / 24)); let pw = win(Math.sqrt(fa * fb));
     for (let k = k0; k < k1; k += step) pw = Math.max(pw, win(L[k].f));
-    const dither = (Math.sin(i * 12.9898) * 43758.5453 % 1) * 1.5; const pk = Math.max(pw > 0 ? 10 * Math.log10(pw / 1e-12) : -99, floor + dither);
+    const floor = base + noise(Math.sqrt(fa * fb)), dither = (Math.sin(i * 12.9898) * 43758.5453 % 1) * 1.5; const pk = Math.max(pw > 0 ? 10 * Math.log10(pw / 1e-12) : -99, floor + dither);
     out.push({ f: Math.sqrt(fa * fb), pk, qp: pw > 0 ? Math.max(pk - qpW, floor + dither) : pk, av: pw > 0 ? Math.max(pk - qpW - avW, floor + dither) : pk });
   }
   return out;
@@ -119,6 +120,8 @@ export function zPdn(caps: Dec[], sub: Sub, f: number): number {
   y = cadd(y, [0, w * 5e-12]); // broche du circuit : quelques pF, seule chose qui reste sans découplage
   return cabs(cinv(y));
 }
+// Surface (m²) de la boucle alimentation-découplage : distance au condensateur × 10 mm.
+export const loopArea = (caps: Dec[], sub: Sub) => (caps.length ? Math.min(...caps.map(k => k.mm)) : 100) * 10e-6 * SUBS[sub].loop;
 // Fraction du courant de commutation qui sort vers le réseau (LISN 50 Ω) à travers le câble d'alimentation.
 export function leak(caps: Dec[], sub: Sub, f: number): number {
   const w = 2 * Math.PI * f, zc = zPdn(caps, sub, f); const zs: Cx = [SUBS[sub].rc * 2 + 0.05, w * SUPPLY_L]; const zl: Cx = cadd(zs, [50, 0]);

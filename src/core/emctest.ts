@@ -5,7 +5,7 @@ import type { Circuit, Part } from './circuit';
 import { BOARDS } from './boards';
 import { LIB, fmt } from './library';
 import { SENSORS, vccPin } from './sensors';
-import { SUBS, LIMITS, decoupling, leak, limitAt, lines, dBuV, si } from './emc';
+import { SUBS, LIMITS, decoupling, leak, limitAt, lines, loopArea, dBuV, si } from './emc';
 import { emcData } from './emcdata';
 import { bbNets, holeAt, pinAtHole, syncBoard, type Sub } from './breadboard';
 import { buildNetlist, pulse, type Element, type Netlist } from '../sim/netlist';
@@ -50,7 +50,7 @@ function emission(c: Circuit, nl: Netlist, sub: Sub, tr: number): EmcCheck[] {
     const level = dBuV(l.v); return !w || lim - level < w.margin ? { margin: lim - level, f: l.f, level, lim } : w;
   }, null);
   // conduit : courant de la pile à travers le réseau fictif ; rayonné : boucle alimentation-découplage, formule d'Ott à 10 m
-  const area = (d.caps.length ? Math.min(...d.caps.map(k => k.mm)) : 100) * 10e-6 * SUBS[sub].loop;
+  const area = loopArea(d.caps, sub);
   const results = [
     ['conducted', worst(lines(s, tr, 30e6, f => 50 * leak(d.caps, sub, f), 150e3, 9000), 'cB', 30e6)],
     ['radiated', worst(lines(s, tr, 1e9, f => 263e-16 * f * f * area / 10, 30e6, 120000), 'rB', 1e9)],

@@ -34,3 +34,13 @@ export function detent<T extends number>(list: readonly T[], value: number, step
   let i = 0; for (let k = 1; k < list.length; k++) if (Math.abs(list[k] - value) < Math.abs(list[i] - value)) i = k;
   return list[Math.max(0, Math.min(list.length - 1, i + step))];
 }
+
+// Fonctions HOLD, REL et MIN/MAX du multimètre : mémoire indépendante de l'affichage.
+export interface DmmMem { hold?: { v: string; u: string; s: string }; rel?: number; mm?: 'max' | 'min'; lo?: number; hi?: number }
+export const track = (m: DmmMem, x: number | null): DmmMem => !m.mm || x === null || !isFinite(x) || (m.lo !== undefined && x >= m.lo && x <= m.hi!) ? m : { ...m, lo: Math.min(x, m.lo ?? x), hi: Math.max(x, m.hi ?? x) };
+// MIN/MAX : un appui montre le maximum, puis le minimum, puis quitte.
+export const cycleMinMax = (m: DmmMem): DmmMem => m.mm === 'max' ? { ...m, mm: 'min' } : m.mm === 'min' ? { ...m, mm: undefined, lo: undefined, hi: undefined } : { ...m, mm: 'max' };
+export function dmmShow(m: DmmMem, x: number): { x: number; tag: string } {
+  const raw = m.mm === 'max' ? m.hi ?? x : m.mm === 'min' ? m.lo ?? x : x;
+  return { x: raw - (m.rel ?? 0), tag: [m.rel !== undefined ? 'REL' : '', m.mm ? m.mm.toUpperCase() : ''].filter(Boolean).join(' ') };
+}
