@@ -16,7 +16,7 @@ export const PLANE_EDGE = 20; // marge du plan de masse au bord de la carte (0,5
 export const THERMAL_GAP = 10, THERMAL_W = 20; // fente 0,25 mm, rayon 0,5 mm
 const THERMAL_COST = 6; // surcoût du routeur par pas près d'une pastille de masse
 type Pt = [number, number];
-export interface FP { pads: Record<string, Pt>; d?: number; /* diamètre des pastilles, PAD_D par défaut */ drill?: number; mark?: Pt[]; /* repère de la broche 1 */ body: { kind: 'rect'; w: number; h: number } | { kind: 'circle'; r: number } }
+export interface FP { pads: Record<string, Pt>; d?: number; /* diamètre des pastilles, PAD_D par défaut */ drill?: number; mark?: Pt[]; /* repère de la broche 1 */ h?: number; /* hauteur en mm */ pol?: 'plus' | 'band'; /* broche 1 = + ou anode */ body: { kind: 'rect'; w: number; h: number } | { kind: 'circle'; r: number } }
 export const FOOT: Record<string, FP> = {
   resistor: { pads: { '1': [-200, 0], '2': [200, 0] }, body: { kind: 'rect', w: 300, h: 80 } },
   capacitor: { pads: { '1': [-100, 0], '2': [100, 0] }, body: { kind: 'circle', r: 150 } },
@@ -62,6 +62,10 @@ export function pads(c: Circuit): Pad[] {
 // Un condensateur n'a pas de sens dans le schéma : le + n'est marqué que si exactement une de ses broches est à la masse.
 export function polarity(c: Circuit, p: Part): Pt[][] {
   const plus = (x: number, y: number): Pt[][] => [[[x - 15, y], [x + 15, y]], [[x, y - 15], [x, y + 15]]];
+  const f = FOOT[p.type]; // pièces du catalogue : « + » à la broche 1, ou bande côté cathode (broche 2)
+  if (f?.pol === 'plus') return plus(f.pads['1'][0], -(f.body.kind === 'rect' ? f.body.h / 2 : f.body.r) + 30);
+  if (f?.pol === 'band' && f.body.kind === 'rect') { const x = f.body.w / 2 - 40, y = f.body.h / 2; return [[[x, -y], [x, y]], [[x + 15, -y], [x + 15, y]]]; }
+  if (f?.pol === 'band') return plus(f.pads['1'][0], -(f.body as { r: number }).r + 30);
   if (p.type === 'diode') return [[[105, -45], [105, 45]], [[120, -45], [120, 45]]];
   if (p.type === 'led') return plus(-50, -70);
   if (p.type === 'battery') return plus(-100, -58);
@@ -169,6 +173,7 @@ export function ratsnest(c: Circuit): { a: Pad; b: Pad }[] {
 export function drc(c: Circuit): string[] {
   const out: string[] = []; const B = boardOf(c); const { P, T, comp } = copper(c); const net = schNet(c);
   for (const p of c.parts) if (hasFoot(p) && !p.views.pcb) out.push(`${p.label} : non placée sur la carte.`);
+  for (const p of c.parts) if (!hasFoot(p) && p.type !== 'ground') out.push(`${p.label} : sans empreinte, absente de la carte.`); // jamais en silence : les fichiers de fabrication seraient incomplets
   const memo = new Map<string, { r: string; ns: Set<string> }>(); const nOf = (k: string) => { let v = memo.get(k); if (!v) { const r = comp(k); v = { r, ns: new Set(P.filter(p => comp(p.key) === r).map(p => net(p.key))) }; memo.set(k, v); } return v; };
   for (const p of P) if (p.x - p.d / 2 < 0 || p.y - p.d / 2 < 0 || p.x + p.d / 2 > B.w || p.y + p.d / 2 > B.h) out.push(`${p.part.label}.${p.pin} : hors de la carte.`);
   for (const w of T) for (const q of w.points) if (q[0] < 0 || q[1] < 0 || q[0] > B.w || q[1] > B.h) { out.push(`Piste ${w.id} : hors de la carte.`); break; }

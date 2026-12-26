@@ -15,6 +15,7 @@ import { connectDemo, demoBoard } from '../core/sensordemos';
 import { MissionCtx } from './missionContext';
 import PartArt from './PartArt';
 import { popParam } from './popout';
+import { tr } from '../core/errLang';
 
 const DISPLAYS = ['oled', 'lcd1602'];
 const CATS = [['cat_mcu', ['esp32', 'uno', 'pico', 'stm32', 'pic']], ['cat_passive', ['resistor', 'potentiometer', 'capacitor']], ['cat_semi', ['led', 'diode', 'npn', 'dip8']], ['cat_power', ['battery', 'ground']], ['cat_act', ['button', 'buzzer', 'servo', 'motor', 'relay']], ['cat_conn', ['connector4']], ['cat_sensor', Object.keys(SENSORS).filter(k => !DISPLAYS.includes(k))], ['cat_display', DISPLAYS]] as const;
@@ -75,7 +76,7 @@ export function NextStep({ t, circuit, view, run }: { t: Dict; circuit: Circuit;
   const mission = useContext(MissionCtx);
   if (mission) return <MissionCard key={mission.id} t={t} circuit={circuit} view={view} state={mission} />;
   const s = nextStep(circuit, view);
-  return <div className="card next"><h2>{t.step_title}</h2><p>{t[s.k]}{s.detail ? ` ${s.detail}` : ''}</p>{s.act && <button className="p" onClick={() => run(s.act!)}>{t[`do_${s.act}`]}</button>}</div>;
+  return <div className="card next"><h2>{t.step_title}</h2><p>{t[s.k]}{s.detail ? ` ${tr(s.detail)}` : ''}</p>{s.act && <button className="p" onClick={() => run(s.act!)}>{t[`do_${s.act}`]}</button>}</div>;
 }
 
 export function Project({ t, circuit, setCircuit }: { t: Dict; circuit: Circuit; setCircuit: (c: Circuit) => void }) {

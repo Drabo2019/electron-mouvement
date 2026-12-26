@@ -7,7 +7,7 @@ import { layout, makePart, pinName, search, typeOf, type CatPart } from '../src/
 import { searchActions, searchCircuits, searchVideos } from '../src/learn/psearch';
 import { PROJECTS } from '../src/learn/projects';
 import { cleanRequest, didYouMean, issueUrl, lookupLinks, packages, query, REPO, suggest, valueHint, type Filters } from '../src/core/catsearch';
-import { hasFoot } from '../src/core/pcb';
+import { drc, FOOT, hasFoot } from '../src/core/pcb';
 import { onBreadboard } from '../src/core/breadboard';
 import { buildNetlist } from '../src/sim/netlist';
 import { exportKicadSch } from '../src/export/kicad';
@@ -111,6 +111,20 @@ assert.ok(vids('resistance', '2026-12-21').includes('resistance') && vids('capac
 assert.deepEqual(vids('aop', '2026-12-21'), [], 'vidéo pas encore publiée : aucun lien'); assert.ok(vids('aop', '2027-04-05').includes('aop') && vids('opamp', '2027-04-06').includes('aop'));
 assert.ok(searchVideos('resistance', new Date('2026-12-21T12:00:00Z'))[0].short?.startsWith('https://youtube.com/shorts/')); assert.deepEqual(searchVideos('', new Date()), []);
 assert.deepEqual(acts(''), []); assert.deepEqual(acts('zzzz-inconnu'), []);
+// empreintes : pastilles = broches, sans chevauchement, ordre physique des boîtiers à 3 pattes
+{ const empty: Circuit = { format: 'electronmouvement', version: 1, title: '', parts: [], wires: [], nextId: 1 }; let done = 0;
+  const at = (id: string) => { const c = makePart(empty, list.find(p => p.id === id)!, [0, 0]); return { p: c.parts[0], f: FOOT[c.parts[0].type] }; };
+  for (const cp of list) { const { p, f } = at(cp.id); if (!f) continue; done++;
+    assert.deepEqual(Object.keys(f.pads).sort(), Object.keys(LIB[p.type].pins).sort(), cp.id + ' : pastilles ≠ broches');
+    const q = Object.values(f.pads); for (let i = 0; i < q.length; i++) for (let j = i + 1; j < q.length; j++) assert.ok(Math.hypot(q[i][0] - q[j][0], q[i][1] - q[j][1]) >= (f.d ?? 60) + 8, cp.id + ' : pastilles trop proches'); }
+  const order = (id: string) => { const { f } = at(id), names = list.find(p => p.id === id)!.n; return Object.entries(f.pads).sort((a, b) => a[1][0] - b[1][0]).map(([k]) => names[+k - 1]).join(' '); };
+  assert.equal(order('2N3906'), 'E B C'); assert.equal(order('L7805'), 'IN GND OUT'); assert.equal(order('LM317'), 'ADJ OUT IN'); assert.equal(order('2N7000'), 'S G D');
+  assert.deepEqual(at('LM358').f.pads['1'], [-150, 150]); assert.deepEqual(at('LM358').f.pads['8'], [-150, -150]);
+  assert.equal(at('2N2222A').f, undefined, 'brochage variable : pas d\'empreinte'); assert.equal(at('R-SMD').f, undefined, 'CMS : pas d\'empreinte');
+  console.log(`empreintes : ${done} pièces du catalogue`); }
+// pièce sans empreinte : la vérification la nomme au lieu de l'oublier ; la masse n'est pas une pièce
+{ const c = makePart({ format: 'electronmouvement', version: 1, title: '', parts: [{ id: 1, type: 'ground', label: 'GND1', props: {}, views: {} }], wires: [], nextId: 2 }, list.find(p => p.id === 'R-SMD')!, [0, 0]);
+  assert.deepEqual(drc(c), [c.parts[1].label + ' : sans empreinte, absente de la carte.']); }
 // bobines : une empreinte, sinon la carte exportée serait incomplète
 { const coils = list.filter(p => p.sym === 'ind' && p.n.length === 2); assert.ok(coils.length, 'des bobines au catalogue');
   for (const p of coils) assert.ok(hasFoot(makePart({ format: 'electronmouvement', version: 1, title: '', parts: [], wires: [], nextId: 1 }, p, [0, 0]).parts[0]), p.id + ' sans empreinte'); }

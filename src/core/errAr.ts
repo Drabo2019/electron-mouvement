@@ -205,6 +205,7 @@ export const AR: [RegExp, string | ((...m: string[]) => string)][] = [
   R('(\\S+) : plus de place sur la plaque\\.', '$1: لا يوجد مكان على اللوح.'),
   R('Plus de trou libre pour relier (.+) et (.+)', 'لا توجد ثقوب حرة لوصل $1 و$2'),
   R('(\\S+) : non placée sur la carte\\.', '$1: غير موضوعة على اللوحة.'),
+  R('(\\S+) : sans empreinte, absente de la carte\\.', '$1: بلا بصمة، غير موجودة على اللوحة.'),
   R('(\\S+) : hors de la carte\\.', '$1: خارج اللوحة.'),
   R('Piste (\\S+) : hors de la carte\\.', 'المسار $1: خارج اللوحة.'),
   R('Via (\\S+) : hors de la carte\\.', 'الفيا $1: خارج اللوحة.'),

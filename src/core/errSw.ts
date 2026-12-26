@@ -205,6 +205,7 @@ export const SW: [RegExp, string | ((...m: string[]) => string)][] = [
   R('(\\S+) : plus de place sur la plaque\\.', '$1: hakuna nafasi tena kwenye ubao wa majaribio.'),
   R('Plus de trou libre pour relier (.+) et (.+)', 'Hakuna tundu huru la kuunganisha $1 na $2'),
   R('(\\S+) : non placée sur la carte\\.', '$1: haijawekwa kwenye bodi.'),
+  R('(\\S+) : sans empreinte, absente de la carte\\.', '$1: haina alama ya miguu, haipo kwenye bodi.'),
   R('(\\S+) : hors de la carte\\.', '$1: iko nje ya bodi.'),
   R('Piste (\\S+) : hors de la carte\\.', 'Njia $1: iko nje ya bodi.'),
   R('Via (\\S+) : hors de la carte\\.', 'Via $1: iko nje ya bodi.'),

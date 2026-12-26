@@ -112,7 +112,9 @@ function model(p: Part): THREE.Group {
         for (const [r, h, y, m] of [[4, 1.6, 0.8, std('#1c1c1f', 0.55)], [3.4, 7, 5.1, std('#b4672f', 0.35, 0.6)], [4, 1.6, 9.4, std('#1c1c1f', 0.55)]] as const) { const c = cyl(r, h, m, 40); c.position.y = y; g.add(c); }
         for (const [, x, z] of P) g.add(pin(x, z, 1)); break;
       }
-      const b = box(6, 4, 6, std('#555', 0.6)); b.position.y = 2; g.add(b); for (const [, x, z] of P) g.add(pin(x, z, 1)); }
+      // pièces du catalogue : volume de l'empreinte à sa hauteur (boîtier noir, bleu pour les condensateurs)
+      const col = std(LIB[p.type]?.sym === 'capp' ? '#1d3a8c' : '#24262b', 0.5);
+      const b = f.body.kind === 'circle' ? cyl(f.body.r * MM, H, col, 40) : box(f.body.w * MM, H, f.body.h * MM, col); b.position.y = H / 2; g.add(b); for (const [, x, z] of P) g.add(pin(x, z, 1)); }
   }
   // soudure au dos de chaque pastille (face opposée à la pièce)
   for (const [, x, z] of P) { const c = mesh(new THREE.ConeGeometry(1.15, 0.85, 20), SOLDER()); c.position.set(x, -BOARD_T - 0.42, z); c.rotation.x = Math.PI; g.add(c); }

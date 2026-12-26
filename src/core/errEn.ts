@@ -205,6 +205,7 @@ export const EN: [RegExp, string | ((...m: string[]) => string)][] = [
   R('(\\S+) : plus de place sur la plaque\\.', '$1: no room left on the breadboard.'),
   R('Plus de trou libre pour relier (.+) et (.+)', 'No free hole left to connect $1 and $2'),
   R('(\\S+) : non placée sur la carte\\.', '$1: not placed on the board.'),
+  R('(\\S+) : sans empreinte, absente de la carte\\.', '$1: no footprint, missing from the board.'),
   R('(\\S+) : hors de la carte\\.', '$1: outside the board.'),
   R('Piste (\\S+) : hors de la carte\\.', 'Track $1: outside the board.'),
   R('Via (\\S+) : hors de la carte\\.', 'Via $1: outside the board.'),

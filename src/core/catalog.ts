@@ -4,6 +4,7 @@
 import { LIB } from './library';
 import { FOOT, INDUCTOR } from './pcb';
 import type { Circuit, Part } from './circuit';
+import { footprint, fpCode } from './catfoot';
 import { query } from './catsearch';
 
 export interface CatPart { id: string; t: string; c: string; n: string[]; d?: string; p?: string[]; a?: string[]; ds?: string; sym?: string; v?: string /* valeur proposée (ex. 10µH) */ }
@@ -37,27 +38,27 @@ const SPDT = /^SW-(TOGGLE|SLIDE)$/;
 export const isSpdt = (p: Part) => SPDT.test(p.props.pn ?? '');
 export const flip = (p: Part): Part => ({ ...p, props: { ...p.props, pos: p.props.pos === '2' ? '1' : '2' } });
 // Broches numérotées 1..N dans la pièce ; leurs noms (props.pins, séparés par « | ») restent dans le fichier .dez.
-export function register(pn: string, names: string[], title = '', sym = ''): string {
+export function register(pn: string, names: string[], title = '', sym = '', fp = ''): string {
   const type = typeOf(pn);
   const opamp = sym === 'opamp' && names.length === 5;
   if (SPDT.test(pn) && names.length === 3) sym = 'spdt';
   const two = sym && names.length === 2, three = SYM3.includes(sym) && names.length === 3;
   const pins: Record<string, [number, number]> = two ? { '1': [-200, 0], '2': [200, 0] } : opamp ? OPAMP_PINS : three ? THREE(names) : sym === 'spdt' ? { '1': [200, -100], '2': [-200, 0], '3': [200, 100] } : layout(names.length);
   LIB[type] = { type, kind: 'P', prefix: PREFIX[sym] ?? 'U', pins, prop: two || three || sym === 'xfmr' ? 'value' : '', def: '', name: title ? `${pn} — ${title}` : pn, ...(two || three || opamp || sym === 'xfmr' || sym === 'spdt' ? { sym } : {}) };
-  if (two && sym === 'ind') FOOT[type] = INDUCTOR;
+  const foot = two && sym === 'ind' ? INDUCTOR : fp ? footprint(fp, names.length) : undefined; if (foot) FOOT[type] = foot;
   return type;
 }
 const PREFIX: Record<string, string> = { spdt: 'SW', ind: 'L', bead: 'FB', cap: 'C', capp: 'C', res: 'R', ntc: 'RT', ptc: 'RT', mov: 'RV', ldr: 'R', fuse: 'F', xtal: 'Y', dio: 'D', sch: 'D', zen: 'D', tvs: 'D', led: 'D', npn: 'Q', pnp: 'Q', nmos: 'Q', pmos: 'Q', njf: 'Q', pjf: 'Q', igbt: 'Q', scr: 'Q', triac: 'Q', diac: 'D', pd: 'D' };
 export function makePart(c: Circuit, p: CatPart, at: [number, number]): Circuit {
-  const type = register(p.id, p.n, p.t, p.sym); const pre = LIB[type].prefix; let count = 1; while (c.parts.some(x => x.label === pre + count)) count++;
-  const part: Part = { id: c.nextId, type, label: pre + count, props: { pn: p.id, pins: p.n.join('|'), title: p.t, ...(p.sym ? { sym: p.sym } : {}), ...(LIB[type].prop && p.v ? { value: p.v } : {}) }, views: { schematic: { at, rot: 0 } } };
+  const fp = fpCode(p); const type = register(p.id, p.n, p.t, p.sym, fp); const pre = LIB[type].prefix; let count = 1; while (c.parts.some(x => x.label === pre + count)) count++;
+  const part: Part = { id: c.nextId, type, label: pre + count, props: { pn: p.id, pins: p.n.join('|'), title: p.t, ...(p.sym ? { sym: p.sym } : {}), ...(fp ? { fp } : {}), ...(LIB[type].prop && p.v ? { value: p.v } : {}) }, views: { schematic: { at, rot: 0 } } };
   return { ...c, nextId: c.nextId + 1, parts: [...c.parts, part] };
 }
 // À l'ouverture d'un fichier : rend aux pièces du catalogue leur définition, sans réseau (elle est dans le fichier).
 export function restore(c: Circuit): void {
   for (const p of c.parts) {
     if (!p.type.startsWith('ic_') || LIB[p.type] || !p.props?.pins) continue;
-    register(p.props.pn ?? p.type.slice(3), p.props.pins.split('|'), p.props.title, p.props.sym);
+    register(p.props.pn ?? p.type.slice(3), p.props.pins.split('|'), p.props.title, p.props.sym, p.props.fp);
   }
 }
 export const pinName = (p: Part, pin: string) => p.props.pins?.split('|')[+pin - 1];
