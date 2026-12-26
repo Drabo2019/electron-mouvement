@@ -13,7 +13,7 @@ import { opampOf } from '../sim/opamp';
 import { regOf } from '../sim/regulator';
 import { gateOf } from '../sim/gates';
 import { makePart, pinName, register, type CatPart } from '../core/catalog';
-import { Knob, NextStep, Palette, PartFields, Project, useKeys, useZoom, Demo, SensorFields } from './bench';
+import { Knob, NextStep, Palette, PartFields, Project, useKeys, useZoom, useHistory, HistoryButtons, LayoutButtons, Demo, SensorFields } from './bench';
 import { useBeep, usePress, useSim } from './useSim';
 import { buzzing } from '../sim/discrete';
 import { buildNetlist, toSpice } from '../sim/netlist';
@@ -106,14 +106,15 @@ function Sheet({ box, circuit }: { box: string; circuit: Circuit }) {
 const simulated = (p: Part) => !!(isSpdt(p) || optoOf(p) || discOf(p) || opampOf(p) || regOf(p) || gateOf(p));
 export default function Editor({ focus, t, lang, circuit, setCircuit, iec, openProject, run }: { focus?: { id: number; n: number }; t: Dict; lang: Lang; circuit: Circuit; setCircuit: (c: Circuit) => void; iec: boolean; openProject?: (id: string) => void; run?: (kind: 'example' | 'mission', id: string) => void }) {
   const [pq, setPq] = useState(''); const [sel, setSel] = useState<Sel>(null); const [pending, setPending] = useState<{ part: number; pin: string } | null>(null);
-  const [on, setOn] = useState(false); const undo = useRef<Circuit[]>([]); const svg = useRef<SVGSVGElement>(null);
+  const [on, setOn] = useState(false); const svg = useRef<SVGSVGElement>(null);
   // « Montrer sur le schéma » (panneau de tests) : sélectionne la pièce et amène le schéma à l'écran
   useEffect(() => { if (!focus) return; setSel({ k: 'part', id: focus.id }); svg.current?.scrollIntoView({ block: 'center' }); }, [focus]);
-  const drag = useRef<{ id: number; dx: number; dy: number } | null>(null); const frozen = useRef<string | null>(null);
+  const drag = useRef<{ id: number; dx: number; dy: number; moved?: boolean } | null>(null); const frozen = useRef<string | null>(null);
   const hasBoard = circuit.parts.some(p => BOARDS[p.type]); const [showCode, setShowCode] = useState(true); const coding = hasBoard && showCode;
   const [probe, setProbe] = useState(''); const [ms, setMs] = useState('5'); const [plot, setPlot] = useState(false);
 
-  const commit = (c: Circuit) => { undo.current = [...undo.current.slice(-49), circuit]; setCircuit(c); };
+  const hist = useHistory(circuit, setCircuit);
+  const commit = (c: Circuit) => { hist.push(); setCircuit(c); };
   const pos = (p: Part, pin: string) => pinPos(p, pin);
   const wirePts = (w: Wire): [number, number][] => {
     const a = w.from && circuit.parts.find(p => p.id === w.from!.part), b = w.to && circuit.parts.find(p => p.id === w.to!.part);
@@ -168,13 +169,14 @@ export default function Editor({ focus, t, lang, circuit, setCircuit, iec, openP
     e.stopPropagation(); if (on && p.type === 'button') return press(p.id); // en simulation, on appuie au lieu de déplacer
     if (on && isSpdt(p)) return patchPart(p.id, flip);
     setSel({ k: 'part', id: p.id }); const [x, y] = toLocal(e); const at = p.views.schematic!.at;
-    undo.current = [...undo.current.slice(-49), circuit]; frozen.current = vb; drag.current = { id: p.id, dx: x - at[0], dy: y - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    frozen.current = vb; drag.current = { id: p.id, dx: x - at[0], dy: y - at[1] }; (e.currentTarget as Element).setPointerCapture(e.pointerId);
   };
-  const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [x, y] = toLocal(e); setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, schematic: { ...p.views.schematic!, at: [snap(x - d.dx), snap(y - d.dy)] } } } : p) }); };
+  const move = (e: React.PointerEvent) => { const d = drag.current; if (!d) return; const [x, y] = toLocal(e); const to: [number, number] = [snap(x - d.dx), snap(y - d.dy)]; if (!d.moved) { const at = circuit.parts.find(p => p.id === d.id)?.views.schematic?.at; if (at && at[0] === to[0] && at[1] === to[1]) return; d.moved = true; hist.push(); } // un simple clic n'entre pas dans l'historique
+    setCircuit({ ...circuit, parts: circuit.parts.map(p => p.id === d.id ? { ...p, views: { ...p.views, schematic: { ...p.views.schematic!, at: to } } } : p) }); };
   const up = () => { drag.current = null; frozen.current = null; zm.end(); };
-  const back = () => { const c = undo.current.pop(); if (c) setCircuit(c); };
+  
   const rotate = () => { if (sel?.k === 'part') patchPart(sel.id, p => ({ ...p, views: { ...p.views, schematic: { ...p.views.schematic!, rot: ((p.views.schematic!.rot ?? 0) + 90) % 360 } } })); };
-  useKeys({ del, undo: back, rotate });
+  useKeys({ del, undo: hist.back, redo: hist.forward, rotate });
 
   const selPart = sel?.k === 'part' ? circuit.parts.find(p => p.id === sel.id) : undefined; const sd = selPart && LIB[selPart.type];
   const pins = useMemo(() => circuit.parts.flatMap(p => Object.keys(LIB[p.type]?.pins ?? {}).map(k => `${p.id}.${k}`)), [circuit.parts]);
@@ -185,12 +187,13 @@ export default function Editor({ focus, t, lang, circuit, setCircuit, iec, openP
   return <div className={coding ? 'bench coding' : 'bench'}>
     <div className="tools">
       <button className={on ? 'p' : 'run'} aria-pressed={on} onClick={() => setOn(!on)}>{on ? '■' : '▶'} {t.ed_run}</button>
-      <button disabled={!undo.current.length} onClick={back}>↶ {t.ed_undo}</button>
+      <HistoryButtons t={t} h={hist} />
       {pending && <span className="warn">{t.ed_wire_hint}</span>}
       {hasBoard && <button aria-pressed={showCode} onClick={() => setShowCode(!showCode)}>{showCode ? '＋ ' + t.parts : '</> ' + t.code}</button>}
       <span className="gap" />
       <button onClick={download}>{t.ed_spice}</button>
       <button onClick={exportKicad}>{t.ed_kicad}</button>
+      <LayoutButtons />
     </div>
     <aside className="left">{coding ? <CodePanel t={t} circuit={circuit} setCircuit={setCircuit} apply={commit} serial={on ? res?.serial : undefined} error={res?.e} selected={sel?.k === 'part' ? sel.id : undefined} /> : <><Palette t={t} add={add} q={pq} setQ={setPq} /><CatalogPicker t={t} add={addCat} q={pq} setQ={setPq} openProject={openProject} run={run} /></>}</aside>
     <div className="work">

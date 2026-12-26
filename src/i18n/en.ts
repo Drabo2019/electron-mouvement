@@ -17,7 +17,7 @@ export default {
   about_text: 'Based on designElectronics (MIT, © 2026 Nesara Hippla). System fonts. three.js, ngspice: see Modules.',
   err_file: 'Invalid file',
   ed_run: "Simulate",
-  ed_undo: "Undo",
+  ed_undo: "Undo", ed_redo: 'Redo',
   ed_spice: "SPICE export",
   ed_wire_hint: "Tap a second pin to draw the wire",
   ed_label: "Name",

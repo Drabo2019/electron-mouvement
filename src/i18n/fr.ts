@@ -17,7 +17,7 @@ export default {
   about_text: 'Basé sur designElectronics (MIT, © 2026 Nesara Hippla). Polices système. three.js, ngspice : voir Modules.',
   err_file: 'Fichier invalide',
   ed_run: "Simuler",
-  ed_undo: "Annuler",
+  ed_undo: "Annuler", ed_redo: 'Rétablir',
   ed_spice: "Export SPICE",
   ed_wire_hint: "Touchez une 2e broche pour tracer le fil",
   ed_label: "Nom",

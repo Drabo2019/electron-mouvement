@@ -61,7 +61,7 @@ main:has(.bench){max-width:none;width:100%;margin:0;padding:8px 10px 10px;flex:1
 [data-theme=dark] .views button[aria-pressed=true]{color:#06201d}
 .file{display:contents}.file span{display:inline-flex;align-items:center;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;font-size:1rem;color:var(--text)}
 .meta{margin-inline-start:auto;color:var(--muted);font-size:.85rem}
-.bench{flex:1;min-height:0;display:grid;gap:8px;grid-template-columns:200px minmax(0,1fr) 270px;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"tools tools tools" "left stage right"}
+.bench{flex:1;min-height:0;display:grid;gap:8px;grid-template-columns:var(--lw,200px) minmax(0,1fr) var(--rw,270px);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"tools tools tools" "left stage right"}
 .tools{grid-area:tools}.tools .gap{flex:1}button.run{border-color:var(--primary);color:var(--primary);font-weight:600}
 .left{grid-area:left;display:flex;flex-direction:column;gap:6px;min-height:0;overflow-y:auto}.left label{margin:0}
 .left>button,.left>select,.left>input,.left>label{flex:none}
@@ -76,7 +76,7 @@ main:has(.bench){max-width:none;width:100%;margin:0;padding:8px 10px 10px;flex:1
 .mission .todo{font-weight:600}.mission .hint{margin:0 0 8px}.quiz{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}.quiz button{text-align:start}.quiz button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
 .mission .quit{display:block;margin-top:8px;border:0;background:none;color:var(--muted);padding:0;min-height:32px;text-decoration:underline}
 /* Carte programmable : le code prend la place du tiroir de pièces */
-.bench.coding{grid-template-columns:minmax(300px,38%) minmax(0,1fr) 240px}
+.bench.coding{grid-template-columns:var(--lw,minmax(300px,38%)) minmax(0,1fr) var(--rw,240px)}
 .code{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0}.code label,.code .row,.code p{margin:0}.code>*{flex:none}
 .code .editor{flex:1;min-height:200px;display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);direction:ltr}
 .code .editor pre,.code .editor textarea{margin:0;border:0;border-radius:0;font:13px/1.5 ui-monospace,Consolas,monospace;padding:8px;tab-size:2}
@@ -121,7 +121,7 @@ main:has(.mission){padding-bottom:30vh}
 .vbar .sep{width:1px;background:var(--line);margin:4px 3px}
 .vinfo{position:absolute;bottom:8px;inset-inline-start:8px;padding:4px 10px;border-radius:99px;background:color-mix(in srgb,var(--surface) 88%,transparent);font-size:.8rem;color:var(--muted);max-width:calc(100% - 16px)}
 .seg{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.seg button{border:0;background:none;min-height:30px;padding:2px 10px;color:var(--muted)}.seg button[aria-pressed=true]{background:var(--accent);color:#fff;font-weight:600}[data-theme=dark] .seg button[aria-pressed=true]{color:#06201d}
-.bench.enc{grid-template-columns:236px minmax(0,1fr) 300px}
+.bench.enc{grid-template-columns:var(--lw,236px) minmax(0,1fr) var(--rw,300px)}
 .enc .tools .seg button{padding:2px 9px;display:inline-flex;gap:5px;align-items:center}
 .enc .grid2{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;margin-top:4px}.enc .nf input{padding:5px 8px}
 .enc .tree,.enc .tree ul{list-style:none;margin:6px 0 0;padding:0}.enc .tree ul{padding-inline-start:14px}.enc .tree li{margin:2px 0}
@@ -131,7 +131,7 @@ main:has(.mission){padding-bottom:30vh}
 .enc .exg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.enc .exg button{min-height:34px;padding:4px 6px;font-size:.82rem}
 .mlabel{position:absolute;transform:translate(-50%,-130%);padding:3px 9px;border-radius:99px;background:#003a44;color:#bff6ff;font:600 .85rem system-ui;pointer-events:none;white-space:nowrap}.mlabel small{font-weight:400;opacity:.8}
 .verr{position:absolute;top:56px;inset-inline-start:8px;max-width:70%;background:var(--surface);padding:6px 10px;border-radius:10px}
-@media(max-width:1100px){.bench.enc{grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto max-content max-content;grid-template-areas:"tools tools" "left stage" "right right";overflow-y:auto}.bench.enc .right{overflow:visible}.bench.enc .left{overflow:visible}.bench.enc .work{align-self:start;height:max(440px,70vh)}}
+@media(max-width:1100px){.bench.enc{grid-template-columns:var(--lw,220px) minmax(0,1fr);grid-template-rows:auto max-content max-content;grid-template-areas:"tools tools" "left stage" "right right";overflow-y:auto}.bench.enc .right{overflow:visible}.bench.enc .left{overflow:visible}.bench.enc .work{align-self:start;height:max(440px,70vh)}}
 @media(max-width:700px){.enc .tools .lbl2{display:none}.bench.enc{grid-template-columns:minmax(0,1fr);grid-template-areas:"tools" "stage" "left" "right";grid-template-rows:auto max-content max-content max-content}.bench.enc .work{position:relative;height:60vh}}
 @media(pointer:coarse){.bench.enc button:not(.mlabel),.enc .tools button,.vbar button,.seg button{min-height:44px;min-width:44px}.enc .tree button{min-height:44px;padding:8px 10px}.enc .exg button{min-height:48px}.enc .row button[aria-label^="#"]{width:40px!important;height:40px!important}.enc input[type=checkbox]{width:24px!important;height:24px;margin:10px}.enc .inl{min-height:44px}.enc .nf input{min-height:40px}}
 /* Onglets Apprendre et Projets */
@@ -278,3 +278,10 @@ main:has(.iot){max-width:1320px}
 .nb-sheet text{font-family:system-ui,sans-serif}
 /* « Tester mon circuit » : le panneau défile seul pour laisser le schéma visible */
 .selftest{max-height:55vh;overflow:auto}.st-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.st-close{margin-inline-start:auto}.st-bar input,.st-bar select{width:auto}.st-sum progress{width:140px}.selftest h4{margin:10px 0 4px}.st-item{border-inline-start:4px solid var(--line);padding:4px 10px;margin:4px 0}.st-fail{border-color:var(--err)}.st-warn{border-color:var(--spark)}.st-ok{border-color:var(--accent)}.st-note{color:var(--muted);font-size:.82rem}
+/* Affichage de l'atelier : menus et panneaux masqués à la demande ; rien ne change hors de l'atelier */
+body.no-top #root:has(.bench)>.top,body.no-top main:has(.bench)>:is(.appbar,.salon,.sim-note){display:none}
+body.no-left .bench{--lw:0px}body.no-left .bench>.left{display:none}
+body.no-right .bench{--rw:0px}body.no-right .bench>.right{display:none}
+.hist button{font-size:1.25rem;line-height:1;min-width:44px;color:var(--text)}.hist button:disabled{color:var(--muted)}
+.tools .layout{margin-inline-start:auto}.seg.layout .pane[aria-pressed=true]{background:none;color:var(--text);font-weight:400}.layout .pane[aria-pressed=false]{opacity:.6;text-decoration:line-through}
+body.no-right .aifab{bottom:64px} /* laisse voir les boutons de vue de la 3D */

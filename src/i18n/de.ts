@@ -18,7 +18,7 @@ const de: typeof en = {
   mod_size: 'Größe', mod_load: 'Laden', mod_ok: 'geladen', mod_soon: 'demnächst',
   about_text: 'Basiert auf designElectronics (MIT, © 2026 Nesara Hippla). Systemschriften. three.js, ngspice: siehe Module.',
   err_file: 'Ungültige Datei',
-  ed_run: 'Simulieren', ed_undo: 'Rückgängig', ed_spice: 'SPICE-Export', ed_wire_hint: 'Zweiten Anschluss antippen, um die Leitung zu ziehen',
+  ed_run: 'Simulieren', ed_undo: 'Rückgängig', ed_redo: 'Wiederholen', ed_spice: 'SPICE-Export', ed_wire_hint: 'Zweiten Anschluss antippen, um die Leitung zu ziehen',
   ed_label: 'Name', ed_value: 'Wert', ed_rotate: 'Drehen', ed_delete: 'Löschen',
   tr_probe: 'Messpunkt', tr_time: 'Dauer (ms)', tr_run: 'Zeichnen',
   sym: 'Symbole',

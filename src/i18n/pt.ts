@@ -20,7 +20,7 @@ export default {
   about_text: 'Baseado em designElectronics (MIT, © 2026 Nesara Hippla). Tipos de letra do sistema. three.js, ngspice: ver Módulos.',
   err_file: 'Ficheiro inválido',
   ed_run: 'Simular',
-  ed_undo: 'Anular',
+  ed_undo: 'Anular', ed_redo: 'Refazer',
   ed_spice: 'Exportar SPICE',
   ed_wire_hint: 'Toque num segundo pino para traçar o fio',
   ed_label: 'Nome',

@@ -19,7 +19,7 @@ export default {
   mod_size: 'Tamaño', mod_load: 'Cargar', mod_ok: 'cargado', mod_soon: 'próximamente',
   about_text: 'Basado en designElectronics (MIT, © 2026 Nesara Hippla). Tipografías del sistema. three.js, ngspice: ver Módulos.',
   err_file: 'Archivo no válido',
-  ed_run: 'Simular', ed_undo: 'Deshacer', ed_spice: 'Exportar SPICE', ed_wire_hint: 'Toca un segundo pin para trazar el cable', ed_label: 'Nombre', ed_value: 'Valor', ed_rotate: 'Girar', ed_delete: 'Eliminar',
+  ed_run: 'Simular', ed_undo: 'Deshacer', ed_redo: 'Rehacer', ed_spice: 'Exportar SPICE', ed_wire_hint: 'Toca un segundo pin para trazar el cable', ed_label: 'Nombre', ed_value: 'Valor', ed_rotate: 'Girar', ed_delete: 'Eliminar',
   tr_probe: 'Sonda', tr_time: 'Duración (ms)', tr_run: 'Trazar',
   sym: 'Símbolos',
   tab_hw: 'Hardware',

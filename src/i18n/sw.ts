@@ -20,7 +20,7 @@ export default {
   about_text: 'Imejengwa juu ya designElectronics (MIT, © 2026 Nesara Hippla). Fonti za mfumo. three.js, ngspice: tazama Moduli.',
   err_file: 'Faili batili',
   ed_run: 'Iga',
-  ed_undo: 'Tendua',
+  ed_undo: 'Tendua', ed_redo: 'Rudia',
   ed_spice: 'Hamisha SPICE',
   ed_wire_hint: 'Gusa pini ya pili kuchora waya',
   ed_label: 'Jina',

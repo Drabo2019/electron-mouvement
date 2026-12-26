@@ -14,6 +14,7 @@ import { SENSORS, reading, sensorName } from '../core/sensors';
 import { connectDemo, demoBoard } from '../core/sensordemos';
 import { MissionCtx } from './missionContext';
 import PartArt from './PartArt';
+import { popParam } from './popout';
 
 const DISPLAYS = ['oled', 'lcd1602'];
 const CATS = [['cat_mcu', ['esp32', 'uno', 'pico', 'stm32', 'pic']], ['cat_passive', ['resistor', 'potentiometer', 'capacitor']], ['cat_semi', ['led', 'diode', 'npn', 'dip8']], ['cat_power', ['battery', 'ground']], ['cat_act', ['button', 'buzzer', 'servo', 'motor', 'relay']], ['cat_conn', ['connector4']], ['cat_sensor', Object.keys(SENSORS).filter(k => !DISPLAYS.includes(k))], ['cat_display', DISPLAYS]] as const;
@@ -122,16 +123,56 @@ export function useZoom(base: string, ref: RefObject<SVGSVGElement | null>, moun
   };
 }
 
-// Suppr : supprimer ; Ctrl+Z : annuler ; R : pivoter. Sans effet pendant la saisie dans un champ.
-export function useKeys(keys: { del: () => void; undo: () => void; rotate?: () => void }) {
+// Suppr : supprimer ; Ctrl+Z : annuler ; Ctrl+Y ou Ctrl+Maj+Z : rétablir ; R : pivoter. Sans effet pendant la saisie dans un champ.
+export function useKeys(keys: { del: () => void; undo: () => void; redo: () => void; rotate?: () => void }) {
   const k = useRef(keys); k.current = keys;
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if ((e.target as Element).closest?.('input,textarea,select')) return;
       const mod = e.ctrlKey || e.metaKey; const key = e.key.toLowerCase();
-      const f = key === 'delete' || key === 'backspace' ? k.current.del : mod && key === 'z' ? k.current.undo : !mod && key === 'r' ? k.current.rotate : undefined;
+      const f = key === 'delete' || key === 'backspace' ? k.current.del : mod && key === 'z' ? (e.shiftKey ? k.current.redo : k.current.undo) : mod && key === 'y' ? k.current.redo : !mod && key === 'r' ? k.current.rotate : undefined;
       if (f) { e.preventDefault(); f(); }
     };
     window.addEventListener('keydown', down); return () => window.removeEventListener('keydown', down);
   }, []);
+}
+
+// Historique du montage : les flèches reculent et avancent (50 pas). Une nouvelle modification efface ce qui pouvait être rétabli.
+export function useHistory(circuit: Circuit, restore: (c: Circuit) => void) {
+  const h = useRef<{ past: Circuit[]; next: Circuit[] }>({ past: [], next: [] });
+  const push = () => { h.current = { past: [...h.current.past.slice(-49), circuit], next: [] }; };
+  const step = (from: Circuit[], to: Circuit[]) => { const c = from.pop(); if (c) { to.push(circuit); restore(c); } };
+  return { push, back: () => step(h.current.past, h.current.next), forward: () => step(h.current.next, h.current.past), canBack: h.current.past.length > 0, canForward: h.current.next.length > 0 };
+}
+export function HistoryButtons({ t, h }: { t: Dict; h: ReturnType<typeof useHistory> & { back: () => void; forward: () => void } }) {
+  return <div className="seg hist" role="group" aria-label={`${t.ed_undo} / ${t.ed_redo}`}>
+    <button title={`${t.ed_undo} (Ctrl+Z)`} aria-label={t.ed_undo} disabled={!h.canBack} onClick={h.back}>↶</button>
+    <button title={`${t.ed_redo} (Ctrl+Y)`} aria-label={t.ed_redo} disabled={!h.canForward} onClick={h.forward}>↷</button>
+  </div>;
+}
+
+// Affichage de l'atelier : menus du haut et panneaux latéraux masquables (jusqu'au presque plein écran). Gardé pour la session.
+const LAYOUT: Record<string, [group: string, big: string, small: string, menus: string, parts: string, info: string, help: string]> = {
+  fr: ['Affichage', 'Grand écran', 'Réduire', 'Menus', 'Pièces', 'Infos', 'Aide'],
+  en: ['Layout', 'Big screen', 'Exit big screen', 'Menus', 'Parts', 'Info', 'Help'],
+  de: ['Ansicht', 'Großansicht', 'Verkleinern', 'Menüs', 'Bauteile', 'Infos', 'Hilfe'],
+  es: ['Vista', 'Pantalla amplia', 'Reducir', 'Menús', 'Piezas', 'Datos', 'Ayuda'],
+  pt: ['Vista', 'Ecrã amplo', 'Reduzir', 'Menus', 'Peças', 'Informações', 'Ajuda'],
+  sw: ['Mwonekano', 'Skrini kubwa', 'Punguza', 'Menyu', 'Vipuri', 'Maelezo', 'Msaada'],
+  ar: ['العرض', 'شاشة واسعة', 'تصغير', 'القوائم', 'القطع', 'معلومات', 'مساعدة'],
+};
+const PANES = ['top', 'left', 'right'] as const;
+export function LayoutButtons() {
+  const [hidden, setHidden] = useState<string[]>(() => (sessionStorage.getItem('electronmouvement.layout') ?? '').split(' ').filter(Boolean));
+  useEffect(() => { for (const k of PANES) document.body.classList.toggle('no-' + k, hidden.includes(k)); sessionStorage.setItem('electronmouvement.layout', hidden.join(' ')); }, [hidden]);
+  const [group, big, small, menus, parts, info, help] = LAYOUT[document.documentElement.lang] ?? LAYOUT.en;
+  const pop = popParam(), full = hidden.length === PANES.length;
+  const toggle = (k: string) => setHidden(h => h.includes(k) ? h.filter(x => x !== k) : [...h, k]);
+  // l'aide est dans les menus du haut : on les rouvre, puis on déplie la fiche
+  const showHelp = () => { setHidden(h => h.filter(x => x !== 'top')); setTimeout(() => { const b = document.querySelector<HTMLButtonElement>('.salon [aria-expanded]'); if (b?.getAttribute('aria-expanded') === 'false') b.click(); b?.scrollIntoView({ block: 'nearest' }); }, 50); };
+  return <div className="seg layout" role="group" aria-label={group}>
+    <button className="big" aria-pressed={full} onClick={() => setHidden(full ? [] : [...PANES])}>⤢ {full ? small : big}</button>
+    {([['top', '▤', menus], ['left', '◧', parts], ['right', '◨', info]] as const).map(([k, icon, name]) => (pop && k === 'top') ? null : <button key={k} className="pane" aria-pressed={!hidden.includes(k)} title={name} onClick={() => toggle(k)}>{icon} {name}</button>)}
+    {!pop && hidden.includes('top') && <button onClick={showHelp}>❓ {help}</button>}
+  </div>;
 }

@@ -20,7 +20,7 @@ export default {
   about_text: 'مبني على designElectronics (رخصة MIT، © 2026 Nesara Hippla). خطوط النظام. three.js وngspice: انظر الوحدات.',
   err_file: 'ملف غير صالح',
   ed_run: 'محاكاة',
-  ed_undo: 'تراجع',
+  ed_undo: 'تراجع', ed_redo: 'إعادة',
   ed_spice: 'تصدير SPICE',
   ed_wire_hint: 'المس طرفًا ثانيًا لرسم السلك',
   ed_label: 'الاسم',

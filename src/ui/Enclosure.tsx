@@ -1,5 +1,6 @@
 // Atelier « Boîtier » : modélisation du boîtier autour du circuit imprimé, dans l'esprit d'un modeleur 3D (barre d'outils, vues normalisées,
 // pousser/tirer, mètre ruban, coupe, vue éclatée, plan de la scène) puis exports pour l'impression 3D et la découpe.
+import { LayoutButtons } from './bench';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Circuit } from '../core/circuit';
@@ -244,6 +245,7 @@ export default function Enclosure({ t, lang, circuit, setCircuit }: { t: Dict; l
       <div className="seg" role="group" aria-label={x.views3d}>{(['iso', 'top', 'front', 'right', 'back', 'bottom'] as ViewName[]).map(v => <button key={v} onClick={() => view(v)}>{x['v_' + v]}</button>)}</div>
       <span className="gap" />{busy && <span className="hint">{x.calc}…</span>}
       <button className="p" onClick={all}>⬇ {x.ex_zip}</button>
+      <LayoutButtons />
     </div>
     <aside className="left">
       {tool === 'draw' && <div className="card draw"><strong>✎ {x.d_title}</strong>
