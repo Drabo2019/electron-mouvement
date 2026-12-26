@@ -7,6 +7,7 @@ import { layout, makePart, pinName, search, typeOf, type CatPart } from '../src/
 import { searchActions, searchCircuits, searchVideos } from '../src/learn/psearch';
 import { PROJECTS } from '../src/learn/projects';
 import { cleanRequest, didYouMean, issueUrl, lookupLinks, packages, query, REPO, suggest, valueHint, type Filters } from '../src/core/catsearch';
+import { hasFoot } from '../src/core/pcb';
 import { onBreadboard } from '../src/core/breadboard';
 import { buildNetlist } from '../src/sim/netlist';
 import { exportKicadSch } from '../src/export/kicad';
@@ -110,4 +111,7 @@ assert.ok(vids('resistance', '2026-12-21').includes('resistance') && vids('capac
 assert.deepEqual(vids('aop', '2026-12-21'), [], 'vidéo pas encore publiée : aucun lien'); assert.ok(vids('aop', '2027-04-05').includes('aop') && vids('opamp', '2027-04-06').includes('aop'));
 assert.ok(searchVideos('resistance', new Date('2026-12-21T12:00:00Z'))[0].short?.startsWith('https://youtube.com/shorts/')); assert.deepEqual(searchVideos('', new Date()), []);
 assert.deepEqual(acts(''), []); assert.deepEqual(acts('zzzz-inconnu'), []);
+// bobines : une empreinte, sinon la carte exportée serait incomplète
+{ const coils = list.filter(p => p.sym === 'ind' && p.n.length === 2); assert.ok(coils.length, 'des bobines au catalogue');
+  for (const p of coils) assert.ok(hasFoot(makePart({ format: 'electronmouvement', version: 1, title: '', parts: [], wires: [], nextId: 1 }, p, [0, 0]).parts[0]), p.id + ' sans empreinte'); }
 console.log(`catalogue : ${list.length} brochages, OK`);

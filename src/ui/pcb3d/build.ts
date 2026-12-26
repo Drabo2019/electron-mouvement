@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { Circuit, Part } from '../../core/circuit';
 import { parseValue } from '../../core/library';
+import { LIB } from '../../core/library';
 import { BOARD_T, COLORS_LED, LEAD_OUT, MM, partHeight } from '../../core/model3d';
 import { CLEAR, FOOT, THERMAL_GAP, THERMAL_W, TRACK_W, VIA_D, VIA_DRILL, boardOf, copper, footOf, mountHoles, pads, planeFaces, planeNet, polarity, schNet, tracks, viasOf } from '../../core/pcb';
 
@@ -106,7 +107,12 @@ function model(p: Part): THREE.Group {
       const sh = new THREE.Shape(); sh.absarc(0, 0, 2.4, 0, Math.PI, false); sh.lineTo(2.4, 0); const geo = new THREE.ExtrudeGeometry(sh, { depth: 4.5, bevelEnabled: false, curveSegments: 24 }); geo.rotateX(-Math.PI / 2); geo.translate(0, 0.9, 1.2); g.add(mesh(geo, std('#18181a', 0.5)));
       for (const [, x, z] of P) g.add(lead([[x, -BOARD_T - LEAD_OUT, z], [x, 0.3, z], [x * 0.55, 1.6, z * 0.3], [x * 0.55, 2.4, 0]], 0.25));
       break; }
-    default: { const b = box(6, 4, 6, std('#555', 0.6)); b.position.y = 2; g.add(b); for (const [, x, z] of P) g.add(pin(x, z, 1)); }
+    default: {
+      if (LIB[p.type]?.sym === 'ind') { // tambour de ferrite bobiné : joue inférieure, fil émaillé, joue supérieure
+        for (const [r, h, y, m] of [[4, 1.6, 0.8, std('#1c1c1f', 0.55)], [3.4, 7, 5.1, std('#b4672f', 0.35, 0.6)], [4, 1.6, 9.4, std('#1c1c1f', 0.55)]] as const) { const c = cyl(r, h, m, 40); c.position.y = y; g.add(c); }
+        for (const [, x, z] of P) g.add(pin(x, z, 1)); break;
+      }
+      const b = box(6, 4, 6, std('#555', 0.6)); b.position.y = 2; g.add(b); for (const [, x, z] of P) g.add(pin(x, z, 1)); }
   }
   // soudure au dos de chaque pastille (face opposée à la pièce)
   for (const [, x, z] of P) { const c = mesh(new THREE.ConeGeometry(1.15, 0.85, 20), SOLDER()); c.position.set(x, -BOARD_T - 0.42, z); c.rotation.x = Math.PI; g.add(c); }

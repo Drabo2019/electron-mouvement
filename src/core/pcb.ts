@@ -45,6 +45,8 @@ for (const [type, s] of Object.entries(SENSORS)) { const n = s.pins.length; FOOT
 // TO-92 aux pattes écartées à 2,54 mm, face plate vers le bas (repère). L'ordre des pastilles 1 à 3 dépend du modèle.
 const to92 = (order: string): FP => ({ pads: Object.fromEntries([...order].map((pin, i) => [pin, [(i - 1) * 100, 0] as Pt])), body: { kind: 'rect', w: 300, h: 180 }, mark: [[-150, 60], [150, 60]] });
 FOOT.npn = to92('CBE');
+// bobine radiale du catalogue (tambour d'environ 8 mm, pattes à 5,08 mm) : enregistrée pour chaque référence par catalog.register
+export const INDUCTOR: FP = { pads: { '1': [-100, 0], '2': [100, 0] }, drill: 40, body: { kind: 'circle', r: 160 } };
 export const footOf = (p: Part): FP | undefined => p.type === 'npn' ? to92(npnOf(p).order) : FOOT[p.type];
 export const hasFoot = (p: Part) => !!FOOT[p.type];
 export const boardOf = (c: Circuit): Board => (c.board as Board | undefined) ?? { w: 2400, h: 1400 };

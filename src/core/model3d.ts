@@ -14,7 +14,7 @@ export function partHeight(p: Part): number {
     case 'led': return 8.8; case 'diode': return 3.4; case 'battery': return 10; case 'motor': return 10;
     case 'button': return 5.3; case 'connector4': return 11.5; case 'servo': return 11.5;
     case 'potentiometer': return 10; case 'buzzer': return 9.8; case 'relay': return 15.6; case 'dip8': return 4.6; case 'npn': return 5.6;
-    default: return 5;
+    default: return LIB[p.type]?.sym === 'ind' ? 10.5 : 5;
   }
 }
 export const COLORS_LED: Record<string, string> = { red: '#ff2a2a', green: '#28d64a', yellow: '#ffd400', orange: '#ff8c1a', blue: '#2a6bff', white: '#fff5e0' };

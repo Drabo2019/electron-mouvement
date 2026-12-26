@@ -2,6 +2,7 @@
 // Données issues de designElectronics (MIT, © 2026 Nesara Hippla), voir public/licences.txt et scripts/build-catalog.mjs.
 // Ces pièces sont de kind 'P' : câblables et exportables ; celles dont le symbole est connu (sim/discrete.ts : passifs, diodes, transistors, thyristors) et les amplificateurs (sim/opamp.ts) sont simulées, les autres restent « brochage seulement ».
 import { LIB } from './library';
+import { FOOT, INDUCTOR } from './pcb';
 import type { Circuit, Part } from './circuit';
 import { query } from './catsearch';
 
@@ -43,6 +44,7 @@ export function register(pn: string, names: string[], title = '', sym = ''): str
   const two = sym && names.length === 2, three = SYM3.includes(sym) && names.length === 3;
   const pins: Record<string, [number, number]> = two ? { '1': [-200, 0], '2': [200, 0] } : opamp ? OPAMP_PINS : three ? THREE(names) : sym === 'spdt' ? { '1': [200, -100], '2': [-200, 0], '3': [200, 100] } : layout(names.length);
   LIB[type] = { type, kind: 'P', prefix: PREFIX[sym] ?? 'U', pins, prop: two || three || sym === 'xfmr' ? 'value' : '', def: '', name: title ? `${pn} — ${title}` : pn, ...(two || three || opamp || sym === 'xfmr' || sym === 'spdt' ? { sym } : {}) };
+  if (two && sym === 'ind') FOOT[type] = INDUCTOR;
   return type;
 }
 const PREFIX: Record<string, string> = { spdt: 'SW', ind: 'L', bead: 'FB', cap: 'C', capp: 'C', res: 'R', ntc: 'RT', ptc: 'RT', mov: 'RV', ldr: 'R', fuse: 'F', xtal: 'Y', dio: 'D', sch: 'D', zen: 'D', tvs: 'D', led: 'D', npn: 'Q', pnp: 'Q', nmos: 'Q', pmos: 'Q', njf: 'Q', pjf: 'Q', igbt: 'Q', scr: 'Q', triac: 'Q', diac: 'D', pd: 'D' };
