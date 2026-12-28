@@ -1,0 +1,1 @@
+var e=e=>Math.min(8,Math.max(.4,e));function t(t,[n,r],i,a,o){let s=([e,t])=>Math.hypot(t[0]-e[0],t[1]-e[1]),c=([e,t])=>[(e[0]+t[0])/2-i.left-i.width/2,(e[1]+t[1])/2-i.top-i.height/2],l=e(t.k*(s(a)?s(o)/s(a):1)),u=Math.min(i.width*t.k/n,i.height*t.k/r),d=u*l/t.k,f=c(a),p=c(o);return{k:l,x:t.x+f[0]/u-p[0]/d,y:t.y+f[1]/u-p[1]/d}}export{t as n,e as t};
